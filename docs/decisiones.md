@@ -1,9 +1,10 @@
 # Decisiones
 
-## 001. La 6600 genera y presenta
-- **Por qué:** los datos cruzan en un solo sentido y el pacing queda bajo nuestro control.
-- **Descartado:** devolver los frames a la 3080 por la ruta DLSS-G. Conserva el pacing actual, pero duplica viajes y obliga a la 3080 a esperar a la 6600.
-- **Costo:** hay que escribir un pacer.
+## 001. La 6600 genera y la 3080 presenta
+- **Cambiada por el usuario (2026-12-28).** Antes presentaba la 6600, para controlar el pacing.
+- **Por qué:** es como ya funciona dlssg-to-xefg (decisión 005): entrega el frame y no presenta. El monitor y el VRR se quedan en la 3080, y no hay que escribir swapchain ni pacer para la primera versión.
+- **Costo:** cada frame generado vuelve por PCIe, y el pacing depende de OptiScaler o Streamline. Los frames reales no vuelven.
+- **Alternativa guardada:** presentar desde la 6600 por `ffx_fg`, fase 5.
 
 ## 002. El upscaling se queda en la 3080
 - **Por qué:** el juego necesita el resultado para dibujar efectos e interfaz encima.
@@ -27,14 +28,13 @@
 - El SDK de OptiScaler dice que un proveedor `ffx_fg` crea su propia swapchain.
 - El README de dlssg-to-xefg pide OptiScaler v10, hoy solo en nightly.
 
-**Pendiente, choca con la decisión 001:**
+**Vía elegida: `dlssg`**, como el original. `ffx_fg` queda para la fase 5; no se ha comprobado que su swapchain pueda vivir en otra GPU que la del juego.
 
-| Vía | A favor | En contra |
-|---|---|---|
-| `dlssg`, como el original | Fork con pocos cambios | El frame generado vuelve a la 3080 y ella presenta |
-| `ffx_fg` | Swapchain propia, la 6600 puede presentar | Hay que adaptar las entradas del fork a esa interfaz |
-
-Se mantiene la 001, así que la candidata es `ffx_fg`. Falta probar que su swapchain pueda vivir en otra GPU que la del juego.
+**Cómo esperar a la 6600** (leído en OptiScaler 43c528c, sin probar):
+- Una lista de comandos no puede esperar a otra GPU por la mitad. OptiScaler describe un precedente, ANR FG: intercepta `ExecuteCommandLists`, deja correr la lista del juego, genera en un dispositivo propio y luego ejecuta otra lista que copia a las salidas.
+- OptiScaler trata ese caso con `dx12OutputsWrittenLater`, pero solo lo activa al detectar la DLL de ANR. No vi un parámetro para que otro plugin lo declare: puede hacer falta un cambio pequeño en OptiScaler.
+- OptiScaler tiene una captura de entradas ("FG overlap") para que el siguiente frame del juego corra junto a la generación, y dlssg-to-xefg ya la admite.
+- **Riesgo principal:** si el evaluate corre en la cola del juego, esperar ahí detiene a la 3080 y se pierde la ventaja.
 
 ## Referencias
 Leídas en README y notas de versión, sin auditar el código. Licencias de dlssg-to-xefg y OptiScaler confirmadas en GitHub el 2026-12-28.

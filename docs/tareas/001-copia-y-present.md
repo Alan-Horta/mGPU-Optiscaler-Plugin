@@ -1,5 +1,7 @@
 # 001. Copia entre GPUs y present
 
+**Estado:** reemplazada por la 002 al cambiar la decisión 001. El prototipo compila y corrió unos segundos; las pruebas largas no se hicieron.
+
 ## Objetivo
 App de consola con ventana, en C++20 y D3D12, que dibuja en la 3080, copia a la 6600 y presenta desde ella. Es un prototipo desechable.
 

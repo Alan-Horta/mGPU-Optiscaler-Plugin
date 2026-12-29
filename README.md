@@ -1,10 +1,10 @@
 # XeFG en dos GPUs
 
-Experimento para correr XeSS Frame Generation en una segunda tarjeta, con pacing propio. Nació por querer frames más parejos usando dos GPUs.
+Experimento para correr XeSS Frame Generation en una segunda tarjeta. Nació por querer frames más parejos usando dos GPUs.
 
-**Uso final:** un plugin para OptiScaler que corra el XeFG de dlssg-to-xefg (FakeMichau) en la segunda GPU mientras la principal renderiza el juego. Será un fork de ese proyecto.
+**Uso final:** un plugin para OptiScaler que corra el XeFG de dlssg-to-xefg (FakeMichau) en la segunda GPU mientras la principal renderiza el juego y presenta. Será un fork de ese proyecto.
 
-**Estado:** fase 1, copiar de una GPU a otra y presentar. El prototipo existe; faltan las pruebas con el monitor en la 6600.
+**Estado:** fase 1, medir la ida y vuelta de un frame entre las dos GPUs. Existe el prototipo de la ida.
 
 - [Plan](docs/plan.md)
 - [Mediciones](docs/mediciones.md)
