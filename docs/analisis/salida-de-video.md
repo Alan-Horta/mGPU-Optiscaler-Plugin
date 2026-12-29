@@ -1,6 +1,6 @@
 # ¿Salida por la 3080 o por la 6600?
 
-**Recomendación: por la 6600**, con una prueba corta antes de crear el fork. Falta que el usuario lo confirme.
+**Decidido por el usuario (2026-12-28): por la 6600.** La prueba corta es la tarea 004.
 
 Los detalles de cada proyecto están en `proyectos.md`.
 

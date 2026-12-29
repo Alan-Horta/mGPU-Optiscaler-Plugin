@@ -1,12 +1,12 @@
 # Frame generation XeFG en dos GPUs
 
-La GPU principal renderiza y hace el upscaling. La secundaria recibe los datos, corre XeFG y devuelve el frame generado; la principal presenta. Prioridad: **smoothing**, por encima de fps máximos.
+La GPU principal renderiza y hace el upscaling. La secundaria recibe los datos, corre XeFG y presenta los frames reales y generados. Prioridad: **smoothing**, por encima de fps máximos.
 
 Lee `docs/plan.md` antes de trabajar. Solo se trabaja en la fase activa.
 
 ## Hardware
 - Principal: RTX 3080. Secundaria: RX 6600 en PCIe 4.0 x4 directo a CPU.
-- Monitor 3440x1440, conectado a la 3080.
+- Monitor 3440x1440, conectado a la 6600.
 - Windows, D3D12. Vulkan, HDR y 3x o más quedan fuera por ahora.
 
 ## Reglas

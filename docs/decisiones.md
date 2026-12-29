@@ -1,10 +1,10 @@
 # Decisiones
 
-## 001. La 6600 genera y la 3080 presenta
-- **Cambiada por el usuario (2026-12-28).** Antes presentaba la 6600, para controlar el pacing.
-- **Por qué:** es como ya funciona dlssg-to-xefg (decisión 005): entrega el frame y no presenta. El monitor y el VRR se quedan en la 3080, y no hay que escribir swapchain ni pacer para la primera versión.
-- **Costo:** cada frame generado vuelve por PCIe, y el pacing depende de OptiScaler o Streamline. Los frames reales no vuelven.
-- **Alternativa guardada:** presentar desde la 6600 por `ffx_fg`, fase 5.
+## 001. La 6600 genera y presenta
+- **Decisión del usuario (2026-12-28).** Reemplaza a "la 6600 genera y la 3080 presenta".
+- **Por qué:** los datos cruzan una sola vez, la 3080 no espera a la 6600 y el ritmo de los frames es nuestro. Comparación en `docs/analisis/salida-de-video.md`.
+- **Costo:** swapchain y pacer propios, y el monitor conectado a la 6600. También los frames reales salen por ella.
+- **Alternativa guardada:** presentar en la 3080 por la vía `dlssg`.
 
 ## 002. El upscaling se queda en la 3080
 - **Por qué:** el juego necesita el resultado para dibujar efectos e interfaz encima.
@@ -28,20 +28,10 @@
 - El SDK de OptiScaler dice que un proveedor `ffx_fg` crea su propia swapchain.
 - El README de dlssg-to-xefg pide OptiScaler v10, hoy solo en nightly.
 
-**Vía elegida: `dlssg`**, como el original. `ffx_fg` queda para la fase 5; no se ha comprobado que su swapchain pueda vivir en otra GPU que la del juego.
-
-**Cómo esperar a la 6600** (leído en OptiScaler 43c528c, sin probar):
-- Una lista de comandos no puede esperar a otra GPU por la mitad. OptiScaler describe un precedente, ANR FG: intercepta `ExecuteCommandLists`, deja correr la lista del juego, genera en un dispositivo propio y luego ejecuta otra lista que copia a las salidas.
-- OptiScaler trata ese caso con `dx12OutputsWrittenLater`, pero solo lo activa al detectar la DLL de ANR. No vi un parámetro para que otro plugin lo declare: puede hacer falta un cambio pequeño en OptiScaler.
-- OptiScaler tiene una captura de entradas ("FG overlap") para que el siguiente frame del juego corra junto a la generación, y dlssg-to-xefg ya la admite.
-- **Riesgo principal:** si el evaluate corre en la cola del juego, esperar ahí detiene a la 3080 y se pierde la ventaja.
+**Vía elegida (2026-12-28): `ffx_fg`**, con swapchain propia en la 6600. No se ha comprobado dentro de un juego que esa swapchain pueda vivir en otra GPU: es lo que prueba la fase 3. De dlssg-to-xefg se reutiliza el cálculo.
 
 ## 006. La salida de video se decide al cerrar la fase 2
-- **Aprobado por el usuario (2026-12-28).** La 001 sigue vigente hasta entonces.
-- **Por qué:** en Requiem, 2x, generar en la 6600 y presentar en la 3080 daría como mucho 115 a 118 fps frente a 110 (calculado). Presentar desde la 6600 podría dar más, pero exige presentador propio y mover el monitor.
-- **Criterio:** si los datos cruzan con margen, proponer la salida por la 6600. Si van justos, parar: no le ganaría a la 3080 sola.
-- La fase 2 sirve para los dos caminos: ambos mandan los mismos datos a la 6600.
-- **Análisis (2026-12-28):** `docs/analisis/salida-de-video.md`. El usuario se inclina por la 6600 y el agente también la recomienda; falta su confirmación y la prueba corta.
+- **Resuelta antes (2026-12-28):** el usuario eligió la 6600; ver la 001. La fase 2 comprueba que presente parejo.
 
 ## Referencias
 Leídas en README y notas de versión, sin auditar el código. Licencias de dlssg-to-xefg y OptiScaler confirmadas en GitHub el 2026-12-28.

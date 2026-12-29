@@ -112,6 +112,23 @@ Corridas del agente de 5 a 9 s, prototipo 003, 60 fps. **Los datos llegan intact
 | Vuelta, lado 6600 | 2.80 ms | 2.80 ms | 2.80 ms |
 | Dibujo hasta el blit | 29.9 ms | 34.8 ms | 47.8 ms |
 
+### Salida por la 6600, prototipo 004 (2026-12-28, corridas del agente, falta la del usuario)
+Corridas de 8 a 10 s. Monitor en la 6600, 144 Hz, 60 fps base (120 en pantalla), 6.4 ms de trabajo simulado en la 6600 repartido en 32 pasos y 12 ms de carga en la 3080. RivaTuner abierto. Pantalla según PresentMon, sin los 2 primeros segundos.
+
+| Prueba | fps en pantalla | p50 | p99 | máx | Inicio del dibujo -> Present del real, p50 |
+|---|---|---|---|---|---|
+| Datos al 67 %, VSync | 120.0 | 8.33 | 8.58 | 8.66 | 35.7 ms |
+| Datos al 67 %, sin VSync (VRR) | 120.1 | 8.33 | 8.58 | 8.65 | 35.7 ms |
+| Datos al 100 %, VSync | 120.1 | 8.33 | 8.57 | 8.64 | 39.6 ms |
+| 67 %, juego irregular (±10 %) | 120.1 | 8.24 | 9.90 | 10.03 | 35.8 ms |
+
+- **Datos:** 0 diferencias aparte de los dañados a propósito, todos detectados. Capa de depuración: 0 errores.
+- **Costo en la 3080:** no se midió diferencia al alternar con y sin ida (12.00 ms en los dos casos), sin saturarla.
+- **Descartes:** entre 1 y 14 pares en estas corridas.
+- **Lo que más afecta al ritmo es cómo se reparte el trabajo de la 6600.** Un `Present` que coincide con un paso de cómputo largo espera a que termine. p99 en pantalla según el número de pasos: 1 paso, 9.87 ms; 2, 9.79; 4, 9.13; 8, 8.58; 32, 8.58. No se sabe cuánto dura el paso más largo de XeFG real.
+- **Si la 6600 no alcanza** (30 ms de trabajo) baja a 67 fps y va disparejo: p99 de 24 ms.
+- La carga y el frame generado son simulados. La latencia no incluye la pantalla ni la entrada.
+
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 
