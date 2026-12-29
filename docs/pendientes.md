@@ -24,7 +24,7 @@ Nada se publica sin que el usuario lo pida. Tres propuestas separadas:
 
 Antes faltan: juegos reales con una sola tarjeta (salidas FSR, XeFG y DLSSG), DX11, Vulkan y DXVK.
 
-3. **Choque con el overlay de Steam.** Ocurre con OptiScaler sin modificar cuando otro programa crea una swapchain después. Reproducido con `juego.exe --sonda`. Falta una corrección; por ahora, overlay apagado.
+3. **Choque con el overlay de Steam.** Ocurre con OptiScaler sin modificar cuando otro programa crea una swapchain después. Reproducido con `juego.exe --sonda`. Falta una corrección; por ahora, `DisableOverlays=true`, que también quita Steam Input.
 
 ## Sin probar
 **HDR.** El plugin copia el formato del juego y pasa el espacio de color a la 6600. 10 bits funcionó con imagen SDR. Dudas:

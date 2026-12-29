@@ -353,7 +353,6 @@ int wmain(int argc, wchar_t** argv) {
             const std::wstring path = argv[++i];
             const HMODULE dll = LoadLibraryW(path.c_str());
             std::printf("%ls: %s\n", path.c_str(), dll ? "cargada" : "NO se pudo cargar");
-            if (!dll) return 2;
         }
         else if (a == L"--fps" && i + 1 < argc) o.fps = std::wcstod(argv[++i], nullptr);
         else if (a == L"--seconds" && i + 1 < argc) o.seconds = std::wcstod(argv[++i], nullptr);

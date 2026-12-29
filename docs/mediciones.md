@@ -200,7 +200,8 @@ Corridas del agente, sin juego real. `src/pruebas/juego.cpp` hace de juego en la
 | El mismo, con ReShade y Steam | bien, 2 de 2 |
 
 - No viene del plugin ni de nuestros parches. Al usuario no le pasaba porque ReShade lo tapaba, y el instalador lo apaga.
-- Remedio: apagar el overlay de Steam en ese juego. Falta comprobarlo en Requiem.
+- Apagar el overlay en Steam no basta: el usuario ya lo tenía apagado y la DLL estaba cargada en el volcado.
+- Remedio: `DisableOverlays=true` en `OptiScaler.ini` impide que entre; lo pone el instalador. También quita Steam Input. Probado con `juego.exe`; falta Requiem.
 
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.

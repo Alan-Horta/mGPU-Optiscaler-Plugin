@@ -26,7 +26,9 @@ foreach ($n in $apagar) {
     if (($n -ne $Proxy) -and (Test-Path -LiteralPath $p)) { Move-Item -LiteralPath $p "$p.antes-mgpu"; "Apagado: $n" }
 }
 
-$valores = @{ FGInput = 'dlssg'; FGOutput = 'fsrfg'; Provider = 'mgpu-xefg'; LogToFile = 'true'; LogLevel = '2' }
+$valores = @{ FGInput = 'dlssg'; FGOutput = 'fsrfg'; Provider = 'mgpu-xefg'; LogToFile = 'true'; LogLevel = '2'
+    # Sin ReShade, la DLL de Steam choca con OptiScaler y REFramework. Entra aunque el overlay esté apagado en Steam.
+    DisableOverlays = 'true' }
 $lineas = Get-Content -LiteralPath $ini -Encoding UTF8
 foreach ($k in $valores.Keys) {
     $n = @($lineas -match "^\s*$k\s*=").Count
@@ -34,5 +36,4 @@ foreach ($k in $valores.Keys) {
     $lineas = $lineas -replace "^\s*$k\s*=.*", "$k = $($valores[$k])"
 }
 [IO.File]::WriteAllLines($ini, [string[]]$lineas)
-Write-Warning "Apaga el overlay de Steam para este juego: sin ReShade choca con OptiScaler y REFramework"
 "Listo. Para volver a como estaba: quitar.ps1"
