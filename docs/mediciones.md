@@ -88,6 +88,18 @@ Corridas del agente de 9 a 20 s. Faltan las largas del usuario. Carga sintética
 - **La cola de present importa:** en la cola del dibujo y con la 3080 saturada salió 1 de cada 2 frames; en una cola DIRECT aparte, todos. Con la carga en un solo dispatch se ahogaba también en la cola aparte.
 
 **Pendiente de aclarar:** el "Run test" da 1.49 ms por frame generado en la 3080. Si ese fuera todo el costo del framegen, pasarlo a la 6600 ahorraría menos de 1 ms. La cifra de 6 a 7 ms es de memoria y hay que medirla.
+### Framegen en un juego real: Resident Evil Requiem (2026-12-28)
+Escena inicial, 3440x1440, dlssg-to-xefg build 33 en la 3080, 2x, modelo 18, CUDA. Fps leídos por el usuario, sin captura.
+
+| | |
+|---|---|
+| Sin FG | 65 fps (15.4 ms) |
+| Con FG 2x | 110 fps, 55 reales (18.2 ms) |
+| Pérdida total por frame real | 2.8 ms |
+| XeFG según "Run test" | 1.83 ms |
+
+**Calculado, no medido:** mover XeFG a la 6600 quita como mucho 1.83 ms y suma 0.55 a 1.04 ms de ida y vuelta, solo con el color. Quedarían 57 a 59 fps reales, 115 a 118 en pantalla, con más latencia. Profundidad y vectores reducen la ganancia. Reemplaza la cifra de memoria de 6 a 7 ms.
+
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 
