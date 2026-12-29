@@ -112,7 +112,18 @@ Corridas del agente de 5 a 9 s, prototipo 003, 60 fps. **Los datos llegan intact
 | Vuelta, lado 6600 | 2.80 ms | 2.80 ms | 2.80 ms |
 | Dibujo hasta el blit | 29.9 ms | 34.8 ms | 47.8 ms |
 
-### Salida por la 6600, prototipo 004 (2026-12-28, corridas del agente, falta la del usuario)
+### Salida por la 6600, prototipo 004 (2026-12-28, usuario)
+`probar.cmd todo`, 70 s por corrida, commit 5690601. Monitor en la 6600, 144 Hz, VSync, 60 fps base, datos al 67 %, 6.4 ms de trabajo simulado en la 6600 y 12 ms de carga en la 3080.
+
+| Corrida | fps en pantalla | p50 | p99 | p99.9 | máx | Inicio del dibujo -> Present del real, p50 |
+|---|---|---|---|---|---|---|
+| Pareja | 120.0 | 8.34 | 8.54 | 8.61 | 10.53 | 35.8 ms |
+| Irregular (±10 %) | 120.0 | 8.25 | 9.90 | 10.01 | 11.74 | 35.8 ms |
+
+- 0 pares descartados en las dos. Ningún intervalo pasó de 12.5 ms después de los 2 primeros segundos.
+- **Percepción:** la pareja, "bien suavecita". En la irregular notó algo, que atribuye al VRR, sin stuttering.
+
+### Salida por la 6600, prototipo 004 (2026-12-28, corridas del agente)
 Corridas de 8 a 10 s. Monitor en la 6600, 144 Hz, 60 fps base (120 en pantalla), 6.4 ms de trabajo simulado en la 6600 repartido en 32 pasos y 12 ms de carga en la 3080. RivaTuner abierto. Pantalla según PresentMon, sin los 2 primeros segundos.
 
 | Prueba | fps en pantalla | p50 | p99 | máx | Inicio del dibujo -> Present del real, p50 |

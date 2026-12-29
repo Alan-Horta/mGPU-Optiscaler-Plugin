@@ -30,6 +30,8 @@
 
 **Vía elegida (2026-12-28): `ffx_fg`**, con swapchain propia en la 6600. No se ha comprobado dentro de un juego que esa swapchain pueda vivir en otra GPU: es lo que prueba la fase 3. De dlssg-to-xefg se reutiliza el cálculo.
 
+`ffx_fg` es solo el nombre de la interfaz de OptiScaler (la de FidelityFX). No implica usar FSR ni una Radeon: el cálculo es XeFG.
+
 ## 006. La salida de video se decide al cerrar la fase 2
 - **Resuelta antes (2026-12-28):** el usuario eligió la 6600; ver la 001. La fase 2 comprueba que presente parejo.
 
