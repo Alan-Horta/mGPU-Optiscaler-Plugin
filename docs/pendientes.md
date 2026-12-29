@@ -3,7 +3,7 @@
 Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tareas/` y se quita de aquí.
 
 ## Sigue
-**Requiem.** Ya funcionó en SDR sin ReShade. Sigue: igual pero sin bloquear el overlay (parche `0003`), luego con ReShade (`-ConReShade`), y después HDR.
+**Requiem.** Ya funcionó en SDR, con ReShade y sin él, sin bloquear el overlay. Falta una partida larga con ReShade, y el HDR.
 
 ## Propuesto, sin aprobar
 ### Ordenar la arquitectura

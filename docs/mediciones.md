@@ -210,6 +210,12 @@ Corridas del agente, sin juego real. `src/pruebas/juego.cpp` hace de juego en la
 - El usuario reporta los mismos fps que sin el plugin, y bien el menú, alt-tab, los cambios de resolución y la salida. Los fps sin plugin no se midieron.
 - La salida se rehízo 4 veces durante la partida, siempre a 3440x1440: no quedó probada otra resolución de salida dentro del juego.
 
+### Overlay de Steam sin bloquear, parche 0003 (2026-12-29): funcionó
+- El usuario reporta bien las dos pruebas, sin ReShade y con ReShade. Sin informes de cierre nuevos.
+- Registro de la segunda: ReShade con RenoDX, REFramework y la DLL de Steam cargados; presentó la 6600, 68 fps, 0 descartados. Fueron unos 45 segundos.
+- El registro de la primera se perdió al arrancar la segunda.
+- La salida fue SDR de 10 bits (formato 24, espacio de color 0) también con RenoDX: **el HDR sigue sin probarse**.
+
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 

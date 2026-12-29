@@ -39,7 +39,7 @@ plugin/       facade y armado de piezas
 ## Cuándo
 En una fase corta propia, entre la 3 y la 4: después de que Requiem funcione y antes de meter XeFG. Antes sería ordenar algo que quizá cambie; después costaría más.
 
-Requiem ya funcionó en SDR. El usuario está probando sin bloquear el overlay y con ReShade.
+Requiem ya funcionó en SDR, con ReShade y sin él.
 
 ## Reglas de esa fase
 - No cambia el comportamiento.

@@ -43,7 +43,9 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 | Sin Steam, o Steam cargado antes | bien | bien |
 | 1440p de 10 bits, cambios de tamaño y pantalla completa, con Steam | no probado | 0 errores de la capa de depuración |
 
-**Falta:** Requiem, sin el bloqueo del overlay. No se probaron Epic, Discord ni otros overlays.
+**En Requiem:** funcionó sin bloquear el overlay, con ReShade y sin él, según el usuario (`docs/mediciones.md`).
+
+**Falta:** no se probaron Epic, Discord ni otros overlays.
 
 **Revisión aparte:** una pasada sobre la primera versión. Se corrigieron el orden con ReShade y Special K cargados por OptiScaler, la limpieza si algo falla a medias y el caso de una fábrica que no se crea. La versión corregida se probó, pero no volvió a revisarse; esas rutas de ReShade y Special K no se probaron.
 
