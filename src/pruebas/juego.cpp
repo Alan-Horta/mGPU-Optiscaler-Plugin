@@ -1,0 +1,336 @@
+// Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
+//   juego.exe [--plugin <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--fps <n>] [--seconds <s>]
+// Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
+// y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
+// ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos. Sin límite de fps si --fps es 0.
+
+#include "../../prototipos/005-optiscaler-dos-gpus/comun.h"
+
+#include <ffx_api.h>
+#include <dx12/ffx_api_dx12.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cwchar>
+#include <thread>
+
+namespace {
+
+struct Options {
+    std::wstring plugin;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false;
+    double fps = 60.0, seconds = 10.0;
+};
+
+constexpr UINT kInFlight = 2;
+
+struct Resizer {
+    virtual void onSize(UINT width, UINT height) = 0;
+};
+
+LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+    if (m == WM_CLOSE) return 0;
+    if (m == WM_SIZE && wp != SIZE_MINIMIZED) {
+        if (auto* r = reinterpret_cast<Resizer*>(GetWindowLongPtrW(w, GWLP_USERDATA))) r->onSize(LOWORD(lp), HIWORD(lp));
+    }
+    return DefWindowProcW(w, m, wp, lp);
+}
+
+struct Plugin {
+    PfnFfxCreateContext create = nullptr;
+    PfnFfxDestroyContext destroy = nullptr;
+    ffxContext context = nullptr;
+
+    void load(const std::wstring& path) {
+        const HMODULE dll = LoadLibraryW(path.c_str());
+        if (!dll) throw std::runtime_error("no se pudo cargar el plugin");
+        create = reinterpret_cast<PfnFfxCreateContext>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxCreateContext")));
+        destroy = reinterpret_cast<PfnFfxDestroyContext>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxDestroyContext")));
+        if (!create || !destroy) throw std::runtime_error("faltan funciones en el plugin");
+    }
+};
+
+class Game : public Resizer {
+public:
+    explicit Game(const Options& o) : o_(o) {
+        if (o.big) width_ = 3440, height_ = 1440, x_ = y_ = 0;
+    }
+
+    int run() {
+        create();
+        if (o_.fullscreen) SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(static_cast<Resizer*>(this)));
+        if (!o_.thread) return play();
+        std::atomic<int> result = -1;
+        std::thread player([&] {
+            try {
+                result = play();
+            } catch (const std::exception& e) {
+                std::printf("ERROR: %s\n", e.what());
+                result = 1;
+            }
+        });
+        while (result < 0) {
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
+            pump();
+        }
+        player.join();
+        return result;
+    }
+
+    void onSize(UINT w, UINT h) override {
+        if (!w || !h || !swapchain_) return;
+        DXGI_SWAP_CHAIN_DESC1 d{};
+        swapchain_->GetDesc1(&d);  // desde el hilo de la ventana, aunque el otro esté cambiando de modo
+        if (o_.thread) wantedSize_ = (static_cast<UINT64>(w) << 32) | h;
+        else {
+            idle();
+            HR(swapchain_->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, flags()));
+        }
+    }
+
+private:
+    using Clock = std::chrono::steady_clock;
+    void waitUntil(Clock::time_point when) {
+        const auto left = std::chrono::duration_cast<std::chrono::nanoseconds>(when - Clock::now()).count();
+        if (left > 1'000'000) {
+            LARGE_INTEGER due;
+            due.QuadPart = -(left - 1'000'000) / 100;
+            SetWaitableTimer(timer_, &due, 0, nullptr, nullptr, FALSE);
+            WaitForSingleObject(timer_, INFINITE);
+        }
+        while (Clock::now() < when) YieldProcessor();
+    }
+    static void pump() {
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+
+    int play() {
+        const auto start = Clock::now();
+        auto last = start;
+        const auto elapsed = [&] { return std::chrono::duration<double>(Clock::now() - start).count(); };
+        UINT frames = 0, second = 0;
+        for (double t = 0.0; t < o_.seconds; t = elapsed()) {
+            if (!o_.thread) pump();
+            if (const UINT s = static_cast<UINT>(t); o_.fullscreen && s != second) {
+                second = s;
+                const HRESULT hr = swapchain_->SetFullscreenState(s % 2, nullptr);
+                std::printf("pantalla completa %u -> 0x%08lX\n", s % 2, static_cast<unsigned long>(hr));
+                BOOL on = FALSE;
+                HR(swapchain_->GetFullscreenState(&on, nullptr));
+                full_ = on;
+                // Tras cambiar de modo siempre hay que ajustar los buffers, aunque no cambie el tamaño.
+                idle();
+                HR(swapchain_->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, flags()));
+                expected_ = 0;
+            }
+            if (const UINT64 size = wantedSize_.exchange(0)) {
+                idle();
+                HR(swapchain_->ResizeBuffers(0, static_cast<UINT>(size >> 32), static_cast<UINT>(size), DXGI_FORMAT_UNKNOWN, flags()));
+                expected_ = 0;
+            }
+            if (const UINT s = static_cast<UINT>(t); o_.cycles && s != second) {
+                second = s;
+                if (s % 3 == 0) recreate();
+                else resize(s % 2 ? 1024 : width_, s % 2 ? 576 : height_);
+            }
+            if (waitable_ && WaitForSingleObject(waitable_, 1000) != WAIT_OBJECT_0) ++timeouts_;
+            draw(t);
+            HR(swapchain_->Present(o_.vsync ? 1 : 0, o_.vsync || full_ ? 0 : DXGI_PRESENT_ALLOW_TEARING));
+            expected_ = (expected_ + 1) % 2;
+            HR(device_->GetDeviceRemovedReason());
+            ++frames;
+            if (o_.fps > 0.0) waitUntil(start + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(frames / o_.fps)));
+            const auto now = Clock::now();
+            if (frames > 60) worst_ = std::max(worst_, std::chrono::duration<double, std::milli>(now - last).count());
+            last = now;
+        }
+        std::printf("%u frames, %.1f fps, frame más largo %.1f ms, %u esperas agotadas\n", frames, frames / elapsed(), worst_, timeouts_);
+        release();
+        const size_t bad = reportErrors(device_.Get(), "GPU del juego") + reportErrors(other_.Get(), "GPU que presenta");
+        return bad || timeouts_ ? 1 : 0;
+    }
+
+    void create() {
+        if (o_.debug) {
+            ComPtr<ID3D12Debug> debug;
+            HR(D3D12GetDebugInterface(IID_PPV_ARGS(&debug)));
+            debug->EnableDebugLayer();
+        }
+        HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory_)));
+        ComPtr<IDXGIAdapter1> adapter;
+        for (UINT i = 0; factory_->EnumAdapters1(i, &adapter) == S_OK; ++i) {
+            DXGI_ADAPTER_DESC1 d{};
+            HR(adapter->GetDesc1(&d));
+            if (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
+            auto& device = d.VendorId == 0x10DE ? device_ : other_;
+            // La otra solo se abre para leer los errores que deje el plugin.
+            if (!device && (d.VendorId == 0x10DE || o_.debug)) HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device)));
+        }
+        if (!device_) throw std::runtime_error("no hay GPU NVIDIA para el juego");
+        D3D12_COMMAND_QUEUE_DESC qd{};
+        HR(device_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_)));
+        HR(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)));
+        for (UINT i = 0; i < kInFlight; ++i) HR(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocators_[i])));
+        HR(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocators_[0].Get(), nullptr, IID_PPV_ARGS(&list_)));
+        HR(list_->Close());
+        D3D12_DESCRIPTOR_HEAP_DESC hd{};
+        hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+        hd.NumDescriptors = 1;
+        HR(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap_)));
+
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = windowProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.lpszClassName = L"juego006";
+        RegisterClassW(&wc);
+        window_ = CreateWindowExW(0, wc.lpszClassName, L"juego006", WS_POPUP | WS_VISIBLE, x_, y_, static_cast<int>(width_), static_cast<int>(height_), nullptr, nullptr,
+                                  wc.hInstance, nullptr);
+        if (!window_) throw std::runtime_error("CreateWindow falló");
+        if (!o_.plugin.empty()) plugin_.load(o_.plugin);
+        createSwapChain();
+    }
+
+    void createSwapChain() {
+        DXGI_SWAP_CHAIN_DESC1 d{};
+        d.Width = width_;
+        d.Height = height_;
+        d.Format = o_.tenBits ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        d.BufferCount = 2;
+        d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        d.Flags = flags();
+        if (plugin_.create) {
+            ComPtr<IDXGISwapChain4> sc;
+            ffxCreateContextDescFrameGenerationSwapChainForHwndDX12 c{};
+            c.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_FOR_HWND_DX12;
+            c.swapchain = sc.GetAddressOf();
+            c.hwnd = window_;
+            c.desc = &d;
+            c.dxgiFactory = factory_.Get();
+            c.gameQueue = queue_.Get();
+            if (plugin_.create(&plugin_.context, &c.header, nullptr) != FFX_API_RETURN_OK) throw std::runtime_error("el plugin no creó la salida");
+            HR(sc.As(&swapchain_));
+        } else {
+            ComPtr<IDXGISwapChain1> sc;
+            HR(factory_->CreateSwapChainForHwnd(queue_.Get(), window_, &d, nullptr, nullptr, &sc));
+            HR(sc.As(&swapchain_));
+        }
+        if (o_.waitable) waitable_ = swapchain_->GetFrameLatencyWaitableObject();
+    }
+    UINT flags() const {
+        return DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | (o_.waitable ? static_cast<UINT>(DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) : 0u);
+    }
+    void idle() {
+        HR(queue_->Signal(fence_.Get(), ++value_));
+        HR(fence_->SetEventOnCompletion(value_, nullptr));
+    }
+    void release() {
+        if (o_.fullscreen) swapchain_->SetFullscreenState(FALSE, nullptr);
+        idle();
+        if (waitable_) CloseHandle(waitable_);
+        waitable_ = nullptr;
+        // Con el plugin directo, una vez se cierra antes que la referencia del juego y otra después.
+        if (plugin_.context && ++releases_ % 2) plugin_.destroy(&plugin_.context, nullptr);
+        swapchain_.Reset();
+        if (plugin_.context) plugin_.destroy(&plugin_.context, nullptr);
+    }
+    void recreate() {
+        release();
+        createSwapChain();
+    }
+    void resize(UINT w, UINT h) {
+        idle();
+        SetWindowPos(window_, nullptr, x_, y_, static_cast<int>(w), static_cast<int>(h), SWP_NOZORDER);
+        HR(swapchain_->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, flags()));
+    }
+
+    void draw(double t) {
+        ComPtr<ID3D12Resource> target;
+        if (o_.thread && swapchain_->GetCurrentBackBufferIndex() != expected_) throw std::runtime_error("el índice de buffer no avanzó con Present");
+        HR(swapchain_->GetBuffer(swapchain_->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&target)));
+        const auto desc = target->GetDesc();
+        // Como muchos juegos: dibuja con una vista sRGB sobre un buffer que no lo es.
+        D3D12_RENDER_TARGET_VIEW_DESC view{};
+        view.Format = o_.tenBits ? desc.Format : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+        view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+        const auto rtv = heap_->GetCPUDescriptorHandleForHeapStart();
+        device_->CreateRenderTargetView(target.Get(), &view, rtv);
+
+        const UINT slot = static_cast<UINT>(value_ % kInFlight);
+        if (value_ >= kInFlight) HR(fence_->SetEventOnCompletion(value_ - kInFlight + 1, nullptr));
+        HR(allocators_[slot]->Reset());
+        HR(list_->Reset(allocators_[slot].Get(), nullptr));
+        const auto in = transition(target.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        list_->ResourceBarrier(1, &in);
+        const float back[] = {0.05f, 0.05f, 0.2f, 1.0f}, bar[] = {1.0f, 0.5f, 0.0f, 1.0f};
+        list_->ClearRenderTargetView(rtv, back, 0, nullptr);
+        const LONG w = static_cast<LONG>(desc.Width), x = static_cast<LONG>(t * 480.0) % (w - 40);
+        const D3D12_RECT rect{x, 0, x + 40, static_cast<LONG>(desc.Height)};
+        list_->ClearRenderTargetView(rtv, bar, 1, &rect);
+        const auto out = transition(target.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+        list_->ResourceBarrier(1, &out);
+        HR(list_->Close());
+        ID3D12CommandList* lists[] = {list_.Get()};
+        queue_->ExecuteCommandLists(1, lists);
+        HR(queue_->Signal(fence_.Get(), ++value_));
+    }
+
+    const Options o_;
+    UINT width_ = 1280, height_ = 720;
+    int x_ = 200, y_ = 200;
+    bool full_ = false;
+    double worst_ = 0.0;
+    UINT expected_ = 0;  // buffer que toca según la cuenta del juego
+    const HANDLE timer_ = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    std::atomic<UINT64> wantedSize_ = 0;
+    Plugin plugin_;
+    HWND window_ = nullptr;
+    HANDLE waitable_ = nullptr;
+    ComPtr<IDXGIFactory4> factory_;
+    ComPtr<ID3D12Device> device_, other_;
+    ComPtr<ID3D12CommandQueue> queue_;
+    ComPtr<ID3D12Fence> fence_;
+    ComPtr<ID3D12CommandAllocator> allocators_[kInFlight];
+    ComPtr<ID3D12GraphicsCommandList> list_;
+    ComPtr<ID3D12DescriptorHeap> heap_;
+    ComPtr<IDXGISwapChain3> swapchain_;
+    UINT64 value_ = 0;
+    UINT timeouts_ = 0, releases_ = 0;
+};
+
+}  // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    Options o;
+    for (int i = 1; i < argc; ++i) {
+        const std::wstring a = argv[i];
+        if (a == L"--debug") o.debug = true;
+        else if (a == L"--vsync") o.vsync = true;
+        else if (a == L"--waitable") o.waitable = true;
+        else if (a == L"--ciclos") o.cycles = true;
+        else if (a == L"--grande") o.big = true;
+        else if (a == L"--pantalla") o.fullscreen = true;
+        else if (a == L"--10bits") o.tenBits = true;
+        else if (a == L"--hilo") o.thread = true;
+        else if (a == L"--plugin" && i + 1 < argc) o.plugin = argv[++i];
+        else if (a == L"--fps" && i + 1 < argc) o.fps = std::wcstod(argv[++i], nullptr);
+        else if (a == L"--seconds" && i + 1 < argc) o.seconds = std::wcstod(argv[++i], nullptr);
+        else {
+            std::printf("opción desconocida: %ls\n", a.c_str());
+            return 2;
+        }
+    }
+    try {
+        return Game(o).run();
+    } catch (const std::exception& e) {
+        std::printf("ERROR: %s\n", e.what());
+        return 1;
+    }
+}

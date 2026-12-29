@@ -153,7 +153,33 @@ OptiScaler 17fca3b, app y proveedor de prueba de `prototipos/005-optiscaler-dos-
 - **Capa de depuración:** 0 errores en las dos GPUs, con el menú abierto.
 - **RTSS:** enganchado durante la prueba, sin cierres.
 - **No probado:** frame generation activa, upscaler, juego real, ritmo y VRR con OptiScaler.
-- **Problema aparte, sin resolver:** en 3 arranques OptiScaler no vio la 3080 y se la ocultó a la app. Uno fue con la versión sin el cambio. Los tres fueron tras varios segundos sin usar la 3080; en 16 arranques seguidos no pasó. Listar las tarjetas sin OptiScaler, también tras reposo, siempre mostró las dos. Causa desconocida.
+- **Problema aparte:** a veces OptiScaler le ocultaba la 3080 al juego, también sin nuestro cambio. Resuelto en la tarea 006.
+
+## Tarea 006: plugin mínimo (2026-12-29)
+Corridas del agente, sin juego real. `src/pruebas/juego.cpp` hace de juego en la 3080. MSVC 14.44, SDK 26100.
+
+**La 3080 oculta.** Arranques alternados que solo listan tarjetas:
+
+| OptiScaler | Arranques sin ver la 3080 |
+|---|---|
+| Original (17fca3b) | 14 de 261 |
+| Con el parche 0002 | 0 de 261 |
+
+- Causa, vista en el registro: `skipDxgiLoadChecks` era global. Si el juego pedía la tarjeta 0 mientras otro hilo detectaba las GPUs, recibía el orden de Windows (6600) y las siguientes en el de OptiScaler (otra vez 6600 y luego la de software).
+- Descartado: que dependiera de tener la 3080 en reposo. Un primer arreglo, proteger solo la detección, falló 9 de 259.
+
+**Ritmo con OptiScaler y el plugin**, 3440x1440, sin carga en la 3080, PresentMon:
+
+| Juego | Entre frames en pantalla | Desviación | p99 | Modo | Descartados |
+|---|---|---|---|---|---|
+| 60 fps | 16.67 ms | 0.10 ms | 16.98 ms | Independent Flip | 0 |
+| 110 fps | 9.09 ms | 0.24 ms | 9.48 ms | Independent Flip | 2, al arrancar |
+
+- **VSync**, sin límite de fps, plugin directo: juego 143.4 fps, pantalla 143.3, 0 descartados.
+- **Del `Present` del juego al de la 6600:** 7.6 ms de media a 60 fps y 4.8 a 110, sin carga. No se midió con la 3080 trabajando.
+- **Capa de depuración:** 0 errores en las dos GPUs con cambios de tamaño, recreación, pantalla completa desde uno y dos hilos, minimizar, VSync, objeto de espera y 10 bits. Los principales, también a través de OptiScaler.
+- **Menú de OptiScaler:** sale por la 6600 con la 3080 como GPU del juego (captura).
+- **No probado:** juego real, DLSS FG activo, VRR a la vista, HDR, carga real en la 3080.
 
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.

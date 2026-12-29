@@ -8,8 +8,9 @@ Que OptiScaler siga usando la 3080 como GPU del juego aunque el proveedor `ffx_f
 ## Dónde está
 - Copia local en `../optiscaler`, rama `dos-gpus`, sobre 17fca3b. No está publicada.
 - Los parches se guardan en `parches/optiscaler/`, para rehacerla. GPL-3.0, como OptiScaler.
-  1. `0001`: compila con lo instalado aquí (SDK 22621, MSVC 14.40). Sin firmas raíz 1.2 ni `CreateSampler2`. Sobra al actualizar Visual Studio y el SDK a 26100.
-  2. `0002`: el cambio para dos GPUs.
+  1. `0001`: el cambio para dos GPUs.
+  2. `0002`: la 3080 ya no desaparece al arrancar (`docs/mediciones.md`, tarea 006).
+- Se compila con Visual Studio 2022 17.14 y el SDK 26100. El parche para el SDK 22621 ya no hace falta; queda en la rama `respaldo-sdk22621`.
 
 ## Qué cambia
 - Al crear la swapchain, si la cola que presenta es de otra tarjeta, OptiScaler vuelve a guardar la cola y el dispositivo del juego.

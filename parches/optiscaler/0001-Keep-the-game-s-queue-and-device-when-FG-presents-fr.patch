@@ -1,7 +1,7 @@
-From ad2c8442dfa175e7a3d431d0b90c67b8837e2103 Mon Sep 17 00:00:00 2001
+From e29c0813c385f730b93695180503d220aa8b0639 Mon Sep 17 00:00:00 2001
 From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
 Date: Mon, 28 Dec 2026 23:50:13 -0600
-Subject: [PATCH 2/2] Keep the game's queue and device when FG presents from
+Subject: [PATCH 1/2] Keep the game's queue and device when FG presents from
  another GPU
 
 An ffx_fg provider can own a swapchain on a second adapter. The factory
@@ -223,3 +223,6 @@ index c55d0f1..b092667 100644
              State::Instance().currentCommandQueue = (ID3D12CommandQueue*) realQueue;
      }
  
+-- 
+2.39.2.windows.1
+

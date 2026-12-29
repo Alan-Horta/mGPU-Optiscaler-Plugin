@@ -40,7 +40,7 @@ Con una sola GPU no pasa nada. Aquí ese dispositivo sería la 6600, y OptiScale
 ## Otros puntos por comprobar en el juego
 - Los ganchos de `ID3D12Device` se ponen sobre las funciones, así que también podrían pasar por ellos las llamadas de la 6600.
 - La "GPU primaria" de OptiScaler es la primera que lista DXGI. Por defecto pide orden de alto rendimiento (`PreferDedicatedGpu`) y aquí sale la 3080. (`misc/IdentifyGpu.cpp`)
-- **Medido:** algunas veces, tras unos segundos sin usar la 3080, OptiScaler arranca sin verla y se la oculta al juego. Pasa también sin nuestro cambio. Causa desconocida (`docs/mediciones.md`).
+- A veces OptiScaler le ocultaba la 3080 al juego: un aviso global compartido entre hilos. Corregido en el parche 0002 (`docs/mediciones.md`, tarea 006).
 
 ## Headers
 Hacen falta los de frame generation de FidelityFX SDK. OptiScaler los toma como submódulo. Ya están en `../optiscaler/external/FidelityFX-SDK` (v1.1.4), bajados con permiso del usuario.
