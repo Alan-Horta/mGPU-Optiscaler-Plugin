@@ -1,6 +1,6 @@
 # 005. Salida por composición
 
-**Estado:** propuesta (2026-12-28). Espera aprobación.
+**Estado:** de respaldo (2026-12-28). Se eligió cambiar OptiScaler (tarea 007), que conserva el menú. Esta se hace solo si aquella falla en un juego.
 
 ## Objetivo
 Saber si una swapchain creada con `CreateSwapChainForComposition` y mostrada con DirectComposition conserva el ritmo del 004. Es la forma de que OptiScaler no tome la 6600 como la GPU del juego (`docs/analisis/interfaz-ffx-fg.md`).

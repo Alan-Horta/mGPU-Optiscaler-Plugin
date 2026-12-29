@@ -35,6 +35,11 @@
 ## 006. La salida de video se decide al cerrar la fase 2
 - **Resuelta antes (2026-12-28):** el usuario eligió la 6600; ver la 001. La fase 2 comprueba que presente parejo.
 
+## 007. Copia de OptiScaler con un cambio pequeño
+- **Decisión del usuario (2026-12-28):** cambiar OptiScaler en una copia local para que acepte que otra GPU presente. El menú y el VRR son requisitos del resultado final.
+- **Costo:** el usuario necesita esta versión de OptiScaler, no la oficial, mientras el proyecto no la acepte. No se propone allá sin que el usuario lo pida.
+- **Alternativa:** composición (tarea 005), de respaldo.
+
 ## Referencias
 Leídas en README y notas de versión, sin auditar el código. Licencias de dlssg-to-xefg y OptiScaler confirmadas en GitHub el 2026-12-28.
 

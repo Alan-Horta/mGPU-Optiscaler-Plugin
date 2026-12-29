@@ -34,7 +34,7 @@ Pasa si un juego sin anticheat corre 10 minutos, con menú de OptiScaler, alt-ta
 
 Lo que exige OptiScaler, y el bloqueo encontrado al leerlo, está en `docs/analisis/interfaz-ffx-fg.md`.
 
-Tareas: `docs/tareas/005-salida-por-composicion.md` y `docs/tareas/006-plugin-minimo.md`.
+Tareas: `docs/tareas/007-optiscaler-dos-gpus.md` y `docs/tareas/006-plugin-minimo.md`. De respaldo: `docs/tareas/005-salida-por-composicion.md`.
 
 ## Fase 4. XeFG 2x en la 6600
 Se crea el fork de dlssg-to-xefg y su `FrameGenerator` corre en la 6600.

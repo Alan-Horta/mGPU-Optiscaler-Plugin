@@ -140,6 +140,21 @@ Corridas de 8 a 10 s. Monitor en la 6600, 144 Hz, 60 fps base (120 en pantalla),
 - **Si la 6600 no alcanza** (30 ms de trabajo) baja a 67 fps y va disparejo: p99 de 24 ms.
 - La carga y el frame generado son simulados. La latencia no incluye la pantalla ni la entrada.
 
+## Tarea 007: OptiScaler con dos GPUs, sin juego (2026-12-28)
+OptiScaler 17fca3b, app y proveedor de prueba de `prototipos/005-optiscaler-dos-gpus`. Registro temporal, cada 30 frames, de la GPU que OptiScaler tiene como la del juego. Con cambio de tamaño y swapchain recreada.
+
+| Versión | GPU guardada | Cola guardada |
+|---|---|---|
+| Sin el cambio | 6600; vuelve un momento a la 3080 al recrear | 6600; 3080 después de recrear |
+| Con el cambio | 3080, 50 de 50 muestras | 3080, 50 de 50 |
+| Una sola GPU, FSR de AMD, con y sin el cambio | 3080, 18 de 18 | 3080, 18 de 18 |
+
+- **Menú de OptiScaler:** se abre y se dibuja sobre la imagen de la 6600 (captura de la ventana).
+- **Capa de depuración:** 0 errores en las dos GPUs, con el menú abierto.
+- **RTSS:** enganchado durante la prueba, sin cierres.
+- **No probado:** frame generation activa, upscaler, juego real, ritmo y VRR con OptiScaler.
+- **Problema aparte, sin resolver:** en 3 arranques OptiScaler no vio la 3080 y se la ocultó a la app. Uno fue con la versión sin el cambio. Los tres fueron tras varios segundos sin usar la 3080; en 16 arranques seguidos no pasó. Listar las tarjetas sin OptiScaler, también tras reposo, siempre mostró las dos. Causa desconocida.
+
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 

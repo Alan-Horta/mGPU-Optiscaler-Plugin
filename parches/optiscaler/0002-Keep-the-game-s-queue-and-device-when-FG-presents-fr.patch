@@ -1,0 +1,225 @@
+From ad2c8442dfa175e7a3d431d0b90c67b8837e2103 Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 23:50:13 -0600
+Subject: [PATCH 2/2] Keep the game's queue and device when FG presents from
+ another GPU
+
+An ffx_fg provider can own a swapchain on a second adapter. The factory
+hooks and LocalPresent then took that adapter's device as the game's.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/hooks/FG_Hooks.cpp            | 70 +++++++++++++++++++++++-
+ OptiScaler/hooks/FG_Hooks.h              |  3 +
+ OptiScaler/wrapped/wrapped_swapchain.cpp | 20 +++++--
+ 3 files changed, 86 insertions(+), 7 deletions(-)
+
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+index eb1bd9c..d5afcad 100644
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -18,6 +18,7 @@
+ #include <misc/FrameLimit.h>
+ 
+ #include <misc/IdentifyGpu.h>
++#include <hooks/D3D12_Hooks.h>
+ #include <hooks/Reflex_Hooks.h>
+ #include <low_latency/input/input_common.h>
+ #include <low_latency/low_latency_tech/ll_latencyflex2.h>
+@@ -74,6 +75,61 @@ static bool IsSameDevice(ID3D12CommandQueue* queue, ID3D12CommandQueue* otherQue
+     return result;
+ }
+ 
++// Device the FG swapchain presents from when it isn't the game's, only compared and never used
++static std::atomic<ID3D12Device*> otherGpuOutputDevice = nullptr;
++
++// Doesn't need a current FG swapchain, the library can still present while its context is destroyed
++bool FGHooks::IsOtherGpuFGOutput(IUnknown* presentQueue)
++{
++    ID3D12Device* const outputDevice = otherGpuOutputDevice.load();
++
++    if (outputDevice == nullptr || presentQueue == nullptr)
++        return false;
++
++    ID3D12CommandQueue* queue = nullptr;
++    if (presentQueue->QueryInterface(IID_PPV_ARGS(&queue)) != S_OK)
++        return false;
++
++    ID3D12Device* device = nullptr;
++    const bool result = queue->GetDevice(IID_PPV_ARGS(&device)) == S_OK && device == outputDevice;
++
++    SAFE_RELEASE(device);
++    SAFE_RELEASE(queue);
++
++    return result;
++}
++
++// The FG library's own swapchain goes through the factory hooks, they left its queue and device in the state.
++// Upscalers, FG inputs and overlays need the game's when the library presents from another GPU
++static void KeepGameQueue(ID3D12CommandQueue* gameQueue)
++{
++    auto& state = State::Instance();
++    ID3D12Device* gameDevice = nullptr;
++    ID3D12Device* outputDevice = nullptr;
++
++    if (gameQueue != nullptr && state.currentCommandQueue != nullptr &&
++        gameQueue->GetDevice(IID_PPV_ARGS(&gameDevice)) == S_OK &&
++        state.currentCommandQueue->GetDevice(IID_PPV_ARGS(&outputDevice)) == S_OK)
++    {
++        if (!IsEqualLUID(gameDevice->GetAdapterLuid(), outputDevice->GetAdapterLuid()))
++        {
++            LOG_INFO("FG presents from another GPU, device: {:X}, game device: {:X}", (size_t) outputDevice,
++                     (size_t) gameDevice);
++
++            otherGpuOutputDevice = outputDevice;
++            state.currentCommandQueue = gameQueue;
++            D3D12Hooks::CaptureDevice(gameQueue);
++        }
++        else
++        {
++            otherGpuOutputDevice = nullptr;
++        }
++    }
++
++    SAFE_RELEASE(gameDevice);
++    SAFE_RELEASE(outputDevice);
++}
++
+ static void CreateQueueFence(ID3D12CommandQueue* queue, ID3D12Fence** fence, HANDLE* fenceEvent)
+ {
+     SAFE_RELEASE(*fence);
+@@ -669,6 +725,7 @@ HRESULT FGHooks::CreateSwapChain(IDXGIFactory* pFactory, IUnknown* pDevice, DXGI
+         }
+         else
+         {
++            KeepGameQueue(incomingQueue);
+             SetFGQueues(cq, FindFGPresentQueue(pDesc->OutputWindow, previousWrapper));
+         }
+ 
+@@ -679,8 +736,12 @@ HRESULT FGHooks::CreateSwapChain(IDXGIFactory* pFactory, IUnknown* pDevice, DXGI
+ 
+     LogFGSwapchainState("FG swapchain creation failed", cq);
+ 
+-    // Reuse may have set the FG present queue
++    // Reuse may have set the FG present queue, and the library can fail after creating its swapchain on another GPU
+     State::Instance().currentCommandQueue = incomingQueue;
++
++    if (incomingQueue != nullptr)
++        D3D12Hooks::CaptureDevice(incomingQueue);
++
+     cq->Release();
+     return E_INVALIDARG;
+ }
+@@ -812,6 +873,7 @@ HRESULT FGHooks::CreateSwapChainForHwnd(IDXGIFactory* pFactory, IUnknown* pDevic
+         }
+         else
+         {
++            KeepGameQueue(incomingQueue);
+             SetFGQueues(cq, FindFGPresentQueue(hWnd, previousWrapper));
+         }
+ 
+@@ -822,8 +884,12 @@ HRESULT FGHooks::CreateSwapChainForHwnd(IDXGIFactory* pFactory, IUnknown* pDevic
+ 
+     LogFGSwapchainState("FG swapchain creation failed", cq);
+ 
+-    // Reuse may have set the FG present queue
++    // Reuse may have set the FG present queue, and the library can fail after creating its swapchain on another GPU
+     State::Instance().currentCommandQueue = incomingQueue;
++
++    if (incomingQueue != nullptr)
++        D3D12Hooks::CaptureDevice(incomingQueue);
++
+     cq->Release();
+     return E_INVALIDARG;
+ }
+diff --git a/OptiScaler/hooks/FG_Hooks.h b/OptiScaler/hooks/FG_Hooks.h
+index df74bfe..6b47945 100644
+--- a/OptiScaler/hooks/FG_Hooks.h
++++ b/OptiScaler/hooks/FG_Hooks.h
+@@ -28,6 +28,9 @@ class FGHooks
+     // True while FG runs on another window, this window gets no FG and leaves the current swapchain state alone
+     static bool IsOtherWindowThanFG(HWND hwnd);
+ 
++    // True for a queue of the GPU the FG swapchain presents from, when that isn't the game's GPU
++    static bool IsOtherGpuFGOutput(IUnknown* presentQueue);
++
+     // Releases a kept FG swapchain the game dropped, when a swapchain is created for another window or queue
+     static void ReleaseUnusableFGSwapchain(HWND hwnd, IUnknown* pDevice);
+ 
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+index c55d0f1..b092667 100644
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -403,6 +403,9 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT
+ 
+     bool isD3D11 = false;
+ 
++    // FG presents from another GPU, the state keeps the game's queue and device
++    bool otherGpuOutput = false;
++
+     // try to obtain directx objects and find the path
+     if (pDevice->QueryInterface(IID_PPV_ARGS(&device)) == S_OK)
+     {
+@@ -431,11 +434,13 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT
+         if (Util::CheckForRealObject(__FUNCTION__, cq, (IUnknown**) &realQueue))
+             cq = realQueue;
+ 
++        otherGpuOutput = FGHooks::IsOtherGpuFGOutput(cq);
++
+         if (isCurrent)
+         {
+             State::Instance().swapchainApi = DX12;
+ 
+-            if (State::Instance().currentCommandQueue == nullptr)
++            if (State::Instance().currentCommandQueue == nullptr && !otherGpuOutput)
+                 State::Instance().currentCommandQueue = cq;
+         }
+ 
+@@ -448,7 +453,7 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT
+ 
+             _dx12Device = true;
+ 
+-            if (isCurrent)
++            if (isCurrent && !otherGpuOutput)
+                 State::Instance().currentD3D12Device = device12;
+ 
+             D3D12Hooks::HookDevice(device12);
+@@ -472,7 +477,7 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT
+ 
+         // If DX12
+         if (cq != nullptr)
+-            UpscalerInstances::ReadGpuTimes(cq, nullptr);
++            UpscalerInstances::ReadGpuTimes(otherGpuOutput ? State::Instance().currentCommandQueue : cq, nullptr);
+         // If DX11
+         else
+             dx11Device = device;
+@@ -513,7 +518,8 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT
+ 
+             // For the Reflex output (and AntiLag 2 with XeFG), the generated and real frames' presents as DLSSG
+             // reports them
+-            if (fgIsActive && pDevice != nullptr && pDevice->QueryInterface(IID_PPV_ARGS(&fgPresentQueue)) == S_OK)
++            if (fgIsActive && !otherGpuOutput && pDevice != nullptr &&
++                pDevice->QueryInterface(IID_PPV_ARGS(&fgPresentQueue)) == S_OK)
+             {
+                 fgFrameMultiplier = fg->GetInterpolatedFrameCount() + 1;
+                 InputCommon::fg_output_present(fgPresentQueue, false, fgFrameMultiplier);
+@@ -564,6 +570,10 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT
+                 if (State::Instance().currentD3D11Device != nullptr)
+                     Util::GetDeviceRemovedReason(State::Instance().currentD3D11Device);
+             }
++            else if (otherGpuOutput && device12 != nullptr)
++            {
++                Util::GetDeviceRemovedReason(device12);
++            }
+             else if (State::Instance().currentD3D12Device != nullptr)
+             {
+                 Util::GetDeviceRemovedReason(State::Instance().currentD3D12Device);
+@@ -1435,7 +1445,7 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::ResizeBuffers1(UINT BufferCoun
+ 
+         _device = realQueue;
+ 
+-        if (IsCurrentSwapchain(this))
++        if (IsCurrentSwapchain(this) && !FGHooks::IsOtherGpuFGOutput(realQueue))
+             State::Instance().currentCommandQueue = (ID3D12CommandQueue*) realQueue;
+     }
+ 
