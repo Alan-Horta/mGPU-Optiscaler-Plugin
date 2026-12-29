@@ -21,7 +21,7 @@ Reflex cubre del juego a la 3080. Después quedan:
 | Tramo | Valor | Origen |
 |---|---|---|
 | Cruce a la 6600, solo color | 4.3 ms | medido fuera del juego (tarea 010) |
-| Cruce a la 6600, color, profundidad y vectores | 6.15 ms | medido fuera del juego (tarea 010) |
+| Cruce a la 6600, color, profundidad y vectores | 5.5 ms (antes 6.15 a 6.4) | medido fuera del juego (tareas 010 y 017) |
 | Generar el frame en la 6600 | 7.45 ms | medido fuera del juego (tarea 009) |
 | Retener el frame real en 2x a 60 fps base | ~8 ms | calculado; pasa con cualquier frame generation 2x |
 
@@ -43,7 +43,7 @@ Registro del plugin a ~67 fps reales. Cuenta del Present del juego al Present en
 
 Ideas, sin probar. Las ganancias son estimadas:
 1. **Dejarle aire a la 3080:** límite de fps algo por debajo de lo que da, o Reflex. Ataca los ~15 ms. No pide código. **Reflex ya estaba activo en Requiem** (lo dijo el usuario), así que la cola ya debería ser corta y los ~15 ms serían sobre todo lo que tarda la 3080 en dibujar el frame. Se espera ganar menos de lo pensado. **Confirmado con los tiempos de Reflex:** es la 3080 dibujando, no una cola. Antes del Present van otros ~13 ms (simulación 4.9 y envío 7.7), así que del inicio del frame a la 6600 son unos 51 ms, sin contar el monitor.
-2. **Cruzar antes:** mandar profundidad y vectores apenas estén, sin esperar al color. Hasta ~2 ms. Toca fences.
+2. **Cruzar antes:** mandar profundidad y vectores apenas estén, sin esperar al color. **Hecho en la tarea 017:** ganó ~0.8 ms en el cruce, no los ~2 estimados.
 3. **Margen más corto:** ~1 ms, a cambio de más riesgo de tirones.
 4. Retener el real no se puede quitar: es lo que deja parejos los frames en 2x.
 

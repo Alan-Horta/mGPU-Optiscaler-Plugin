@@ -408,3 +408,10 @@ Marcas de la GPU: 7.2 a 7.4 ms por frame real en 2x y 11.4 a 11.6 en 3x. Las pé
 - `MsBetweenDisplayChange` promedio / p99 / p99.9:
 - Copia, promedio / máximo:
 - CSV:
+
+## VSync, limitadores y cruce por partes (2026-12-29)
+Fuera del juego, `juego.exe`, 3440x1440 de 10 bits, 144 Hz, tramos de 10 s. Tablas completas en `docs/tareas/016-vsync-y-limitadores.md` y `docs/tareas/017-cruzar-antes-los-datos.md`.
+
+- VSync en 2x con el juego a 90: antes 44 descartados, ahora 0 (71.7 → 143.4 fps).
+- Salida limitada a 138 en 4x con el juego a 60: antes 246 descartados, ahora 0 (34.5 → 137.8 fps).
+- Cruce con datos: de 6.35 a 5.53 ms. Latencia media en 2x a 60 fps: de 25.5 y 26.2 a 24.1 y 24.4 ms.

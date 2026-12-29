@@ -3,8 +3,11 @@
 //
 // Cada slot tiene sus texturas y una lista de comandos por lado. Su dueño lo decide LatestFrameRing
 // con dos fences:
-//   ready      lo señala la cola de copia de la GPU del juego, con el número de frame.
+//   ready      lo señala la cola de copia de la GPU del juego: kParts valores por frame, uno por parte.
 //   received   de OutputFrames; lo señala la cola de copia de la otra GPU, al terminar de leer las texturas.
+// Un frame cruza en dos partes: primero los datos y luego el color, que sale mientras la segunda GPU lee los datos.
+// Se puede recibir desde la primera: la cola que lee espera en la GPU a cada parte antes de tocarla. Pero el
+// slot no se reescribe hasta que salió la última: sent() solo cuenta frames completos.
 // Las listas y lo anotado en el slot son de su dueño: no se tocan mientras una GPU las usa.
 #pragma once
 
@@ -14,6 +17,7 @@
 #include "adapters/d3d12_cross_adapter/shared_textures.h"
 #include "ports/transport.h"
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -26,19 +30,21 @@ public:
     // Las imágenes del paquete están en COMMON y no cambian hasta que sent() llega a seq; la copia no
     // empieza antes de que el juego termine de dibujarlas.
     bool send(std::size_t slot, const FramePacket& packet, std::uint64_t seq) override;
-    std::uint64_t sent() const override { return completed(readyOnGame_.Get()); }
+    std::uint64_t sent() const override { return completed(readyOnGame_.Get()) / kParts; }
     std::uint64_t released() const override { return completed(frames_->received()); }
-    void holdGameUntilSent(std::uint64_t seq) override { game_.waitFor(readyOnGame_.Get(), seq); }
+    void holdGameUntilSent(std::uint64_t seq) override { game_.waitFor(readyOnGame_.Get(), signalOf(seq, kParts - 1)); }
 
-    std::uint64_t arrived() const override { return completed(readyOnOutput_.Get()); }
-    void notifyWhenArrived(std::uint64_t seq, HANDLE event) override { HR(readyOnOutput_->SetEventOnCompletion(seq, event)); }
-    bool receive(std::size_t slot, std::size_t frame, std::uint64_t value) override;
+    std::uint64_t arrived() const override { return (completed(readyOnOutput_.Get()) + kParts - 1) / kParts; }
+    void notifyWhenArrived(std::uint64_t seq, HANDLE event) override { HR(readyOnOutput_->SetEventOnCompletion(signalOf(seq, 0), event)); }
+    bool receive(std::size_t slot, std::uint64_t seq, std::size_t frame, std::uint64_t value) override;
 
     void drain() override;
 
 private:
+    enum Part : unsigned { kInputs, kColor, kParts };
+    static UINT64 signalOf(std::uint64_t seq, unsigned part) { return (seq - 1) * kParts + part + 1; }
     struct Slot {
-        Commands send, receive;
+        std::array<Commands, kParts> send, receive;
         std::optional<FrameInputs> inputs;
     };
     struct SharedInputs {

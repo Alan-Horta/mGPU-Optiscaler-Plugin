@@ -2,6 +2,8 @@
 
 #include "common/log.h"
 
+#include <exception>
+
 namespace {
 
 D3D12_BOX boxOf(ImageSize s) { return {0, 0, 0, s.width, s.height, 1}; }
@@ -32,8 +34,8 @@ FrameTransport::FrameTransport(GameQueue& gameQueue, std::shared_ptr<OutputFrame
     HR(game->CreateCommandQueue(&qd, IID_PPV_ARGS(&sendQueue_)));
     HR(output->CreateCommandQueue(&qd, IID_PPV_ARGS(&receiveQueue_)));
     for (Slot& s : slots_) {
-        s.send.create(game, D3D12_COMMAND_LIST_TYPE_COPY);
-        s.receive.create(output, D3D12_COMMAND_LIST_TYPE_COPY);
+        for (Commands& c : s.send) c.create(game, D3D12_COMMAND_LIST_TYPE_COPY);
+        for (Commands& c : s.receive) c.create(output, D3D12_COMMAND_LIST_TYPE_COPY);
     }
 }
 
@@ -59,38 +61,53 @@ bool FrameTransport::prepareInputs() {
 bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint64_t seq) {
     Slot& s = slots_[slot];
     s.inputs = packet.inputs && prepareInputs() ? packet.inputs : std::nullopt;
-    s.send.begin();
-    ID3D12GraphicsCommandList* const list = s.send.list.Get();
-    list->CopyResource(color_.onGame(slot), buffers_[packet.buffer]);
+    HR(sendQueue_->Wait(game_.drawn(), seq));
     if (s.inputs) {
+        s.send[kInputs].begin();
+        ID3D12GraphicsCommandList* const list = s.send[kInputs].list.Get();
         const D3D12_BOX depth = boxOf(s.inputs->depth), motion = boxOf(s.inputs->motion);
         copyRegion(list, shared_->depth.onGame(slot), inputs_.depth(s.inputs->image), &depth);
         copyRegion(list, shared_->motion.onGame(slot), inputs_.motion(s.inputs->image), &motion);
+        s.send[kInputs].submit(sendQueue_.Get());
     }
-    HR(sendQueue_->Wait(game_.drawn(), seq));
-    s.send.submit(sendQueue_.Get());
-    HR(sendQueue_->Signal(readyOnGame_.Get(), seq));
+    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kInputs)));  // también sin datos: los valores van seguidos
+    // Entero: por regiones, la GPU que lee tarda 1.3 ms más.
+    s.send[kColor].begin();
+    s.send[kColor].list->CopyResource(color_.onGame(slot), buffers_[packet.buffer]);
+    s.send[kColor].submit(sendQueue_.Get());
+    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kColor)));
     return s.inputs.has_value();
 }
 
-bool FrameTransport::receive(std::size_t slot, std::size_t frame, std::uint64_t value) {
+bool FrameTransport::receive(std::size_t slot, std::uint64_t seq, std::size_t frame, std::uint64_t value) {
     Slot& s = slots_[slot];
     const bool withInputs = s.inputs && frames_->prepareGeneration(frame, s.inputs->depth, s.inputs->motion);
     const FrameImages& to = (*frames_)[frame];
-    s.receive.begin();
-    ID3D12GraphicsCommandList* const list = s.receive.list.Get();
-    list->CopyResource(to.real.Get(), color_.onOutput(slot));
     if (withInputs) {
+        s.receive[kInputs].begin();
+        ID3D12GraphicsCommandList* const list = s.receive[kInputs].list.Get();
         const D3D12_BOX depth = boxOf(s.inputs->depth), motion = boxOf(s.inputs->motion);
         copyRegion(list, to.depth.Get(), shared_->depth.onOutput(slot), &depth);
         copyRegion(list, to.motion.Get(), shared_->motion.onOutput(slot), &motion);
+        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kInputs)));
+        s.receive[kInputs].submit(receiveQueue_.Get());
     }
-    s.receive.submit(receiveQueue_.Get());
+    s.receive[kColor].begin();
+    s.receive[kColor].list->CopyResource(to.real.Get(), color_.onOutput(slot));
+    HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kColor)));
+    s.receive[kColor].submit(receiveQueue_.Get());
     HR(receiveQueue_->Signal(frames_->received(), value));
     return withInputs;
 }
 
 void FrameTransport::drain() {
-    drainQueue(game_.device(), sendQueue_.Get(), "copia de la GPU del juego");
+    // La que recibe usa texturas de aquí: se vacía aunque la del juego se haya perdido.
+    std::exception_ptr lost;
+    try {
+        drainQueue(game_.device(), sendQueue_.Get(), "copia de la GPU del juego");
+    } catch (...) {
+        lost = std::current_exception();
+    }
     drainQueue(frames_->device(), receiveQueue_.Get(), "copia de la GPU que presenta");
+    if (lost) std::rethrow_exception(lost);
 }

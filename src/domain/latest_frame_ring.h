@@ -4,6 +4,8 @@
 //   Free    -> nadie.
 //   Filling -> quien entrega, que graba y envía el trabajo.
 //   Pending -> la GPU que lo hace, hasta que "ready" llega a seq; después, nadie: se entrega o se descarta.
+//              Si se entrega antes de que termine (takeNewest con un ready más adelantado que el de acquire),
+//              quien recibe tiene que esperarla.
 //   Reading -> quien recibe y su GPU, hasta que "released" llega a releaseValue.
 #pragma once
 

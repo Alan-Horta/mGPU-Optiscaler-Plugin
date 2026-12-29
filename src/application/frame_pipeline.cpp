@@ -155,7 +155,7 @@ void FramePipeline::prepare(const SentRing::Taken& taken, std::size_t frame) {
     countDropped(taken.dropped);
     const UINT64 value = ++preparations_;
     const Sent& sent = taken.payload;
-    const bool withInputs = parts_.transport->receive(taken.slot, frame, value) && sent.inputs;
+    const bool withInputs = parts_.transport->receive(taken.slot, taken.seq, frame, value) && sent.inputs;
     // Los vectores van del frame anterior del juego a este: si se perdió uno, no hay par.
     const bool follows = withInputs && lastWithInputs_ && taken.seq == lastWithInputs_ + 1;
     lastWithInputs_ = withInputs ? taken.seq : 0;

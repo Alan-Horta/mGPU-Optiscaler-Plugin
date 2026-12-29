@@ -74,7 +74,7 @@ public:
         if (arrived_ >= seq) SetEvent(event);
         else waiting_ = event, waitingFor_ = seq;
     }
-    bool receive(std::size_t slot, std::size_t frame, std::uint64_t value) override {
+    bool receive(std::size_t slot, std::uint64_t, std::size_t frame, std::uint64_t value) override {
         std::lock_guard lock(r_.mutex);
         // El frame se reescribe: nadie debe estar leyéndolo.
         if (r_.values[frame] && !r_.finished(frame, kRealImage)) ++r_.early;

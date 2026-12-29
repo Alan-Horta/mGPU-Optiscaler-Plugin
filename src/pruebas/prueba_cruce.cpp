@@ -142,7 +142,7 @@ struct Bench {
         transport->notifyWhenArrived(seq, arrived.get());
         if (WaitForSingleObject(arrived.get(), 5000) != WAIT_OBJECT_0) throw std::runtime_error("no llegó");
         arrivedAt = std::chrono::steady_clock::now();
-        transport->receive(seq % kSlots, 0, seq);
+        transport->receive(seq % kSlots, seq, 0, seq);
         HR(frames->received()->SetEventOnCompletion(seq, nullptr));
     }
 
@@ -227,7 +227,7 @@ void measure(Bench& b, bool withInputs) {
         return v[v.size() / 2];
     };
     const double a = median(out), c = median(in);
-    std::printf("%-26s salir de la 3080 %.2f ms, leerlo en la 6600 %.2f ms, total %.2f ms\n", withInputs ? "color + datos 1720x720:" : "solo color:", a, c, a + c);
+    std::printf("%-26s se puede leer a los %.2f ms, leerlo en la 6600 %.2f ms, total %.2f ms\n", withInputs ? "color + datos 1720x720:" : "solo color:", a, c, a + c);
 }
 
 UINT64 errors(ID3D12Device* device) {
