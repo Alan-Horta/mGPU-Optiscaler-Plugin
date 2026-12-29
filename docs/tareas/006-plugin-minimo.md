@@ -1,6 +1,6 @@
 # 006. Plugin mínimo dentro de un juego
 
-**Estado:** hecha y probada sin juego (2026-12-29). Falta la prueba del usuario en Resident Evil Requiem.
+**Estado:** hecha y probada sin juego (2026-12-29). El primer intento en Requiem se cerró al arrancar; la detección del monitor está corregida (`docs/mediciones.md`) y falta repetirlo.
 
 ## Objetivo
 Que OptiScaler, con el cambio de la 007, cargue nuestro proveedor `ffx_fg` y el juego se vea por la 6600. Solo frames reales, sin generar.
@@ -23,7 +23,7 @@ Primero, una app de prueba propia que llame al DLL como lo haría OptiScaler, co
 - El reparto de frames (`domain/latest_frame_ring.h`) se prueba sin GPU con `prueba_ring`.
 
 ## Decisiones
-- La salida es la GPU que tiene el monitor de la ventana. Si es la misma del juego, no se crea.
+- La salida es la GPU que tiene el monitor de la ventana, según Windows y no DXGI, que miente en juegos de alto rendimiento. Si es la misma del juego, no se crea.
 - La copia va por una cola de copia de la 3080. La cola del juego espera en GPU antes de reusar un buffer que aún se copia.
 - Con VSync el juego va al ritmo de la pantalla. Sin VSync no se le frena y se muestra el frame más nuevo.
 
@@ -33,7 +33,7 @@ Dos pasadas. Corregido: reentrada y bloqueo al cambiar a pantalla completa, perm
 Queda como sospecha: Alt+Enter o alt-tab en pantalla completa exclusiva podría bloquearse si DXGI hace esperar a la ventana.
 
 ## Prueba en Requiem
-Instalar con `paquete/instalar.ps1` y quitar con `paquete/quitar.ps1`. Apaga ReShade (RenoDX pasa la salida a HDR) y deja REFramework. Sin probar: la convivencia con REFramework, que también engancha la swapchain.
+Instalar con `paquete/instalar.ps1` y quitar con `paquete/quitar.ps1`. Apaga ReShade (RenoDX pasa la salida a HDR) y deja REFramework: el usuario dice que sin él el juego no arranca con sus mods. Sin probar: la convivencia con REFramework, que también engancha la swapchain.
 
 ## Fuera de alcance
 XeFG, frames generados, HDR y Vulkan.

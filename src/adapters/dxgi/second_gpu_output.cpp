@@ -2,33 +2,56 @@
 
 namespace {
 
-// La GPU que tiene conectado el monitor donde está la ventana.
-ComPtr<IDXGIAdapter1> adapterOf(HWND window, DXGI_ADAPTER_DESC1& found) {
-    const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-    ComPtr<IDXGIFactory1> factory;  // propia: la del juego puede ser anterior a un cambio de monitores
-    HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
-    ComPtr<IDXGIAdapter1> adapter;
-    for (UINT i = 0; factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
-        HR(adapter->GetDesc1(&found));
-        ComPtr<IDXGIOutput> output;
-        for (UINT k = 0; adapter->EnumOutputs(k, &output) == S_OK; ++k) {
-            DXGI_OUTPUT_DESC d{};
-            HR(output->GetDesc(&d));
-            if (d.Monitor == monitor) return adapter;
+// La GPU que tiene conectado el monitor donde está la ventana. Se le pregunta a Windows y no a DXGI: en un
+// juego que pide alto rendimiento, DXGI dice que las pantallas están en esa GPU aunque no sea así.
+LUID gpuOfMonitor(HWND window) {
+    MONITORINFOEXW monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) HR(HRESULT_FROM_WIN32(GetLastError()));
+
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+    LONG result = ERROR_INSUFFICIENT_BUFFER;
+    // El tamaño puede cambiar entre las dos llamadas si se conecta o apaga una pantalla.
+    for (int attempt = 0; attempt < 3 && result == ERROR_INSUFFICIENT_BUFFER; ++attempt) {
+        UINT32 pathCount = 0, modeCount = 0;
+        HR(HRESULT_FROM_WIN32(GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount)));
+        paths.resize(pathCount);
+        modes.resize(modeCount);
+        result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &pathCount, paths.data(), &modeCount, modes.data(), nullptr);
+        if (result == ERROR_SUCCESS) paths.resize(pathCount);
+    }
+    HR(HRESULT_FROM_WIN32(result));
+
+    for (const auto& path : paths) {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME name{};
+        name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name), path.sourceInfo.adapterId, path.sourceInfo.id};
+        if (DisplayConfigGetDeviceInfo(&name.header) == ERROR_SUCCESS && wcscmp(name.viewGdiDeviceName, monitor.szDevice) == 0) {
+            return path.sourceInfo.adapterId;
         }
     }
-    throw HrError(DXGI_ERROR_NOT_FOUND, "ninguna GPU dice tener el monitor de la ventana");
+    throw HrError(DXGI_ERROR_NOT_FOUND, "Windows no dice qué GPU tiene el monitor de la ventana");
+}
+
+ComPtr<IDXGIAdapter1> adapterOf(LUID gpu, DXGI_ADAPTER_DESC1& found) {
+    ComPtr<IDXGIFactory4> factory;  // propia: la del juego puede ser anterior a un cambio de monitores
+    HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
+    ComPtr<IDXGIAdapter1> adapter;
+    HR(factory->EnumAdapterByLuid(gpu, IID_PPV_ARGS(&adapter)));
+    HR(adapter->GetDesc1(&found));
+    return adapter;
 }
 
 }  // namespace
 
 SecondGpuOutput::SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND window, const DXGI_SWAP_CHAIN_DESC1& wanted,
                                  const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen) {
-    DXGI_ADAPTER_DESC1 gpu{};
-    const auto adapter = adapterOf(window, gpu);
-    if (sameLuid(gpu.AdapterLuid, gameGpu)) {
+    const LUID monitorGpu = gpuOfMonitor(window);
+    if (sameLuid(monitorGpu, gameGpu)) {
         throw HrError(DXGI_ERROR_UNSUPPORTED, "el monitor está conectado a la misma GPU que usa el juego; tiene que estar en la otra");
     }
+    DXGI_ADAPTER_DESC1 gpu{};
+    const auto adapter = adapterOf(monitorGpu, gpu);
     HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_)));
     D3D12_COMMAND_QUEUE_DESC qd{};
     qd.Priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH;

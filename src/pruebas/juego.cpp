@@ -15,6 +15,12 @@
 #include <cwchar>
 #include <thread>
 
+// Pide alto rendimiento, como los juegos: hace que DXGI atribuya las pantallas a la NVIDIA.
+extern "C" {
+__declspec(dllexport) DWORD NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+
 namespace {
 
 struct Options {

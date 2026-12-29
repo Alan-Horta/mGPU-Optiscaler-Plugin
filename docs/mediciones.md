@@ -181,6 +181,12 @@ Corridas del agente, sin juego real. `src/pruebas/juego.cpp` hace de juego en la
 - **Menú de OptiScaler:** sale por la 6600 con la 3080 como GPU del juego (captura).
 - **No probado:** juego real, DLSS FG activo, VRR a la vista, HDR, carga real en la 3080.
 
+### Primer intento en Requiem (2026-12-29): se cerró al arrancar
+- El juego usó la 3080 y el plugin rechazó la salida: "el monitor está conectado a la misma GPU que usa el juego". El monitor estaba en la 6600.
+- **Causa, reproducida fuera del juego:** si un programa pide alto rendimiento (`NvOptimusEnablement`), `EnumOutputs` de DXGI atribuye el monitor a la 3080. `QueryDisplayConfig` responde bien, la 6600, y es lo que se usa ahora. `juego.exe` ya pide alto rendimiento, para que la prueba cubra este caso.
+- **Con el arreglo**, 3440x1440 sin carga: 60 fps, 16.67 ms, desviación 0.14; 110 fps, 9.09 ms, desviación 0.43 y p99 10.57. Independent Flip, 0 descartados. 0 errores de la capa de depuración en los mismos casos de antes, salvo minimizar, que no se repitió.
+- **Sin explicar:** por qué se cerró el juego. Tras el rechazo, OptiScaler creó la salida normal y el juego llegó a su primer frame. Con el programa de prueba, el mismo rechazo no cierra nada. No quedó volcado.
+
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 
