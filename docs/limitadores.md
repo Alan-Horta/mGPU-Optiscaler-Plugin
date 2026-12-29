@@ -24,7 +24,10 @@ Las tres filas son escenas parecidas, no idénticas. "Antes del Present" sale de
 | 6x, límite 138 | 23.0 → 138.0 | 0 | 0.16 a 0.19 ms | 13.6 ms | 91.5 a 92.7 ms | ~106 ms |
 
 - Se ven igual de parejos. La diferencia es la espera: con VSync solo, el juego se detiene **dentro** del Present (23.3 ms contra 2.5) y su simulación también se alarga (28.1 ms). Reflex lo detiene antes de empezar el frame.
-- En 6x el `GpuRender` sube de 26.4 a 39.4 ms y el upscaler de 4.49 a 6.71: los dos 1.5 veces. **Supuesto:** la 3080 baja su reloj porque le sobra tiempo. Si es eso, "On + Boost" en Reflex o "máximo rendimiento" en el panel de NVIDIA quitarían hasta ~13 ms. Sin probar.
+- En 6x el `GpuRender` sube de 26.4 a 39.4 ms y el upscaler de 4.49 a 6.71: los dos 1.5 veces. **Supuesto:** la 3080 baja su reloj porque le sobra tiempo. **Fuera del juego sí pasa**, y "On + Boost" no lo evitó; el FPS Limiter de OptiScaler sí (`docs/mediciones.md`). En Requiem, y con "máximo rendimiento" en el panel de NVIDIA, sin probar.
+
+## Latencia de cada uno, con y sin framegen
+Medida de punta a punta fuera del juego, en `docs/mediciones.md`. En corto: todos los de OptiScaler quedan a ~3 ms unos de otros, menos LatencyFleX 1, que con framegen es el peor. El framegen agrega ~17 ms en 2x a 60 reales y ~30 en 4x a 34.5.
 
 ## Fuera del juego
 Tabla completa en `docs/tareas/016-vsync-y-limitadores.md`: 0 frames perdidos en los 8 casos, contra 38 a 246 en 10 s antes en los 4 que se midieron.

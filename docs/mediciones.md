@@ -418,3 +418,46 @@ Fuera del juego, `juego.exe`, 3440x1440 de 10 bits, 144 Hz, tramos de 10 s. Tabl
 
 ### En Requiem con VSync y limitador (2026-12-29)
 4x a 34.5 → 138 fps y 6x a 23 → 138, 0 perdidos y desviación menor de 0.25 ms en los tramos estables. El limitador de OptiScaler quita ~18 ms en 4x frente a VSync solo. Tabla y capturas interpretadas en `docs/limitadores.md`.
+
+### Latencia con los limitadores de OptiScaler, con y sin framegen (2026-12-29)
+`juego.exe` por OptiScaler, 3440x1440 de 10 bits, 144 Hz, plugin 0.6.0, RTX 3080 → RX 6600. Desde que el juego empieza el frame, donde leería el ratón, hasta que ese frame **real** aparece en pantalla. No incluye el monitor ni el ratón. El juego pinta el número del frame y `lector_pantalla.exe` lo busca en la imagen que Windows manda al monitor, así que se mide igual con y sin plugin.
+
+Trabajo por frame: 3 ms de CPU y 14.5 ms (2x) o 24 ms (4x) de GPU. Promedio de dos vueltas de ~5 s, la segunda en orden inverso; entre vueltas cambia menos de 1 ms, salvo VSync en 4x. Todas con los mismos fps reales a cada lado.
+
+| Limitador de OptiScaler | 60 reales, sin FG | 2x | Agrega | 34.5 reales, sin FG | 4x | Agrega |
+|---|---|---|---|---|---|---|
+| FPS Limiter | 22.9 | 40.3 | **17.4** | 32.6 | 62.7 | **30.1** |
+| XeLL | 22.9 | 40.4 | 17.5 | 32.5 | 63.0 | 30.5 |
+| LatencyFleX 2 | 22.9 | 40.4 | 17.5 | 32.6 | 63.6 | 31.0 |
+| Reflex (el automático con NVIDIA) | 22.9 | 40.2 | 17.3 | 34.8 | 65.0 | 30.2 |
+| Dentro del Present (juego sin Reflex) | 22.6 | 40.9 | 18.3 | 34.4 | 64.0 | 29.6 |
+| LatencyFleX 1 | 22.9 | 44.7, p95 58 | 21.8 | 32.8 | 66.5 | 33.7 |
+
+Sin limitador, con la 3080 al 100 %:
+
+| | Sin FG | 2x | Sin FG | 4x |
+|---|---|---|---|---|
+| Sin Reflex | 47.8 a 69.5 fps | 66.2 a 66.4 | 75.8 a 42.1 fps | 105.1 a 40.7 |
+| Con Reflex | 24.3 a 69.4 fps | 41.1 a 66.4 | sin medir | 61.4 a 40.7 |
+| Solo VSync, sin Reflex | sin medir | 55.0 a 66.4 (no llega al tope) | sin medir | 67.1 y 69.4 a 36 |
+| VSync y límite 138 por Reflex | sin medir | 41.1 a 66.4 (no llega al tope) | sin medir | 65.4 a 34.5 |
+
+- **El framegen agrega ~17 ms en 2x a 60 reales y ~30 ms en 4x a 34.5**, con cualquier limitador menos LatencyFleX 1.
+- De eso, retener el frame real es obligatorio en cualquier framegen: 8.3 ms en 2x y 21.7 en 4x (calculado). El resto, ~9 ms, es cruzar y generar en la 6600, menos la copia que Windows hace igual sin plugin.
+- El plugin con el framegen apagado, sacando la imagen por la 6600: 22.8 ms, lo mismo que sin plugin.
+- Generar le cuesta a la 3080 de 1 a 3 fps reales: 69.5 a 66.4 y 42.1 a 40.7.
+- No limitar y no usar Reflex es lo peor: ~25 ms más en 2x y ~40 en 4x.
+- Anti-Lag 2 no se puede medir: pide una AMD como tarjeta del juego.
+
+**Si a la 3080 le sobra mucho tiempo, baja su reloj.** Con solo 10 ms de GPU por frame a 60 fps:
+
+| Limitador | Sin FG, media / p95 | 2x, media / p95 | Tiempo de la 3080 en P0 |
+|---|---|---|---|
+| FPS Limiter | 17.8 / 17.9 | 35.6 / 36.8 | 100 % |
+| LatencyFleX 1 | 17.7 / 17.8 | sin medir | 100 % |
+| LatencyFleX 2 y XeLL | 17.8 / 17.9 | sin medir | sin medir |
+| Reflex | 28.4 / 44.8 | 54.4 / 64.8 | ~50 % |
+| Reflex con Boost | 28.5 / 45.1 | sin medir | 50 % |
+| Dentro del Present | 29.8 / 47.5 | sin medir | cae a P3 y P8 |
+
+La memoria pasa de 9751 a 5001 MHz y la latencia sube en olas. Boost no lo evitó. No se sabe por qué unos limitadores lo evitan y otros no, ni si pasa igual en un juego. Una sola corrida por caso, salvo Reflex y LatencyFleX 1.

@@ -1,5 +1,5 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--cpu <ms>] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
@@ -11,10 +11,14 @@
 // Con --fg-del-juego usa FSR FG como un juego y OptiScaler (FGInput=fsrfg) le pasa todo al plugin; --plugin es la DLL de AMD.
 // --fps limita al juego después de su Present y, con --antes, antes. --salida limita lo que sale a pantalla, como RTSS o el driver.
 // Con --varia cada frame tarda distinto.
+// Con --latencia pinta el número de cada frame y anota cuándo empezó; lector_pantalla.exe lo busca en la pantalla.
+// Con --reflex habla Reflex como un juego; con --boost, en "On + Boost". --carga y --cpu son los milisegundos de trabajo por frame en su GPU y su CPU.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
+#include "pruebas/codigo_de_frame.h"
 #include "pruebas/comun.h"
 #include "pruebas/menu_falso.h"
+#include "pruebas/reflex.h"
 
 #include <ffx_api.h>
 #include <dx12/ffx_api_dx12.h>
@@ -25,6 +29,7 @@
 #include <chrono>
 #include <cwchar>
 #include <thread>
+#include <vector>
 
 // Pide alto rendimiento, como los juegos: hace que DXGI atribuya las pantallas a la NVIDIA.
 extern "C" {
@@ -39,6 +44,9 @@ struct Options {
     bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false;
     unsigned multiplier = 0;  // 0 deja el de siempre
     double fps = 60.0, seconds = 10.0, outputFps = 0;
+    double gpuMs = 0, cpuMs = 0;
+    std::wstring latencyFile;
+    bool reflex = false, boost = false;
     bool limitBefore = false, varies = false;
 };
 
@@ -189,6 +197,8 @@ private:
                 else resize(s % 2 ? 1024 : width_, s % 2 ? 576 : height_);
             }
             if (waitable_ && WaitForSingleObject(waitable_, 1000) != WAIT_OBJECT_0) ++timeouts_;
+            reflex_.sleep();
+            beginFrame();
             draw(t);
             if (o_.inputs) sendInputs(static_cast<UINT>(t));
             shownBar_ = bar_;
@@ -197,7 +207,10 @@ private:
             // Un juego de verdad: cada frame le cuesta distinto, hasta 25 % más o menos, y no recupera lo perdido.
             const auto ownTime = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>((0.75 + (frames * 7919 % 100) / 200.0) / o_.fps));
             if (o_.fps > 0.0 && o_.limitBefore) waitUntil(due());
+            reflex_.mark(RENDERSUBMIT_END, frameId_);
+            reflex_.mark(PRESENT_START, frameId_);
             HR(swapchain_->Present(o_.vsync ? 1 : 0, o_.vsync || full_ ? 0 : DXGI_PRESENT_ALLOW_TEARING));
+            reflex_.mark(PRESENT_END, frameId_);
             expected_ = (expected_ + 1) % 2;
             HR(device_->GetDeviceRemovedReason());
             if (++frames == 60 && o_.probe) probe();
@@ -208,6 +221,7 @@ private:
         }
         std::printf("%u frames, %.1f fps, frame más largo %.1f ms, %u esperas agotadas\n", frames, frames / elapsed(), worst_, timeouts_);
         menu_.print();
+        writeLatency();
         release();
         const size_t bad = reportErrors(device_.Get(), "GPU del juego") + reportErrors(other_.Get(), "GPU que presenta");
         return bad || timeouts_ ? 1 : 0;
@@ -271,6 +285,9 @@ private:
         if (!window_) throw std::runtime_error("CreateWindow falló");
         if (!o_.plugin.empty()) plugin_.load(o_.plugin);
         if (o_.menu || o_.multiplier) menu_.load(plugin_.dll, o_.limitTest ? FakeMenu::Mode::LimitTest : o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.multiplier ? static_cast<int>(o_.multiplier) : 2);
+        if (o_.gpuMs > 0) prepareLoad();
+        if (o_.reflex) reflex_.start(device_.Get(), o_.boost);
+        started_.reserve(1 << 16);
         if (o_.outputFps > 0) limitOutput();
         createSwapChain();
     }
@@ -472,6 +489,61 @@ private:
         return r;
     }
 
+    // Desde aquí cuenta la latencia: es cuando un juego lee el ratón.
+    void beginFrame() {
+        ++frameId_;
+        reflex_.mark(SIMULATION_START, frameId_);
+        const auto start = Clock::now();
+        if (!o_.latencyFile.empty()) {
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            started_.push_back(now.QuadPart);
+        }
+        while (Clock::now() - start < std::chrono::duration<double, std::milli>(o_.cpuMs)) YieldProcessor();
+        reflex_.mark(SIMULATION_END, frameId_);
+        reflex_.mark(RENDERSUBMIT_START, frameId_);
+    }
+    void writeLatency() {
+        if (o_.latencyFile.empty()) return;
+        FILE* file = nullptr;
+        if (_wfopen_s(&file, o_.latencyFile.c_str(), L"w") || !file) throw std::runtime_error("no se pudo escribir el CSV");
+        LARGE_INTEGER frequency;
+        QueryPerformanceFrequency(&frequency);
+        std::fprintf(file, "frame,ms\n");
+        for (std::size_t i = 0; i < started_.size(); ++i) std::fprintf(file, "%zu,%.4f\n", i + 1, static_cast<double>(started_[i]) * 1000 / static_cast<double>(frequency.QuadPart));
+        std::fclose(file);
+    }
+    // Trabajo para la GPU del juego: copias entre dos texturas suyas, tantas como quepan en gpuMs.
+    void prepareLoad() {
+        for (auto& texture : load_) {
+            D3D12_RESOURCE_DESC d{};
+            d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            d.Width = 3440;
+            d.Height = 1440;
+            d.DepthOrArraySize = d.MipLevels = 1;
+            d.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            d.SampleDesc.Count = 1;
+            D3D12_HEAP_PROPERTIES heap{};
+            heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            HR(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, &texture == &load_[0] ? D3D12_RESOURCE_STATE_COPY_SOURCE : D3D12_RESOURCE_STATE_COPY_DEST,
+                                                nullptr, IID_PPV_ARGS(&texture)));
+        }
+        double perCopy = 0;
+        for (int round = 0; round < 20; ++round) {  // las primeras suben el reloj de la GPU
+            HR(allocators_[0]->Reset());
+            HR(list_->Reset(allocators_[0].Get(), nullptr));
+            for (int i = 0; i < 200; ++i) list_->CopyResource(load_[1].Get(), load_[0].Get());
+            HR(list_->Close());
+            ID3D12CommandList* lists[] = {list_.Get()};
+            const auto start = Clock::now();
+            queue_->ExecuteCommandLists(1, lists);
+            idle();
+            perCopy = std::chrono::duration<double, std::milli>(Clock::now() - start).count() / 200;
+        }
+        copies_ = static_cast<UINT>(o_.gpuMs / perCopy);
+        std::printf("carga de %.1f ms: %u copias de %.3f ms\n", o_.gpuMs, copies_, perCopy);
+    }
+
     void draw(double t) {
         ComPtr<ID3D12Resource> target;
         if (o_.thread && swapchain_->GetCurrentBackBufferIndex() != expected_) throw std::runtime_error("el índice de buffer no avanzó con Present");
@@ -496,6 +568,14 @@ private:
         bar_ = x;
         const D3D12_RECT rect{x, 0, x + 40, static_cast<LONG>(desc.Height)};
         list_->ClearRenderTargetView(rtv, bar, 1, &rect);
+        if (!o_.latencyFile.empty()) {
+            const float black[] = {0, 0, 0, 1}, white[] = {1, 1, 1, 1};
+            const D3D12_RECT area = FrameCode::area();
+            const auto cells = FrameCode::white(static_cast<unsigned>(frameId_ % FrameCode::kCount));
+            list_->ClearRenderTargetView(rtv, black, 1, &area);
+            list_->ClearRenderTargetView(rtv, white, static_cast<UINT>(cells.size()), cells.data());
+        }
+        for (UINT i = 0; i < copies_; ++i) list_->CopyResource(load_[1].Get(), load_[0].Get());
         const auto out = transition(target.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
         list_->ResourceBarrier(1, &out);
         HR(list_->Close());
@@ -531,6 +611,11 @@ private:
     ComPtr<ID3D12DescriptorHeap> inputHeap_, depthHeap_;
     LONG bar_ = 0, shownBar_ = 0;  // dónde está la barra ahora y en el frame anterior
     UINT timeouts_ = 0, releases_ = 0;
+    ReflexGame reflex_;
+    UINT64 frameId_ = 0;
+    std::vector<LONGLONG> started_;
+    ComPtr<ID3D12Resource> load_[2];
+    UINT copies_ = 0;
 };
 
 }  // namespace
@@ -551,6 +636,11 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--sonda") o.probe = true;
         else if (a == L"--datos") o.inputs = true;
         else if (a == L"--menu") o.menu = true;
+        else if (a == L"--reflex") o.reflex = true;
+        else if (a == L"--boost") o.reflex = o.boost = true;
+        else if (a == L"--latencia" && i + 1 < argc) o.latencyFile = argv[++i];
+        else if (a == L"--carga" && i + 1 < argc) o.gpuMs = std::wcstod(argv[++i], nullptr);
+        else if (a == L"--cpu" && i + 1 < argc) o.cpuMs = std::wcstod(argv[++i], nullptr);
         else if (a == L"--varia") o.varies = true;
         else if (a == L"--antes") o.limitBefore = true;
         else if (a == L"--salida" && i + 1 < argc) o.outputFps = std::wcstod(argv[++i], nullptr);
