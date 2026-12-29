@@ -7,14 +7,7 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 ## Propuesto, sin aprobar
 ### Ordenar la arquitectura
-Fase corta entre la 3 y la 4: después de que Requiem funcione y antes de meter XeFG. Sin cambiar el comportamiento, repitiendo las mismas pruebas y mediciones. Al usuario le gustan facades, clean y SOLID.
-
-- `FramePipeline` usa directo las clases de D3D12 y DXGI: falta `ports/`.
-- `GameSwapChain` crea a `FramePipeline`: las capas se conocen en ambos sentidos.
-- `GameSwapChain` hace demasiado: juego, buffers, VSync y cambio de modo.
-- `exports.cpp` también convierte datos y escribe registros.
-- `support.h` junta errores, registro, eventos y comandos.
-- La prueba usa un archivo de un prototipo desechable.
+Fase corta entre la 3 y la 4, sin cambiar el comportamiento. Qué falla hoy y cómo quedaría, en `docs/arquitectura.md`.
 
 ### Proponer los cambios a OptiScaler
 Tres propuestas separadas, con lo que falta para cada una, en `docs/arreglos-optiscaler.md`. Nada se publica sin que el usuario lo pida.
