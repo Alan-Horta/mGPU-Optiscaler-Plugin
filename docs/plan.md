@@ -2,7 +2,7 @@
 
 **Fase activa: 4**
 
-Lo hablado que aún no es tarea está en `docs/pendientes.md`. La latencia, en `docs/analisis/latencia.md`. La arquitectura, en `docs/arquitectura.md`.
+Lo hablado que aún no es tarea está en `docs/pendientes.md`. La latencia, en `docs/analisis/latencia.md`. Lo que aguantan las GPUs, en `docs/limites.md`. La arquitectura, en `docs/arquitectura.md`.
 
 La 3080 renderiza. La 6600 recibe los datos, calcula los frames generados y presenta todo. El monitor va conectado a la 6600 (decisiones 001 y 005).
 

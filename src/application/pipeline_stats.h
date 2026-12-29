@@ -1,6 +1,8 @@
 // Cuenta los frames: cada segundo da un resumen para el menú y cada 10 escribe uno en el registro.
 #pragma once
 
+#include "domain/overload_detector.h"
+
 #include <atomic>
 #include <functional>
 
@@ -10,6 +12,7 @@ struct PipelineSummary {
     double readyMs = 0;                       // del Present del juego a tener listo el generado
     double latencyMs = 0, latencyMaxMs = 0;  // del Present del juego a presentar su frame
     double gapMs = 0, gapDeviationMs = 0, gapMaxMs = 0;
+    double suggestedCap = 0;  // fps a los que limitar el juego; 0 si la salida alcanza
 };
 using SummaryListener = std::function<void(const PipelineSummary&)>;
 
@@ -42,5 +45,6 @@ private:
     };
     Totals totals_;
     Period second_, log_;
+    OverloadDetector overload_;
     const SummaryListener everySecond_;
 };

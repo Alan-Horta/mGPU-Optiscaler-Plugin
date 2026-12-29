@@ -1,4 +1,5 @@
-// El ritmo de los frames con tiempos simulados, sin GPU.
+// El ritmo de los frames y el aviso de que la salida no alcanza, con tiempos simulados, sin GPU.
+#include "domain/overload_detector.h"
 #include "domain/pacing_policy.h"
 
 #include <cstdio>
@@ -118,6 +119,19 @@ int main() {
         p.restart();
         const auto c = p.next(1030);
         expect(c && c->generatedAt >= 1030 && c->realAt > c->generatedAt, "y tras un frame sin generar también");
+    }
+    {
+        OverloadDetector d;
+        const auto during = [&](int seconds, double real, double lost) {
+            for (int i = 0; i < seconds; ++i) d.observe(real, lost);
+            return d.overloaded();
+        };
+        expect(!during(1, 60, 10) && !during(5, 60, 0), "un tirón suelto no avisa");
+        expect(!during(10, 130, 2), "perder muy poco tampoco");
+        expect(!during(2, 140, 13) && during(1, 140, 13), "perder 3 segundos seguidos avisa");
+        expect(d.suggestedCap() == 120, "y sugiere lo que sí sale, con aire");
+        expect(during(2, 100, 0) && !during(1, 100, 0) && d.suggestedCap() == 0, "se quita tras 3 segundos sin perder");
+        expect(!during(10, 0, 50), "sin generar no avisa");
     }
     std::printf("%s\n", failures ? "FALLÓ" : "todo bien");
     return failures ? 1 : 0;

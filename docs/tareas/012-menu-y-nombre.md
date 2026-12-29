@@ -5,6 +5,7 @@
 ## Qué hace
 - **Una pestaña, `mgpu-xefg`.** Arriba, lo nuestro: si genera y por qué no, las dos GPUs, fps reales y en pantalla, latencia, ritmo y frames perdidos del último segundo.
 - Debajo, lo de `dlssg-to-xefg`: el menú de FakeMichau, sin modificar. Variante, Quality y Performance tweaks, Cleaner UI, líneas de depuración y prueba de velocidad.
+- **Aviso "Can't keep up":** si se pierden frames 3 segundos seguidos, con un límite de fps sugerido (`docs/limites.md`).
 - **Nombre:** OptiScaler muestra el del proveedor (`mgpu-xefg`), no "FSR-FG". Parche `0004`.
 - **Registro:** el de la vez anterior queda en `mgpu-xefg.anterior.log`. Tras un cierre, lo normal es volver a abrir el juego, y eso lo borraba.
 - **Ajustes:** OptiScaler los guarda en `[Plugin.mgpu-xefg]` con "Save Settings". `cambiar.ps1` los conserva al actualizar.

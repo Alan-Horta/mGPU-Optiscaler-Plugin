@@ -42,7 +42,7 @@ Registro del plugin a ~67 fps reales. Cuenta del Present del juego al Present en
 | **Total** | **~38** | medido: 37 a 41 |
 
 Ideas, sin probar. Las ganancias son estimadas:
-1. **Dejarle aire a la 3080:** límite de fps algo por debajo de lo que da, o Reflex. Ataca los ~15 ms. No pide código; falta saber si Reflex está activo en Requiem.
+1. **Dejarle aire a la 3080:** límite de fps algo por debajo de lo que da, o Reflex. Ataca los ~15 ms. No pide código. **Reflex ya estaba activo en Requiem** (lo dijo el usuario), así que la cola ya debería ser corta y los ~15 ms serían sobre todo lo que tarda la 3080 en dibujar el frame. Se espera ganar menos de lo pensado.
 2. **Cruzar antes:** mandar profundidad y vectores apenas estén, sin esperar al color. Hasta ~2 ms. Toca fences.
 3. **Margen más corto:** ~1 ms, a cambio de más riesgo de tirones.
 4. Retener el real no se puede quitar: es lo que deja parejos los frames en 2x.

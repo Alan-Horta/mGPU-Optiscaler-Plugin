@@ -68,6 +68,7 @@ PipelineSummary PipelineStats::Period::close(double now, const Totals& totals) {
 }
 
 void PipelineStats::restart() {
+    overload_ = {};
     for (Period* p : {&second_, &log_}) {
         *p = {};
         p->submitted = totals_.submitted;
@@ -88,7 +89,14 @@ void PipelineStats::presented(double submittedAt, bool generated, bool ok) {
     log_.add(now, submittedAt, generated, ok);
     if (generated) return;  // los pares no se parten entre dos resúmenes
     if (now - second_.since >= 1'000) {
-        const PipelineSummary s = second_.close(now, totals_);
+        const double seconds = (now - second_.since) / 1000;
+        PipelineSummary s = second_.close(now, totals_);
+        // Sin generar, perder es normal: en los menús el juego va a más fps de los que caben.
+        const double real = s.inputsFps > 0 ? s.gameFps : 0;
+        const bool before = overload_.overloaded();
+        overload_.observe(real, (s.dropped + s.skipped + s.failed) / seconds);
+        s.suggestedCap = overload_.suggestedCap();
+        if (overload_.overloaded() != before) logLine(before ? "la salida vuelve a alcanzar al juego" : "la salida no alcanza al juego; límite sugerido %.0f fps", s.suggestedCap);
         if (everySecond_) everySecond_(s);
     }
     if (now - log_.since >= 10'000) writeLog(log_.close(now, totals_));

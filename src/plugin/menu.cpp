@@ -47,6 +47,13 @@ void drawState(const PipelineSummary& s) {
     }
 }
 
+void drawOverload(const PipelineSummary& s) {
+    if (s.suggestedCap <= 0) return;
+    menu->TextColored(1.0f, 0.4f, 0.35f, 1.0f, "Can't keep up: frames are being lost");
+    menu->ItemTooltip("The second GPU is at its limit, or VSync is holding it to the monitor's refresh rate.");
+    yellow(std::format("Try capping the game at {:.0f} real fps", s.suggestedCap).c_str());
+}
+
 void drawNumbers(const PipelineSummary& s) {
     menu->Section("Last second");
     menu->Text(std::format("{:.1f} real fps -> {:.1f} on screen", s.gameFps, s.screenFps).c_str());
@@ -70,8 +77,12 @@ void drawTab(void*) {
     const OutputStatus status = statusBoard().read();
     menu->Section("Dual GPU");
     const bool fresh = status.summaryAt && nowMs() - status.summaryAt < kStaleMs;
-    if (fresh) drawState(status.summary);
-    else menu->TextDisabled("No frames right now");
+    if (fresh) {
+        drawState(status.summary);
+        drawOverload(status.summary);
+    } else {
+        menu->TextDisabled("No frames right now");
+    }
     if (!status.outputGpu.empty()) {
         menu->Text(std::format("Game: {}", status.gameGpu).c_str());
         menu->Text(std::format("Generates and presents: {}", status.outputGpu).c_str());
