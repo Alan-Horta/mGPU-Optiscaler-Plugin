@@ -36,6 +36,12 @@
 - OptiScaler tiene una captura de entradas ("FG overlap") para que el siguiente frame del juego corra junto a la generación, y dlssg-to-xefg ya la admite.
 - **Riesgo principal:** si el evaluate corre en la cola del juego, esperar ahí detiene a la 3080 y se pierde la ventaja.
 
+## 006. La salida de video se decide al cerrar la fase 2
+- **Aprobado por el usuario (2026-12-28).** La 001 sigue vigente hasta entonces.
+- **Por qué:** en Requiem, 2x, generar en la 6600 y presentar en la 3080 daría como mucho 115 a 118 fps frente a 110 (calculado). Presentar desde la 6600 podría dar más, pero exige presentador propio y mover el monitor.
+- **Criterio:** si los datos cruzan con margen, proponer la salida por la 6600. Si van justos, parar: no le ganaría a la 3080 sola.
+- La fase 2 sirve para los dos caminos: ambos mandan los mismos datos a la 6600.
+
 ## Referencias
 Leídas en README y notas de versión, sin auditar el código. Licencias de dlssg-to-xefg y OptiScaler confirmadas en GitHub el 2026-12-28.
 

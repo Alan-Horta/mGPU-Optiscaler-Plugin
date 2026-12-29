@@ -1,12 +1,12 @@
 # Plan
 
-**Fase activa: 1**
+**Fase activa: 2**
 
 La 3080 renderiza y presenta. La 6600 solo calcula los frames generados y los devuelve (decisiones 001 y 005). El monitor se queda en la 3080.
 
 Cada fase se cierra solo con mediciones del usuario. Los umbrales son metas propias, no límites oficiales; se ajustan con datos.
 
-## Fase 1. Ida y vuelta, sin XeFG
+## Fase 1. Ida y vuelta, sin XeFG (cerrada por el usuario, 2026-12-28)
 App de prueba independiente. La 3080 dibuja, el color cruza a la 6600, vuelve, y la 3080 presenta.
 
 Pasa si:
@@ -21,6 +21,10 @@ Tarea: `docs/tareas/002-ida-y-vuelta.md`. La 001 queda como prototipo de la ida.
 Cruzan también profundidad y vectores, y se comprueba en la 6600 que llegan intactos.
 
 Pasa si los datos coinciden con los de origen y la latencia total estimada con XeFG es aceptable para el usuario.
+
+Al cerrarla se decide por dónde sale la imagen (decisión 006), antes de crear el fork.
+
+Tarea: `docs/tareas/003-profundidad-y-vectores.md`.
 
 ## Fase 3. Fork de dlssg-to-xefg con XeFG 2x en la 6600
 Se crea el fork (build 33, b69320e). El plugin captura las entradas en la 3080, calcula en la 6600 y copia el resultado a la salida que pidió OptiScaler.

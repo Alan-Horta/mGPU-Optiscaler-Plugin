@@ -100,6 +100,18 @@ Escena inicial, 3440x1440, dlssg-to-xefg build 33 en la 3080, 2x, modelo 18, CUD
 
 **Calculado, no medido:** mover XeFG a la 6600 quita como mucho 1.83 ms y suma 0.55 a 1.04 ms de ida y vuelta, solo con el color. Quedarían 57 a 59 fps reales, 115 a 118 en pantalla, con más latencia. Profundidad y vectores reducen la ganancia. Reemplaza la cifra de memoria de 6 a 7 ms.
 
+### Color, profundidad y vectores (2026-12-28)
+Corridas del agente de 5 a 9 s, prototipo 003, 60 fps. **Los datos llegan intactos:** 0 diferencias en los frames comparados, a tamaño completo y al 67 %. De 5 frames dañados a propósito se detectaron 5. Sin errores de la capa de depuración; los 9 a 12 avisos son de recursos que el prototipo no crea, probablemente de RivaTuner, que estaba abierto.
+
+**Tiempos preliminares, no usar para decidir:** el monitor estaba en la 6600, y Windows mandaba la imagen por el mismo PCIe. Con 6.4 ms de trabajo en la 6600 y 12 ms de carga en la 3080:
+
+| p50 | Color, 19.9 MB | Todo al 67 %, 38.3 MB | Todo al 100 %, 59.7 MB |
+|---|---|---|---|
+| Ida, lado 3080 | 0.76 ms | 1.43 ms | 3.00 ms |
+| Ida, lado 6600 | 5.96 ms | 7.73 ms | 11.50 ms |
+| Vuelta, lado 6600 | 2.80 ms | 2.80 ms | 2.80 ms |
+| Dibujo hasta el blit | 29.9 ms | 34.8 ms | 47.8 ms |
+
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 
