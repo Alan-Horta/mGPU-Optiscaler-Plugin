@@ -46,6 +46,12 @@ Sin fallos graves. Corregido:
 - Un hilo que no arranca ya no cierra el proceso.
 - Probado lo que sospechaba: cambiar de resolución entre dos frames seguidos sale igual de bien.
 
+## Primer intento en Requiem (2026-12-29): no generó
+- El registro: `formato de profundidad no soportado`. Se vieron solo los frames reales, de 65 a 73 fps.
+- **Causa:** la profundidad de Requiem trae stencil. OptiScaler la anuncia como formato 28, que FidelityFX usa tanto para R32 como para D32 con stencil. En la 010 se dio por hecho que era R32, sin comprobarlo.
+- **Arreglo:** se copia solo el plano de la profundidad. Idéntico bit a bit y sin errores de D3D12. `juego.exe` ahora la entrega igual que Requiem.
+- **Falta:** repetirlo en Requiem.
+
 ## Límites
 - **Cortes de escena:** el aviso de corte del juego no llega, porque OptiScaler lo da por `ffxConfigure` y no por Prepare. Queda la detección propia de XeFG, que necesita los datos de cámara. Puede salir un frame mezclado en un corte.
 - Si el juego cambia a media partida el tipo de profundidad o de vectores sin recrear la salida, hay un tirón. Leído, no visto.

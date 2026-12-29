@@ -22,17 +22,23 @@ bool fits(ID3D12Resource* r, ImageSize max) {
 }
 
 // Los que se copian tal cual a kDepthFormat y kMotionFormat.
-bool isDepth(DXGI_FORMAT f) { return f == DXGI_FORMAT_R32_FLOAT || f == DXGI_FORMAT_R32_TYPELESS || f == DXGI_FORMAT_D32_FLOAT; }
+// Con stencil son dos planos: el 0 es la profundidad en 32 bits, y es el único que se copia (Requiem).
+bool isDepth(DXGI_FORMAT f) {
+    return f == DXGI_FORMAT_R32_FLOAT || f == DXGI_FORMAT_R32_TYPELESS || f == DXGI_FORMAT_D32_FLOAT || f == DXGI_FORMAT_R32G8X24_TYPELESS ||
+           f == DXGI_FORMAT_D32_FLOAT_S8X24_UINT || f == DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+}
 bool isMotion(DXGI_FORMAT f) { return f == DXGI_FORMAT_R16G16_FLOAT || f == DXGI_FORMAT_R16G16_TYPELESS; }
 
 void copyImage(ID3D12GraphicsCommandList* list, ID3D12Resource* to, ID3D12Resource* from, D3D12_RESOURCE_STATES state) {
     const bool readable = (state & D3D12_RESOURCE_STATE_COPY_SOURCE) != 0;
-    const D3D12_RESOURCE_BARRIER before[] = {transition(to, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST),
-                                             transition(from, state, D3D12_RESOURCE_STATE_COPY_SOURCE)};
+    D3D12_RESOURCE_BARRIER before[] = {transition(to, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST),
+                                       transition(from, state, D3D12_RESOURCE_STATE_COPY_SOURCE)};
+    before[1].Transition.Subresource = 0;  // el stencil puede estar en otro estado
     list->ResourceBarrier(readable ? 1 : 2, before);
     copyRegion(list, to, from, nullptr);
-    const D3D12_RESOURCE_BARRIER after[] = {transition(to, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON),
-                                            transition(from, D3D12_RESOURCE_STATE_COPY_SOURCE, state)};
+    D3D12_RESOURCE_BARRIER after[] = {transition(to, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON),
+                                      transition(from, D3D12_RESOURCE_STATE_COPY_SOURCE, state)};
+    after[1].Transition.Subresource = 0;
     list->ResourceBarrier(readable ? 1 : 2, after);
 }
 
@@ -58,7 +64,10 @@ const char* GameInputs::problem(const InputTextures& t) const {
 
 bool GameInputs::accept(ID3D12Device* device, const InputTextures& t) {
     if (const char* why = problem(t)) {
-        if (why != logged_) logLine("los datos del juego no se usan: %s", why);
+        if (why != logged_) {
+            const auto formatOf = [](ID3D12Resource* r) { return r ? static_cast<int>(r->GetDesc().Format) : 0; };
+            logLine("ERROR, sin frames generados, los datos del juego no se usan: %s (DXGI: profundidad %d, vectores %d)", why, formatOf(t.depth), formatOf(t.motion));
+        }
         logged_ = why;
         return false;
     }

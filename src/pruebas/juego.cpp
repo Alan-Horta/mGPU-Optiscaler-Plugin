@@ -303,7 +303,7 @@ private:
         HR(swapchain_->GetDesc1(&d));
         const UINT w = d.Width / divisor, h = d.Height / divisor;
         if (!s.depth || s.depth->GetDesc().Width != w || s.depth->GetDesc().Height != h) {
-            s.depth = inputTexture(DXGI_FORMAT_R32_TYPELESS, w, h);
+            s.depth = inputTexture(DXGI_FORMAT_R32G8X24_TYPELESS, w, h);
             s.motion = inputTexture(DXGI_FORMAT_R16G16_FLOAT, w, h);
         }
         if (!s.list) {
@@ -337,6 +337,8 @@ private:
         if (!inputHeap_) {
             const D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2 * kInFlight, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
             HR(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&inputHeap_)));
+            const D3D12_DESCRIPTOR_HEAP_DESC dd{D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kInFlight, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
+            HR(device_->CreateDescriptorHeap(&dd, IID_PPV_ARGS(&depthHeap_)));
         }
         const LONG scale = static_cast<LONG>(screenWidth / w), x = bar_ / scale;
         const D3D12_RECT rect{x, 0, x + 40 / scale, static_cast<LONG>(h)};
@@ -358,7 +360,19 @@ private:
             s.list->ResourceBarrier(1, &out);
             rtv.ptr += step;
         };
-        fill(s.depth.Get(), DXGI_FORMAT_R32_FLOAT, {0.9f}, {0.5f});
+        // Con stencil, como la de Requiem.
+        D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
+        dv.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+        dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+        auto dsv = depthHeap_->GetCPUDescriptorHandleForHeapStart();
+        dsv.ptr += SIZE_T{frame} * device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+        device_->CreateDepthStencilView(s.depth.Get(), &dv, dsv);
+        const auto in = transition(s.depth.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        s.list->ResourceBarrier(1, &in);
+        s.list->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 0.9f, 0, 0, nullptr);
+        s.list->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 0.5f, 0, 1, &rect);
+        const auto out = transition(s.depth.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        s.list->ResourceBarrier(1, &out);
         fill(s.motion.Get(), DXGI_FORMAT_R16G16_FLOAT, {}, {speed});
     }
     ComPtr<ID3D12Resource> inputTexture(DXGI_FORMAT format, UINT w, UINT h) {
@@ -369,7 +383,7 @@ private:
         d.DepthOrArraySize = d.MipLevels = 1;
         d.Format = format;
         d.SampleDesc.Count = 1;
-        d.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+        d.Flags = format == DXGI_FORMAT_R16G16_FLOAT ? D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET : D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         ComPtr<ID3D12Resource> r;
@@ -432,7 +446,7 @@ private:
     UINT64 value_ = 0, usedAt_[kInFlight] = {};
     UINT drawn_ = 0, inputFrame_ = 0;
     InputSet inputSets_[kInFlight];
-    ComPtr<ID3D12DescriptorHeap> inputHeap_;
+    ComPtr<ID3D12DescriptorHeap> inputHeap_, depthHeap_;
     LONG bar_ = 0, shownBar_ = 0;  // dónde está la barra ahora y en el frame anterior
     UINT timeouts_ = 0, releases_ = 0;
 };

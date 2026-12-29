@@ -23,7 +23,7 @@ OptiScaler (Prepare) -> GameInputs, copia en la 3080 -> texturas compartidas -> 
 | Copia en la 6600 | La cola que presenta | El orden de esa cola |
 
 ## Límites
-- Profundidad de 32 bits y vectores de 16+16 bits, lo que entrega Requiem. Otros formatos se rechazan y queda el motivo en el registro.
+- Profundidad de 32 bits, con stencil o sin él, y vectores de 16+16 bits. Requiem la trae con stencil; no se aceptó hasta la 011. Otros formatos se rechazan y queda el motivo en el registro.
 - Memoria a 3440x1440, solo con generación encendida: ~119 MB en la 3080, ~40 MB en la 6600 y ~119 MB compartidos. Calculado.
 
 ## Prueba en Requiem

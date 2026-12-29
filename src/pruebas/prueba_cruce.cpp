@@ -3,6 +3,7 @@
 #include "adapters/d3d12_cross_adapter/frame_transport.h"
 #include "common/handle.h"
 
+#include <d3d12sdklayers.h>
 #include <dxgi1_6.h>
 
 #include <algorithm>
@@ -27,6 +28,11 @@ Pixels noise(ImageSize s, UINT seed) {
         v = x;
     }
     return p;
+}
+
+// Con stencil se lee y escribe solo el plano de la profundidad.
+DXGI_FORMAT planeFormat(DXGI_FORMAT f) {
+    return f == DXGI_FORMAT_R32G8X24_TYPELESS || f == DXGI_FORMAT_D32_FLOAT_S8X24_UINT || f == DXGI_FORMAT_D32_FLOAT ? DXGI_FORMAT_R32_TYPELESS : f;
 }
 
 // Sube o baja imágenes completas y espera a que termine.
@@ -74,7 +80,7 @@ private:
         const auto wanted = upload ? D3D12_RESOURCE_STATE_COPY_DEST : D3D12_RESOURCE_STATE_COPY_SOURCE;
         const D3D12_TEXTURE_COPY_LOCATION image{texture, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
         D3D12_TEXTURE_COPY_LOCATION memory{buffer, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, {}};
-        memory.PlacedFootprint.Footprint = {texture->GetDesc().Format, size.width, size.height, 1, pitch};
+        memory.PlacedFootprint.Footprint = {planeFormat(texture->GetDesc().Format), size.width, size.height, 1, pitch};
         const D3D12_BOX box{0, 0, 0, size.width, size.height, 1};
         commands_.begin();
         const auto in = transition(texture, state, wanted), out = transition(texture, wanted, state);
@@ -160,6 +166,7 @@ bool sameImages(Bench& b) {
         ImageSize size;
         DXGI_FORMAT depth, motion;
         D3D12_RESOURCE_STATES state;
+        D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE;  // de la profundidad
     };
     // Tamaños de Requiem y otros, como con resolución dinámica; formatos y estados que puede dar un juego.
     const Case cases[] = {
@@ -168,12 +175,16 @@ bool sameImages(Bench& b) {
         {{860, 360}, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_COMMON},
         {{3440, 1440}, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE},
         {{1720, 720}, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_COPY_SOURCE},
+        {{1720, 720}, DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_COPY_DEST},
+        {{1720, 720}, DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
+        {{1720, 720}, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
+        {{1720, 720}, DXGI_FORMAT_D32_FLOAT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
     };
     bool ok = true;
     UINT seed = 0;
     for (int round = 0; round < 2; ++round) {
         for (const Case& c : cases) {
-            const auto depth = createTexture(b.game->device(), c.depth, c.size.width, c.size.height, c.state);
+            const auto depth = createTexture(b.game->device(), c.depth, c.size.width, c.size.height, c.state, c.flags);
             const auto motion = createTexture(b.game->device(), c.motion, c.size.width, c.size.height, c.state);
             const Pixels color = noise({kWidth, kHeight}, ++seed), z = noise(c.size, ++seed), v = noise(c.size, ++seed);
             b.onGame->write(b.color.Get(), color, {kWidth, kHeight}, D3D12_RESOURCE_STATE_COMMON);
@@ -219,14 +230,36 @@ void measure(Bench& b, bool withInputs) {
     std::printf("%-26s salir de la 3080 %.2f ms, leerlo en la 6600 %.2f ms, total %.2f ms\n", withInputs ? "color + datos 1720x720:" : "solo color:", a, c, a + c);
 }
 
+UINT64 errors(ID3D12Device* device) {
+    ComPtr<ID3D12InfoQueue> info;
+    HR(device->QueryInterface(IID_PPV_ARGS(&info)));
+    UINT64 bad = 0;
+    for (UINT64 i = 0; i < info->GetNumStoredMessages(); ++i) {
+        SIZE_T size = 0;
+        info->GetMessage(i, nullptr, &size);
+        std::vector<char> bytes(size);
+        auto* m = reinterpret_cast<D3D12_MESSAGE*>(bytes.data());
+        if (FAILED(info->GetMessage(i, m, &size)) || m->Severity > D3D12_MESSAGE_SEVERITY_ERROR) continue;
+        ++bad;
+        std::printf("%s\n", m->pDescription);
+    }
+    std::printf("capa de depuración: %llu errores\n", bad);
+    return bad;
+}
+
 }  // namespace
 
-int main() {
+// Con --debug solo comprueba, con la capa de depuración.
+int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     try {
+        const bool debug = argc > 1 && !std::strcmp(argv[1], "--debug");
+        if (ComPtr<ID3D12Debug> layer; debug && SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)))) layer->EnableDebugLayer();
         Bench b;
-        const bool ok = sameImages(b);
-        for (const bool withInputs : {false, true, false, true}) measure(b, withInputs);
+        bool ok = sameImages(b);
+        if (debug) {
+            ok = !errors(b.game->device()) && !errors(b.output.Get()) && ok;
+        } else for (const bool withInputs : {false, true, false, true}) measure(b, withInputs);
         std::printf(ok ? "todo bien\n" : "FALLÓ\n");
         return ok ? 0 : 1;
     } catch (const std::exception& e) {
