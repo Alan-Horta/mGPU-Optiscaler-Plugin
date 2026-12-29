@@ -350,6 +350,17 @@ Partida del usuario, ~3 minutos, con ReShade y HDR10. 3440x1440, datos de 1720x7
 - El registro del plugin de ese arranque se perdió: se reescribía cada vez. Desde la 012 se guarda el anterior.
 - **Mismo código que un fallo ya medido sin el plugin:** con ReShade, el OptiScaler original cerró `juego.exe` así en 7 de 232 arranques (`docs/arreglos-optiscaler.md`). Es la pista más fuerte. **Supuesto**, no confirmado, que sea el mismo.
 
+## Tarea 012 en Requiem (2026-12-29)
+Prueba de velocidad de dlssg-to-xefg, corrida por el usuario en la RX 6600 a 3440x1440, 2x:
+
+| Variante | Por frame generado | Contra XeFG solo |
+|---|---|---|
+| DP4a (la automática) | 7.44 ms | XeFG solo tarda 14 % más |
+| Stock (shaders de XeFG, con los demás ajustes) | 8.12 ms | XeFG solo tarda 3.5 % más |
+
+- DP4a gana en la U-Net (2.0 contra 3.0 ms) y pierde algo en las redes de flujo (2.4 contra 2.1). Neto, 8 % más rápida.
+- Registro de la partida: 62 a 69 fps reales, 124 a 137 en pantalla, 38 a 41 ms del juego a la pantalla. Cambiar de variante detuvo la imagen 104 ms.
+
 ## Plantilla
 - Fecha, commit y drivers:
 - GPU que renderiza / presenta, monitor en:

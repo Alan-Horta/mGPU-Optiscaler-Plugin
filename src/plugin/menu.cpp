@@ -1,5 +1,5 @@
-// Pestañas en el menú de OptiScaler, con su API de plugins (terceros/dlssg-to-xefg/src/optiscaler_plugin.h).
-// Se dibujan en el hilo del Present del juego: aquí solo se copian datos ya calculados.
+// Pestaña en el menú de OptiScaler: lo nuestro y debajo lo de dlssg-to-xefg. Usa su API de plugins (terceros/dlssg-to-xefg/src/optiscaler_plugin.h).
+// Se dibuja en el hilo del Present del juego: aquí solo se copian datos ya calculados.
 #include "common/clock.h"
 #include "common/log.h"
 #include "plugin/assembly.h"
@@ -7,6 +7,8 @@
 
 #include "optiscaler_plugin.h"
 
+#include <algorithm>
+#include <cstring>
 #include <format>
 
 // La pestaña de dlssg-to-xefg (Plugin.cpp), renombrada en CMakeLists.txt para no chocar con la nuestra.
@@ -15,6 +17,17 @@ extern "C" bool xefgPluginInit(const OptiPluginApi* api, OptiPlugin* plugin);
 namespace {
 
 const OptiPluginApi* menu = nullptr;
+
+// dlssg-to-xefg pide su propia pestaña; en vez de dársela, la nuestra dibuja lo suyo al final.
+struct {
+    OptiDrawTabFn draw = nullptr;
+    void* userData = nullptr;
+} generatorTab;
+
+bool keepGeneratorTab(OptiPlugin*, const char*, const char*, OptiDrawTabFn draw, void* userData) {
+    generatorTab = {draw, userData};
+    return draw != nullptr;
+}
 
 // Más viejo que esto, el resumen ya no describe lo que se ve.
 constexpr double kStaleMs = 2500;
@@ -27,7 +40,7 @@ void drawState(const PipelineSummary& s) {
         green("Generando 2x con XeFG");
     } else if (s.inputsFps > 0) {
         yellow("Solo frames reales: XeFG no está generando");
-        menu->ItemTooltip("El motivo está en la pestaña dlssg-to-xefg o en mgpu-xefg.log.");
+        menu->ItemTooltip("El motivo está más abajo, en Status, o en mgpu-xefg.log.");
     } else {
         yellow("Solo frames reales: el juego no manda datos");
         menu->ItemTooltip("Normal en los menús o con el frame generation apagado.\nSi pasa jugando, el motivo está en mgpu-xefg.log.");
@@ -65,6 +78,7 @@ void drawTab(void*) {
     }
     menu->TextDisabled(std::format("mgpu-xefg {}", kVersion).c_str());
     if (fresh) drawNumbers(status.summary);
+    if (generatorTab.draw) generatorTab.draw(generatorTab.userData);
 }
 
 }  // namespace
@@ -73,7 +87,12 @@ extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, O
     if (!api || !plugin) return false;
     menu = api;
     const bool own = api->RegisterTab(plugin, "mgpu-xefg", "Frame generation en la segunda GPU", drawTab, nullptr);
-    const bool xefg = xefgPluginInit(api, plugin);
-    logLine("menú de OptiScaler: pestaña propia %s, dlssg-to-xefg %s", own ? "sí" : "no", xefg ? "sí" : "no");
-    return own || xefg;
+    static OptiPluginApi forGenerator;  // la guarda y la usa siempre
+    forGenerator = {};
+    std::memcpy(&forGenerator, api, std::min<size_t>(api->size, sizeof(forGenerator)));
+    forGenerator.size = std::min<decltype(forGenerator.size)>(api->size, sizeof(forGenerator));
+    forGenerator.RegisterTab = keepGeneratorTab;
+    const bool xefg = xefgPluginInit(&forGenerator, plugin);
+    logLine("menú de OptiScaler: pestaña %s, ajustes de dlssg-to-xefg %s", own ? "sí" : "no", xefg ? "sí" : "no");
+    return own;
 }
