@@ -1,0 +1,3 @@
+[submodule "terceros/dlssg-to-xefg"]
+	path = terceros/dlssg-to-xefg
+	url = https://github.com/FakeMichau/dlssg-to-xefg

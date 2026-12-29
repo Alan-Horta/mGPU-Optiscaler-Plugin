@@ -266,6 +266,34 @@ Sesión corta del usuario con HDR10, `DLSS 2x` en el juego y ReShade instalado. 
 - El plugin muestra solo los frames reales; no genera nada todavía.
 - El registro solo anota cuando los datos cambian: no prueba que lleguen en todos los frames.
 
+## Tarea 009: XeFG en la 6600, fuera del juego (2026-12-29)
+Corridas del agente. Escena propia de movimiento conocido, 3440x1440, profundidad y vectores a 1720x720 como en Requiem. dlssg-to-xefg b69320e, `libxess_fg` 1.3.1. El monitor está en la 6600.
+
+**Calidad**, contra el frame que de verdad toca a medio camino (8 frames, 41 px de movimiento por frame):
+
+| | Parecido (PSNR) | Error de posición |
+|---|---|---|
+| Generado, 8 bits | 41.7 a 45.5 dB | 0.07 a 0.76 px |
+| Generado, 10 bits | 41.8 a 45.0 dB | 0.13 a 0.89 px |
+| Repetir el anterior | 28.8 a 29.0 dB | ~21 px |
+
+Se ve un halo leve en los bordes del objeto (`docs/imagenes/009-comparacion.png`). Capa de depuración: 0 errores.
+
+**Tiempo de GPU** de una evaluación completa, 8 s por caso:
+
+| Caso | Media | p99 | Máximo |
+|---|---|---|---|
+| 6600, 60 fps, 8 bits | 7.44 ms | 7.90 | 9.20 |
+| 6600, 60 fps, 10 bits | 7.45 ms | 7.89 | 9.00 |
+| 6600, 70 fps, 10 bits | 7.44 ms | 7.89 | 7.90 |
+| 6600, 60 fps, 10 bits, movimiento x3 | 7.45 ms | 7.89 | 9.31 |
+| 6600, kernels de Intel, 60 fps, 10 bits | 8.54 ms | 8.61 | 10.12 |
+| 3080, 60 fps, 10 bits | 4.37 ms | 5.61 | 6.03 |
+
+- La medida de la 3080 es sin carga y no se controló su reloj: no sirve para comparar tarjetas.
+- **Calculado, por frame del juego:** 4.5 ms de cruce + 7.45 de XeFG = ~12 ms, de los 16.7 que hay a 60 fps. Falta sumar las copias a la pantalla. El cruce y XeFG pueden solaparse.
+- **Sin probar:** un juego real, HUD, cortes de escena y transparencias.
+
 ## Plantilla
 - Fecha, commit y drivers:
 - GPU que renderiza / presenta, monitor en:

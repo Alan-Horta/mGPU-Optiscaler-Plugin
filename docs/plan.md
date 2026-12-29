@@ -1,6 +1,6 @@
 # Plan
 
-**Fase activa: 4**, con la tarea 009 propuesta y sin aprobar
+**Fase activa: 4**
 
 Lo hablado que aún no es tarea está en `docs/pendientes.md`. La latencia, en `docs/analisis/latencia.md`. La arquitectura, en `docs/arquitectura.md`.
 
@@ -48,7 +48,7 @@ Tarea: `docs/tareas/008-ordenar-el-codigo.md`.
 ## Fase 4. XeFG 2x en la 6600
 Se crea el fork de dlssg-to-xefg y su `FrameGenerator` corre en la 6600.
 
-Tareas: `docs/tareas/009-xefg-en-la-6600.md` (propuesta). Después, cruzar profundidad y vectores, y presentar los frames generados.
+Tareas: `docs/tareas/009-xefg-en-la-6600.md` (hecha). Después, cruzar profundidad y vectores, y presentar los frames generados.
 
 Pasa si genera frames correctos y los fps superan a XeFG en la 3080 sola, misma escena.
 

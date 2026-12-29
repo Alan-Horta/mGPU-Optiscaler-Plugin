@@ -21,7 +21,7 @@ Reflex cubre del juego a la 3080. Después quedan:
 | Tramo | Valor | Origen |
 |---|---|---|
 | Cruce a la 6600, solo color SDR | ~3 ms | calculado |
-| Generar el frame en la 6600 | sin dato dentro del plugin | por medir en la fase 4 |
+| Generar el frame en la 6600 | 7.45 ms | medido fuera del juego (tarea 009) |
 | Retener el frame real en 2x a 60 fps base | ~8 ms | calculado; pasa con cualquier frame generation 2x |
 
 - El plugin descarta frames viejos y presenta el más nuevo, para no acumular cola.

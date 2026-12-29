@@ -1,6 +1,6 @@
 # 009. XeFG en la 6600, fuera del juego
 
-**Estado:** propuesta, sin aprobar (2026-12-29). Primera de tres para la fase 4.
+**Estado:** hecha (2026-12-29), aprobada por el usuario. Primera de tres para la fase 4.
 
 ## Objetivo
 Saber si el `FrameGenerator` de dlssg-to-xefg genera frames correctos en la 6600 con nuestros datos, y cuánto tarda a 3440x1440. Sin tocar el plugin ni el juego.
@@ -40,6 +40,16 @@ Saber si el `FrameGenerator` de dlssg-to-xefg genera frames correctos en la 6600
 
 ## Requiere permiso
 Descargar de GitHub dos dependencias de dlssg-to-xefg: Vulkan-Headers y dxil-spirv. La copia local no las trae. La DLL de Intel se toma de la que ya tiene OptiScaler y no se sube.
+
+## Resultado
+XeFG genera frames correctos en la 6600, sin swapchain, en 8 y 10 bits. Tarda **7.45 ms** a 3440x1440. Tablas en `docs/mediciones.md`.
+
+- dlssg-to-xefg se usa **sin modificar**, como submódulo en b69320e. Se compila todo menos `Exports.cpp`.
+- dxil-spirv solo hace falta con Vulkan: `sin_vulkan.cpp` lo sustituye y evita bajar sus dependencias.
+- Se le habla con parámetros NGX, por texto. En la 011 convendrá fijarlos una vez, para no asignar memoria en cada frame.
+- El generador guarda una copia propia de cada frame real: el transporte puede soltar su textura al terminar esa lista.
+
+Correr: `prueba.exe` compara con el frame correcto; `--tiempo` mide. Opciones: `--10bits --debug --dump --fps --segundos --velocidad --nvidia`.
 
 ## Después
 - **010:** cruzar profundidad y vectores en el plugin, con los datos reales de Requiem.

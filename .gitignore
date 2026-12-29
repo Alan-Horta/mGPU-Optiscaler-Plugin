@@ -1,0 +1,4 @@
+# Compilados y DLL ajenas (la de Intel no se sube)
+build/
+*.dll
+*.csv
