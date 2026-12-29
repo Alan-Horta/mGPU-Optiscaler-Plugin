@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <optional>
 
-// Frames generados entre dos reales, como mucho: 3x.
-constexpr unsigned kMaxGenerated = 2;
+// Frames generados entre dos reales, como mucho: 6x, el tope de dlssg-to-xefg y de OptiScaler.
+constexpr unsigned kMaxGenerated = 5;
 // Qué imagen de un frame: el real o, de 1 en adelante, las generadas que van antes de él, en orden.
 constexpr unsigned kRealImage = 0;
 

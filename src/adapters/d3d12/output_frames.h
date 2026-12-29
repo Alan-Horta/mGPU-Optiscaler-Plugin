@@ -27,8 +27,8 @@ public:
     // Los datos ocupan la esquina de una textura que solo crece: así no se crea otra en cada cambio de
     // resolución, ni XeFG, que copia la textura entera, mueve de más (0.3 ms si midiera lo que la pantalla).
     bool prepareGeneration(std::size_t frame, ImageSize depth, ImageSize motion);
-    // Igual, para dejar en él hasta `count` imágenes generadas. Devuelve cuántas caben: sin memoria para 3x
-    // sigue habiendo 2x.
+    // Igual, para dejar en él hasta `count` imágenes generadas. Devuelve cuántas caben: sin memoria para
+    // más sigue habiendo 2x.
     unsigned prepareGenerated(std::size_t frame, unsigned count);
 
     const FrameImages& operator[](std::size_t i) const { return frames_[i]; }

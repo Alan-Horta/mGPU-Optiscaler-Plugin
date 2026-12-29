@@ -62,11 +62,11 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 ## 0005. Más de un frame generado con un proveedor propio
 **Problema:** la salida FSR FG es siempre 2X. Un proveedor de `custom` que genera más no podía decirlo: ni el control, ni el contador, ni el límite de fps, ni el juego se enteraban.
 
-**Cambio:** el proveedor puede exportar dos funciones opcionales, con cuántos sabe generar y cuántos se le piden. Con ellas, el control "Frame Gen" llega a 3X, "Default" sigue al juego y al juego se le informa ese máximo. Ajuste nuevo: `InterpolationCount` en `[FSRFG]`. El selector "FFX FG Version" muestra el nombre del proveedor. Sin esas funciones, todo sigue en 2X.
+**Cambio:** el proveedor puede exportar dos funciones opcionales, con cuántos sabe generar y cuántos se le piden. Con ellas, el control "Frame Gen" llega a lo que diga el proveedor (hasta 6X), "Default" sigue al juego y al juego se le informa ese máximo. Ajuste nuevo: `InterpolationCount` en `[FSRFG]`. El selector "FFX FG Version" muestra el nombre del proveedor. Sin esas funciones, todo sigue en 2X.
 
 **Dueños:** no toca fences ni recursos.
 
-**Probado** con `juego.exe --fg-del-juego`: pide 3x y salen 48 -> 142 fps.
+**Probado** con `juego.exe --fg-del-juego`: pide 3x y salen 48 -> 142 fps; pide 6x y salen 36 -> 210, con el arranque incluido.
 
 **En Requiem:** el menú del juego y el de OptiScaler cambian entre 2x y 3x (2026-12-29).
 

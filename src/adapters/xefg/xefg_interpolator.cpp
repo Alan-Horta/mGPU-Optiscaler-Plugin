@@ -10,6 +10,8 @@
 
 namespace {
 
+static_assert(kMaxGenerated <= FrameGenerator::MaxFrames);
+
 // dlssg-to-xefg guarda cosas para todo el proceso: se limpian con el último que quede.
 std::mutex usersMutex;
 int users = 0;

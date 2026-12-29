@@ -397,19 +397,38 @@ int main() {
         soon([&] { return b.record.consumed == 220; });
         expect(b.record.early == 0, "ni al parar o descartar se toca un frame en uso");
     }
-    {
+    for (unsigned generated = 3; generated <= kMaxGenerated; ++generated) {
         Bench b(true);
-        b.generator->ms = 5;
+        b.generator->ms = 3;
+        b.record.wanted = generated;
         b.pipeline->start();
         b.giveTurns(1000);
+        b.play(1, 60, 25);
+        soon([&] { return b.record.count() == 60; });
+        bool ordered = b.record.generated.size() == std::size_t{59} * generated;
+        for (std::size_t i = 0; i < b.record.generated.size(); ++i) ordered = ordered && b.record.generated[i] == i / generated + 2;
+        const std::vector<double>& t = b.record.times;
+        double squares = 0;
+        for (std::size_t i = 60; i < t.size(); ++i) squares += std::pow(t[i] - t[i - 1] - 25.0 / (generated + 1), 2);
+        const double deviation = std::sqrt(squares / static_cast<double>(t.size() - 60));
+        std::printf("      %ux a 40 fps: desviación %.2f ms\n", generated + 1, deviation);
+        expect(b.record.count() == 60 && b.record.consumed == 60 && b.record.early == 0 && ordered && deviation < 1, "4x o más: completo, en orden y parejo");
+    }
+    {
+        Bench b(true);
+        b.generator->ms = 2;
+        b.pipeline->start();
+        b.giveTurns(5000);
         b.test.toggle();
-        b.play(1, 250, 12);
+        b.play(1, 400, 12);
         const LimitTest::Status s = b.test.read();
-        expect(!s.testing && std::abs(s.ms[0] - 5) < 0.1 && std::abs(s.ms[1] - 10) < 0.1, "la prueba de límite recorre 2x y 3x y termina");
+        bool measured = !s.testing;
+        for (unsigned n = 1; n <= kMaxGenerated; ++n) measured = measured && std::abs(s.ms[n - 1] - 2.0 * n) < 0.1;
+        expect(measured, "la prueba de límite recorre todos los multiplicadores y termina");
         const std::size_t before = b.record.generated.size();
-        b.play(251, 270, 12);
-        soon([&] { return b.record.count() == 270; });
-        expect(b.record.generated.size() - before <= 22, "y al acabar vuelve a lo elegido");
+        b.play(401, 420, 12);
+        soon([&] { return b.record.count() == 420; });
+        expect(b.record.generated.size() - before <= 25, "y al acabar vuelve a lo elegido");
         b.test.toggle();
         b.test.toggle();
         expect(!b.test.read().testing, "se puede detener");

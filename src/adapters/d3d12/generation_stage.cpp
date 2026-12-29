@@ -93,7 +93,7 @@ bool GenerationStage::canRecord(const FrameInputs& inputs) {
     return state_ == State::Ready;
 }
 
-// Unos frames de mentira hacen que compile todo lo que usará con los de verdad, en 2x y en 3x.
+// Unos frames de mentira hacen que compile todo lo que usará con los de verdad, con cada multiplicador.
 void GenerationStage::create(FrameInputs inputs) {
     try {
         SetThreadDescription(GetCurrentThread(), L"mgpu-xefg crea el generador");

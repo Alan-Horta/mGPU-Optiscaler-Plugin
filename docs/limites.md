@@ -35,7 +35,14 @@ Con PCIe más lento que el 4.0 x4 actual, el cruce pesaría más. Sin medir.
 
 **Medido** en `juego.exe`, con las mismas condiciones. La segunda imagen cuesta 4.25 ms, no 7.4: XeFG comparte trabajo entre las dos. **Aquí manda el monitor, no la 6600:** 3x sirve entre 35 y 48 fps reales; con más, conviene 2x.
 
-4x no está hecho. Calculado: ~17 ms por frame real, y 36 fps reales como máximo por el monitor.
+## De 4x a 6x
+| | Tope de la RX 6600 | Tope por 144 Hz |
+|---|---|---|
+| 4x | 58 fps reales | 36 |
+| 5x | 45 | 28 |
+| 6x | 38 | 24 |
+
+**Medido** en `juego.exe`: en esos topes no se pierde ningún frame en 10 s. Cada imagen extra cuesta 4.25 ms. Con este monitor, 5x y 6x piden bajar el juego a menos de 30 fps reales; tienen sentido con un monitor más rápido. Detalle en `docs/tareas/015-hasta-6x.md`.
 
 ## Medirlo en el juego
 El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem dio 127 y 77.

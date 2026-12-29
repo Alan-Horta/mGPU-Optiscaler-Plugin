@@ -7,7 +7,7 @@ Lee `docs/plan.md` antes de trabajar. Solo se trabaja en la fase activa.
 ## Hardware
 - Principal: RTX 3080. Secundaria: RX 6600 en PCIe 4.0 x4 directo a CPU.
 - Monitor 3440x1440, conectado a la 6600.
-- Windows, D3D12. Vulkan y 4x o más quedan fuera por ahora.
+- Windows, D3D12. Hasta 6x. Vulkan queda fuera por ahora.
 
 ## Reglas
 1. Nada se marca como "funciona" sin una medición o una prueba del usuario en el hardware. Compilar no cuenta.

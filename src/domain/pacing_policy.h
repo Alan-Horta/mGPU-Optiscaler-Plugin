@@ -1,7 +1,7 @@
 // Cuándo mostrar los frames generados y el real para que todos queden a la misma distancia.
 // C++ puro: los tiempos entran y salen en milisegundos.
 //
-// La distancia entre frames del juego se reparte en pasos iguales: dos en 2x, tres en 3x. El primer generado
+// La distancia entre frames del juego se reparte en pasos iguales: dos en 2x, tres en 3x, seis en 6x. El primer generado
 // va un paso después del último real, y así hasta el real siguiente. Se deja un margen para que un frame que tarda un poco más no llegue tarde;
 // el margen crece con la variación que se mida y se corrige despacio, sin saltos.
 #pragma once

@@ -56,16 +56,16 @@ struct Image {
 
 class Bench {
 public:
-    explicit Bench(DXGI_FORMAT format) : format_(format) {
+    Bench(DXGI_FORMAT format, UINT vendor) : format_(format) {
         ComPtr<IDXGIFactory4> factory;
         HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
         ComPtr<IDXGIAdapter1> adapter;
         for (UINT i = 0; !device_ && factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
             DXGI_ADAPTER_DESC1 d{};
             HR(adapter->GetDesc1(&d));
-            if (d.VendorId == 0x1002) HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_)));
+            if (d.VendorId == vendor) HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_)));
         }
-        if (!device_) throw std::runtime_error("no hay GPU AMD");
+        if (!device_) throw std::runtime_error("no hay GPU de esa marca");
         const D3D12_COMMAND_QUEUE_DESC qd{};
         HR(device_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_)));
         list_.create(device_.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
@@ -289,7 +289,9 @@ bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize fi
         }
         before = now;
     }
-    const bool ok = all && worstGood > bestRepeat + 6 && worstError < 2 * speed;
+    // XeFG acerca la primera y la última imagen al real vecino. De 4x en adelante se nota más: se admiten 3 px,
+    // menos de medio paso del objeto en 6x (3.5): cada imagen sigue más cerca de su sitio que del de otra.
+    const bool ok = all && worstGood > bestRepeat + 6 && worstError < (wanted < 3 ? 2 : 3) * speed;
     std::printf("%s  %s: generado %.1f dB, repetir el anterior %.1f dB, objeto a %.2f px de su sitio\n", ok ? "bien" : "MAL ", name, worstGood,
                 bestRepeat, worstError);
     return ok;
@@ -314,12 +316,13 @@ void measure(Bench& b) {
 
 }  // namespace
 
-int main() {
+// Con --nvidia genera en ella, como si fuera la segunda GPU.
+int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     try {
         bool ok = true;
         for (const auto format : {DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM}) {
-            Bench b(format);
+            Bench b(format, argc > 1 && !std::strcmp(argv[1], "--nvidia") ? 0x10DE : 0x1002);
             std::printf("%s\n", format == DXGI_FORMAT_R8G8B8A8_UNORM ? "8 bits" : "10 bits");
             b.warmUp({1720, 720});
             ok = compare(b, "datos de 1720x720", {1720, 720}, 1) && ok;
@@ -327,8 +330,11 @@ int main() {
             ok = compare(b, "de 1720x720 a 1146x480 sin cortar", {1146, 480}, 1, {1720, 720}) && ok;
             ok = compare(b, "de 1146x480 a 1720x720 sin cortar", {1720, 720}, 1, {1146, 480}) && ok;
             ok = compare(b, "movimiento rápido", {1720, 720}, 2.5f) && ok;
-            ok = compare(b, "3x", {1720, 720}, 1, {}, 2) && ok;
-            ok = compare(b, "3x, movimiento rápido", {1720, 720}, 2.5f, {}, 2) && ok;
+            for (unsigned wanted = 2; wanted <= kMaxGenerated; ++wanted) {
+                const std::string name = std::to_string(wanted + 1) + "x";
+                ok = compare(b, name.c_str(), {1720, 720}, 1, {}, wanted) && ok;
+                if (wanted == 2 || wanted == kMaxGenerated) ok = compare(b, (name + ", movimiento rápido").c_str(), {1720, 720}, 2.5f, {}, wanted) && ok;
+            }
             measure(b);
         }
         std::printf(ok ? "todo bien\n" : "FALLÓ\n");

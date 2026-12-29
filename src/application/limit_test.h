@@ -9,10 +9,10 @@
 
 class LimitTest {
 public:
-    static constexpr unsigned kSettle = 15, kSamples = 100;  // frames reales por multiplicador
+    static constexpr unsigned kSettle = 10, kSamples = 60;  // frames reales por multiplicador
 
     // Parte del tiempo que se aprovecha: entre un frame y otro quedan huecos. Medido en la RX 6600: 125 fps
-    // reales en 2x y 82 en 3x sin perder ninguno, contra 136 y 87 que saldrían sin esto.
+    // reales en 2x y 82 en 3x sin perder ninguno, contra 136 y 87 que saldrían sin esto. En otras GPUs es una estimación.
     static constexpr double kUsable = 0.92;
 
     struct Status {

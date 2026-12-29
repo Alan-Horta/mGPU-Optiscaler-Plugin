@@ -19,7 +19,7 @@ namespace {
 
 const OptiPluginApi* menu = nullptr;
 OptiPlugin* self = nullptr;
-constexpr char kMultiplierKey[] = "Multiplier";  // 2 o 3, en [Plugin.mgpu-xefg]; solo si OptiScaler no lo elige
+constexpr char kMultiplierKey[] = "Multiplier";  // de 2 a 6, en [Plugin.mgpu-xefg]; solo si OptiScaler no lo elige
 // OptiScaler elige el multiplicador, por su menú o por el del juego. Las versiones sin ese cambio no llaman.
 std::atomic<bool> hostChooses = false;
 
@@ -86,14 +86,14 @@ void drawMultiplier() {
         menu->ItemTooltip("Change it with Frame Gen, in FSR FG Settings. Default there follows the game's own menu.");
         return;
     }
-    static const char* const kNames[] = {"2x", "3x"};
+    static const char* const kNames[] = {"2x", "3x", "4x", "5x", "6x"};
     static_assert(std::size(kNames) == kMaxGenerated);
     int32_t current = static_cast<int32_t>(generatedPerFrame()) - 1;
     if (menu->Combo("Multiplier", &current, kNames, static_cast<int32_t>(std::size(kNames)), nullptr)) {
         generatedPerFrame() = static_cast<unsigned>(current) + 1;
         menu->SetInt(self, kMultiplierKey, current + 2);
     }
-    menu->ItemTooltip("3x is for heavy games: keep the real fps below a third of the monitor's refresh rate.\n"
+    menu->ItemTooltip("Real fps times this should stay below the monitor's refresh rate. Test FG limit helps to pick it.\n"
                       "It doesn't make the game respond faster. OptiScaler's own counter keeps saying x2.");
 }
 
@@ -101,7 +101,7 @@ void drawLimitTest(unsigned refreshHz) {
     menu->Section("FG limit");
     const LimitTest::Status s = limitTest().read();
     if (menu->Button(s.testing ? "Stop" : "Test FG limit")) limitTest().toggle();
-    menu->ItemTooltip("How many fps the second GPU can take at this resolution. Takes a few seconds:\n"
+    menu->ItemTooltip("How many fps the second GPU can take at this resolution. Takes about 15 seconds:\n"
                       "start it while playing, with frame generation on. The multiplier changes meanwhile.");
     if (s.testing) yellow(std::format("Testing {}x...", s.testing + 1).c_str());
     for (unsigned n = 1; n <= kMaxGenerated; ++n) {
@@ -109,8 +109,10 @@ void drawLimitTest(unsigned refreshHz) {
         if (real <= 0) continue;
         menu->Text(std::format("{}x: up to {:.0f} real fps -> {:.0f} on screen", n + 1, real, real * (n + 1)).c_str());
         const double byMonitor = refreshHz ? static_cast<double>(refreshHz) / (n + 1) : real;
-        menu->TextDisabled(byMonitor < real ? std::format("    cap at {:.0f}: the monitor is {} Hz", std::floor(byMonitor), refreshHz).c_str()
-                                             : std::format("    cap at {:.0f}: the GPU's limit", std::floor(real)).c_str());
+        menu->SameLine();
+        menu->TextDisabled(byMonitor < real ? std::format("cap at {:.0f} ({} Hz)", std::floor(byMonitor), refreshHz).c_str()
+                                             : std::format("cap at {:.0f} (GPU)", std::floor(real)).c_str());
+        menu->ItemTooltip("The real fps to cap the game at: what the monitor or the GPU can take, whichever is lower.");
     }
 }
 
