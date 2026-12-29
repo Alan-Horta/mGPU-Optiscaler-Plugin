@@ -361,6 +361,20 @@ Prueba de velocidad de dlssg-to-xefg, corrida por el usuario en la RX 6600 a 344
 - DP4a gana en la U-Net (2.0 contra 3.0 ms) y pierde algo en las redes de flujo (2.4 contra 2.1). Neto, 8 % más rápida.
 - Registro de la partida: 62 a 69 fps reales, 124 a 137 en pantalla, 38 a 41 ms del juego a la pantalla. Cambiar de variante detuvo la imagen 104 ms.
 
+## Límite de la RX 6600 generando 2x (2026-12-29)
+`juego.exe --datos --grande --10bits --fps N`, 3440x1440, sin VSync, una corrida de 11.5 s por caso; se anota un tramo de 10 s:
+
+| fps reales pedidos | Generados por segundo | Presentados | Descartados |
+|---|---|---|---|
+| 100 | 98.0 | 197.8 | 6 |
+| 120 | 117.6 | 237.2 | 7 |
+| 130 | 125.6 | 254.0 | 20 |
+| 140 | 115.8 | 243.3 | 129 |
+
+- **Tope medido:** unos 125 generados por segundo. Con 7.4 ms por frame, el cálculo daba 135.
+- Son frames presentados, no los que muestra el monitor. La 3080 iba casi sin carga: en un juego puede ser menos.
+- **Calculado para 3x:** dos generados por real, unos 60 fps reales como máximo. Sin medir.
+
 ## Plantilla
 - Fecha, commit y drivers:
 - GPU que renderiza / presenta, monitor en:

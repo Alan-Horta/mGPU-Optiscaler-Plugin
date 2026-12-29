@@ -1,5 +1,5 @@
 // Pestaña en el menú de OptiScaler: lo nuestro y debajo lo de dlssg-to-xefg. Usa su API de plugins (terceros/dlssg-to-xefg/src/optiscaler_plugin.h).
-// Se dibuja en el hilo del Present del juego: aquí solo se copian datos ya calculados.
+// En inglés, como el resto de ese menú. Se dibuja en el hilo del Present del juego: aquí solo se copian datos ya calculados.
 #include "common/clock.h"
 #include "common/log.h"
 #include "plugin/assembly.h"
@@ -37,44 +37,44 @@ void yellow(const char* text) { menu->TextColored(1.0f, 0.8f, 0.3f, 1.0f, text);
 
 void drawState(const PipelineSummary& s) {
     if (s.generatedFps > 0) {
-        green("Generando 2x con XeFG");
+        green("Generating 2x with XeFG");
     } else if (s.inputsFps > 0) {
-        yellow("Solo frames reales: XeFG no está generando");
-        menu->ItemTooltip("El motivo está más abajo, en Status, o en mgpu-xefg.log.");
+        yellow("Real frames only: XeFG isn't generating");
+        menu->ItemTooltip("The reason is below, in Status, or in mgpu-xefg.log.");
     } else {
-        yellow("Solo frames reales: el juego no manda datos");
-        menu->ItemTooltip("Normal en los menús o con el frame generation apagado.\nSi pasa jugando, el motivo está en mgpu-xefg.log.");
+        yellow("Real frames only: the game sends no data");
+        menu->ItemTooltip("Normal in menus or with frame generation off.\nIf it happens while playing, the reason is in mgpu-xefg.log.");
     }
 }
 
 void drawNumbers(const PipelineSummary& s) {
-    menu->Section("Último segundo");
-    menu->Text(std::format("{:.1f} fps reales -> {:.1f} en pantalla", s.gameFps, s.screenFps).c_str());
-    menu->Text(std::format("Latencia: {:.1f} ms (máxima {:.1f})", s.latencyMs, s.latencyMaxMs).c_str());
-    menu->ItemTooltip("Desde que el juego entrega su frame hasta que se presenta en la segunda GPU.\n"
-                      "No incluye lo que tarda el juego en hacerlo ni el monitor en mostrarlo.");
+    menu->Section("Last second");
+    menu->Text(std::format("{:.1f} real fps -> {:.1f} on screen", s.gameFps, s.screenFps).c_str());
+    menu->Text(std::format("Latency: {:.1f} ms (max {:.1f})", s.latencyMs, s.latencyMaxMs).c_str());
+    menu->ItemTooltip("From the game's present to that frame's present on the second GPU.\n"
+                      "Leaves out the time the game took before that and the monitor's own.");
     if (s.generatedFps > 0) {
-        menu->Text(std::format("Generado listo: {:.1f} ms", s.readyMs).c_str());
-        menu->ItemTooltip("Desde que el juego entrega su frame hasta que el generado está listo.\n"
-                          "Incluye esperar a la GPU del juego, cruzar de una GPU a la otra y generar.");
+        menu->Text(std::format("Generated frame ready: {:.1f} ms", s.readyMs).c_str());
+        menu->ItemTooltip("From the game's present until the generated frame is done.\n"
+                          "Includes waiting for the game's GPU, crossing to the other GPU and generating.");
     }
-    menu->Text(std::format("Ritmo: un frame cada {:.2f} ms, desviación {:.2f}, mayor hueco {:.1f}", s.gapMs, s.gapDeviationMs, s.gapMaxMs).c_str());
-    menu->ItemTooltip("Menos desviación es más parejo. Es la hora en que se presenta, no la de la pantalla.");
+    menu->Text(std::format("Pacing: a frame every {:.2f} ms, deviation {:.2f}, longest gap {:.1f}", s.gapMs, s.gapDeviationMs, s.gapMaxMs).c_str());
+    menu->ItemTooltip("Less deviation is smoother. Measured at present, not on the monitor.");
     const unsigned lost = s.dropped + s.skipped + s.failed;
-    const std::string text = std::format("Frames perdidos: {}", lost);
+    const std::string text = std::format("Lost frames: {}", lost);
     if (lost) yellow(text.c_str());
     else menu->Text(text.c_str());
 }
 
 void drawTab(void*) {
     const OutputStatus status = statusBoard().read();
-    menu->Section("Dos GPUs");
+    menu->Section("Dual GPU");
     const bool fresh = status.summaryAt && nowMs() - status.summaryAt < kStaleMs;
     if (fresh) drawState(status.summary);
-    else menu->TextDisabled("Sin frames todavía");
+    else menu->TextDisabled("No frames right now");
     if (!status.outputGpu.empty()) {
-        menu->Text(std::format("Juego: {}", status.gameGpu).c_str());
-        menu->Text(std::format("Genera y presenta: {}", status.outputGpu).c_str());
+        menu->Text(std::format("Game: {}", status.gameGpu).c_str());
+        menu->Text(std::format("Generates and presents: {}", status.outputGpu).c_str());
     }
     menu->TextDisabled(std::format("mgpu-xefg {}", kVersion).c_str());
     if (fresh) drawNumbers(status.summary);
@@ -86,7 +86,7 @@ void drawTab(void*) {
 extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, OptiPlugin* plugin) {
     if (!api || !plugin) return false;
     menu = api;
-    const bool own = api->RegisterTab(plugin, "mgpu-xefg", "Frame generation en la segunda GPU", drawTab, nullptr);
+    const bool own = api->RegisterTab(plugin, "mgpu-xefg", "Frame generation on the second GPU", drawTab, nullptr);
     static OptiPluginApi forGenerator;  // la guarda y la usa siempre
     forGenerator = {};
     std::memcpy(&forGenerator, api, std::min<size_t>(api->size, sizeof(forGenerator)));
