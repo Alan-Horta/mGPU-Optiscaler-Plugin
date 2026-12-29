@@ -1,14 +1,16 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--por-optiscaler] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--prueba-velocidad] [--por-optiscaler] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
 // ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
 // Con --datos entrega profundidad y vectores como OptiScaler, y cambia su tamaño cada segundo.
+// Con --menu hace del menú de OptiScaler y cambia ajustes en marcha; con --prueba-velocidad corre la de dlssg-to-xefg.
 // Con --por-optiscaler la salida la crea OptiScaler y al plugin solo se le entregan los datos.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
 #include "pruebas/comun.h"
+#include "pruebas/menu_falso.h"
 
 #include <ffx_api.h>
 #include <dx12/ffx_api_dx12.h>
@@ -30,7 +32,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false;
     double fps = 60.0, seconds = 10.0;
 };
 
@@ -53,9 +55,10 @@ struct Plugin {
     PfnFfxDestroyContext destroy = nullptr;
     PfnFfxDispatch dispatch = nullptr;
     ffxContext context = nullptr;
+    HMODULE dll = nullptr;
 
     void load(const std::wstring& path) {
-        const HMODULE dll = LoadLibraryW(path.c_str());
+        dll = LoadLibraryW(path.c_str());
         if (!dll) throw std::runtime_error("no se pudo cargar el plugin");
         create = reinterpret_cast<PfnFfxCreateContext>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxCreateContext")));
         destroy = reinterpret_cast<PfnFfxDestroyContext>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxDestroyContext")));
@@ -155,6 +158,7 @@ private:
             draw(t);
             if (o_.inputs) sendInputs(static_cast<UINT>(t));
             shownBar_ = bar_;
+            menu_.draw(t);
             HR(swapchain_->Present(o_.vsync ? 1 : 0, o_.vsync || full_ ? 0 : DXGI_PRESENT_ALLOW_TEARING));
             expected_ = (expected_ + 1) % 2;
             HR(device_->GetDeviceRemovedReason());
@@ -165,6 +169,7 @@ private:
             last = now;
         }
         std::printf("%u frames, %.1f fps, frame más largo %.1f ms, %u esperas agotadas\n", frames, frames / elapsed(), worst_, timeouts_);
+        menu_.print();
         release();
         const size_t bad = reportErrors(device_.Get(), "GPU del juego") + reportErrors(other_.Get(), "GPU que presenta");
         return bad || timeouts_ ? 1 : 0;
@@ -227,6 +232,7 @@ private:
                                   wc.hInstance, nullptr);
         if (!window_) throw std::runtime_error("CreateWindow falló");
         if (!o_.plugin.empty()) plugin_.load(o_.plugin);
+        if (o_.menu) menu_.load(plugin_.dll, o_.speedTest);
         createSwapChain();
     }
 
@@ -433,6 +439,7 @@ private:
     const HANDLE timer_ = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     std::atomic<UINT64> wantedSize_ = 0;
     Plugin plugin_;
+    FakeMenu menu_;
     HWND window_ = nullptr;
     HANDLE waitable_ = nullptr;
     ComPtr<IDXGIFactory4> factory_;
@@ -468,6 +475,8 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--hilo") o.thread = true;
         else if (a == L"--sonda") o.probe = true;
         else if (a == L"--datos") o.inputs = true;
+        else if (a == L"--menu") o.menu = true;
+        else if (a == L"--prueba-velocidad") o.menu = o.speedTest = true;
         else if (a == L"--por-optiscaler") o.viaOptiScaler = true;
         else if (a == L"--plugin" && i + 1 < argc) o.plugin = argv[++i];
         else if (a == L"--dll" && i + 1 < argc) {

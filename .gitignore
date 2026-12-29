@@ -2,5 +2,5 @@
 build/
 *.dll
 *.csv
-# Copia de prueba de la 011; los scripts son los de paquete/
-paquete-011/
+# Copias de prueba; los scripts son los de paquete/
+paquete-0*/

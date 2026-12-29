@@ -4,7 +4,7 @@
 #include "common/log.h"
 
 FramePipeline::FramePipeline(PipelineParts parts, std::function<void(unsigned)> onConsumed)
-    : parts_(std::move(parts)), onConsumed_(std::move(onConsumed)) {}
+    : parts_(std::move(parts)), onConsumed_(std::move(onConsumed)), stats_(parts_.everySecond) {}
 
 FramePipeline::~FramePipeline() {
     stop();

@@ -13,7 +13,8 @@ public:
 
     // Graba en una lista de cómputo. Las imágenes entran y salen en COMMON. Guarda lo que necesite de este
     // frame para el siguiente: al terminar la lista ya no las lee.
-    // follows: es el siguiente del último que se le dio. false si no dejó nada en `generated`. Lanza si falló.
+    // follows: es el siguiente del último que se le dio. false si no generó; el siguiente puede salir bien.
+    // Lanza si ya no puede seguir.
     virtual bool record(ID3D12GraphicsCommandList* list, const FrameImages& images, const FrameInputs& inputs, bool follows) = 0;
 };
 

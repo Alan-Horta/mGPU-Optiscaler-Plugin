@@ -48,7 +48,7 @@ Tarea: `docs/tareas/008-ordenar-el-codigo.md`.
 ## Fase 4. XeFG 2x en la 6600
 Se crea el fork de dlssg-to-xefg y su `FrameGenerator` corre en la 6600.
 
-Tareas: `docs/tareas/009-xefg-en-la-6600.md` (hecha), `docs/tareas/010-datos-a-la-6600.md` (hecha, falta probarla en Requiem). `docs/tareas/011-presentar-los-generados.md` (genera en Requiem). El usuario decidió no repetir la comparación: valen sus datos de antes, 65 fps sin FG y 110 con XeFG en la 3080 (55 reales), contra 62 a 69 reales y 124 a 137 en pantalla ahora. No es la misma escena. El arrastre de color en negros sigue sin generar: no es la generación. Hubo un cierre al arrancar sin causa conocida (`docs/mediciones.md`).
+Tareas: `docs/tareas/009-xefg-en-la-6600.md` (hecha), `docs/tareas/010-datos-a-la-6600.md` (hecha). `docs/tareas/011-presentar-los-generados.md` (genera en Requiem). `docs/tareas/012-menu-y-nombre.md` (hecha, falta verla en Requiem). El usuario decidió no repetir la comparación: valen sus datos de antes, 65 fps sin FG y 110 con XeFG en la 3080 (55 reales), contra 62 a 69 reales y 124 a 137 en pantalla ahora. No es la misma escena. El arrastre de color en negros sigue sin generar: no es la generación. Hubo un cierre al arrancar sin causa conocida (`docs/mediciones.md`).
 
 Pasa si genera frames correctos y los fps superan a XeFG en la 3080 sola, misma escena.
 

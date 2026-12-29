@@ -1,7 +1,9 @@
 // Facade: lo que OptiScaler carga, las cinco funciones de la interfaz de FidelityFX (headers MIT de AMD).
+// Las pestañas del menú entran por menu.cpp.
 #include "common/log.h"
 #include "plugin/assembly.h"
 #include "plugin/generation_inputs.h"
+#include "plugin/version.h"
 
 #include <memory>
 #include <mutex>
@@ -104,7 +106,7 @@ __declspec(dllexport) ffxReturnCode_t ffxQuery(ffxContext*, ffxQueryDescHeader* 
     if (!q->outputCount) return FFX_API_RETURN_ERROR_PARAMETER;
     if (q->versionIds && q->versionNames && *q->outputCount) {
         q->versionIds[0] = 1;
-        q->versionNames[0] = "0.1.0";
+        q->versionNames[0] = kVersion;
     }
     *q->outputCount = 1;
     return FFX_API_RETURN_OK;

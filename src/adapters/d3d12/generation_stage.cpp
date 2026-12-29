@@ -72,7 +72,7 @@ void GenerationStage::create(FrameInputs inputs) {
         c.create(device, D3D12_COMMAND_LIST_TYPE_COMPUTE);
         for (const bool follows : {false, true}) {
             c.begin();
-            interpolator->record(c.list.Get(), images[0], inputs, follows);
+            if (!interpolator->record(c.list.Get(), images[0], inputs, follows) && follows) logLine("ERROR, el generador no generó en la preparación; se sigue intentando");
             c.submit(queue.Get());
             drainQueue(device, queue.Get(), "preparación del generador");
         }

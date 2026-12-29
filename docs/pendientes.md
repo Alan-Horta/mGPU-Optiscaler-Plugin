@@ -6,13 +6,8 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 **Requiem.** Ya funcionó en SDR, con ReShade y sin él, sin bloquear el overlay. Con el código ordenado (tarea 008), el HDR sin ReShade se vio bien. Con ReShade y RenoDX también se vio bien. Falta una partida larga.
 
 ## Propuesto, sin aprobar
-### Menú propio y nombre correcto en OptiScaler
-- **Pestaña de dlssg-to-xefg:** estado, modelo, variante, Quality y Performance tweaks, Cleaner UI, líneas de depuración y prueba de velocidad. Hoy está oculta a propósito (`CMakeLists.txt`). Se activa exportando `OptiPluginInit`; OptiScaler ya lo busca en las DLL de `custom` (`CustomProviders.h`). No hace falta otro parche.
-- **Pestaña nuestra:** en qué GPU genera, fps, perdidos y espera, para no abrir el registro.
-- **Nombre:** OptiScaler escribe "FSR-FG" fijo para cualquier proveedor FFX (`FSRFG_Dx12::Name`). Mostrar el nombre del proveedor sí es un cambio en OptiScaler.
-- **Optimizaciones:** ya activas con los valores de fábrica. En la 6600: DP4a, sharp blend y motion map, vistas en el registro de Requiem.
-- **HUD aparte:** no se le pasa la imagen sin HUD, así que la interfaz se interpola con la escena. Cruzarla costaría otra copia por frame.
-- A revisar: el menú se dibuja en otro hilo que el que genera, y cambiar la variante rehace el contexto de XeFG.
+### Interfaz del juego aparte
+Pasar a XeFG la imagen sin HUD, para que la interfaz no se deforme. Cruzarla cuesta otra copia por frame. Solo si el HUD se ve mal.
 
 ### Otros generadores de frames
 Más ligeros que XeFG, como FSR 3 o Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md`.

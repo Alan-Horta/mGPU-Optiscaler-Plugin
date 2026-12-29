@@ -5,33 +5,91 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
-void PipelineStats::presented(double submittedAt, bool generated, bool ok) {
-    const double t = nowMs();
-    if (!period_.since) period_.since = t;
-    ++(!ok ? period_.failed : generated ? period_.generated : period_.real);
-    if (!generated) {
-        const double latency = t - submittedAt;
-        period_.latencySum += latency;
-        period_.latencyMax = std::max(period_.latencyMax, latency);
-    }
-    if (period_.lastPresent) {
-        const double gap = t - period_.lastPresent;
-        period_.gapMax = std::max(period_.gapMax, gap);
-        period_.gapSum += gap;
-        period_.gapSquares += gap * gap;
-        ++period_.gaps;
-    }
-    period_.lastPresent = t;
-    const double ms = t - period_.since;
-    if (ms < 10'000 || generated) return;
-    const double mean = period_.gapSum / period_.gaps;
+namespace {
+
+void writeLog(const PipelineSummary& s) {
     logLine("juego %.1f fps, con datos %.1f, pantalla %.1f fps (%.1f generados), descartados %u, sin sitio %u, rechazados %u, "
             "generado listo a los %.2f ms, espera media %.2f ms, máxima %.2f, separación %.2f ms, desviación %.2f, mayor hueco %.1f",
-            submitted_.exchange(0) * 1000.0 / ms, withInputs_.exchange(0) * 1000.0 / ms, (period_.real + period_.generated) * 1000.0 / ms,
-            period_.generated * 1000.0 / ms, dropped_.exchange(0), skipped_.exchange(0), period_.failed,
-            period_.readySum / std::max(1u, period_.generated), period_.latencySum / std::max(1u, period_.real + period_.failed), period_.latencyMax, mean,
-            std::sqrt(std::max(0.0, period_.gapSquares / period_.gaps - mean * mean)), period_.gapMax);
-    period_ = {};
-    period_.since = period_.lastPresent = t;
+            s.gameFps, s.inputsFps, s.screenFps, s.generatedFps, s.dropped, s.skipped, s.failed, s.readyMs, s.latencyMs, s.latencyMaxMs, s.gapMs,
+            s.gapDeviationMs, s.gapMaxMs);
+}
+
+}  // namespace
+
+void PipelineStats::Period::add(double now, double submittedAt, bool wasGenerated, bool ok) {
+    if (!since) since = now;
+    ++(!ok ? failed : wasGenerated ? generated : real);
+    if (!wasGenerated) {
+        const double latency = now - submittedAt;
+        latencySum += latency;
+        latencyMax = std::max(latencyMax, latency);
+    }
+    if (lastPresent) {
+        const double gap = now - lastPresent;
+        gapMax = std::max(gapMax, gap);
+        gapSum += gap;
+        gapSquares += gap * gap;
+        ++gaps;
+    }
+    lastPresent = now;
+}
+
+PipelineSummary PipelineStats::Period::close(double now, const Totals& totals) {
+    const double perSecond = 1000.0 / (now - since);
+    const auto advance = [](unsigned& from, const std::atomic<unsigned>& total) {
+        const unsigned now = total;  // una sola lectura: el juego puede sumar mientras
+        return now - std::exchange(from, now);
+    };
+    Period next;
+    next.submitted = submitted;
+    next.withInputs = withInputs;
+    next.skipped = skipped;
+    next.dropped = dropped;
+    next.since = next.lastPresent = now;
+
+    PipelineSummary s;
+    s.gameFps = advance(next.submitted, totals.submitted) * perSecond;
+    s.inputsFps = advance(next.withInputs, totals.withInputs) * perSecond;
+    s.skipped = advance(next.skipped, totals.skipped);
+    s.dropped = advance(next.dropped, totals.dropped);
+    s.screenFps = (real + generated) * perSecond;
+    s.generatedFps = generated * perSecond;
+    s.failed = failed;
+    s.readyMs = readySum / std::max(1u, generated);
+    s.latencyMs = latencySum / std::max(1u, real + failed);
+    s.latencyMaxMs = latencyMax;
+    s.gapMs = gapSum / std::max(1u, gaps);
+    s.gapDeviationMs = std::sqrt(std::max(0.0, gapSquares / std::max(1u, gaps) - s.gapMs * s.gapMs));
+    s.gapMaxMs = gapMax;
+    *this = next;
+    return s;
+}
+
+void PipelineStats::restart() {
+    for (Period* p : {&second_, &log_}) {
+        *p = {};
+        p->submitted = totals_.submitted;
+        p->withInputs = totals_.withInputs;
+        p->skipped = totals_.skipped;
+        p->dropped = totals_.dropped;
+    }
+}
+
+void PipelineStats::generatedReady(double afterMs) {
+    second_.readySum += afterMs;
+    log_.readySum += afterMs;
+}
+
+void PipelineStats::presented(double submittedAt, bool generated, bool ok) {
+    const double now = nowMs();
+    second_.add(now, submittedAt, generated, ok);
+    log_.add(now, submittedAt, generated, ok);
+    if (generated) return;  // los pares no se parten entre dos resúmenes
+    if (now - second_.since >= 1'000) {
+        const PipelineSummary s = second_.close(now, totals_);
+        if (everySecond_) everySecond_(s);
+    }
+    if (now - log_.since >= 10'000) writeLog(log_.close(now, totals_));
 }

@@ -18,13 +18,20 @@ std::wstring logPath() {
     return path.substr(0, path.find_last_of(L"\\/") + 1) + L"mgpu-xefg.log";
 }
 
+FILE* openLog() {
+    const std::wstring path = logPath();
+    const std::wstring previous = path.substr(0, path.size() - 4) + L".anterior.log";
+    MoveFileExW(path.c_str(), previous.c_str(), MOVEFILE_REPLACE_EXISTING);  // la primera vez no hay
+    return _wfsopen(path.c_str(), L"w", _SH_DENYWR);
+}
+
 }  // namespace
 
 void logLine(const char* format, ...) {
     static std::mutex mutex;
     static FILE* file = nullptr;  // sin destructor: el sistema lo cierra al terminar el proceso
     std::lock_guard lock(mutex);
-    if (!file) file = _wfsopen(logPath().c_str(), L"w", _SH_DENYWR);
+    if (!file) file = openLog();
     if (!file) return;
     SYSTEMTIME t;
     GetLocalTime(&t);

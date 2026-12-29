@@ -9,6 +9,7 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 | `0001` | OptiScaler confundía la GPU que presenta con la del juego | Solo a plugins con dos GPUs |
 | `0002` | A veces el juego no veía la 3080 | Equipos con más de una GPU |
 | `0003` | Cierre con el overlay de Steam y REFramework | A todos, con una o dos GPUs |
+| `0004` | El menú decía "FSR-FG" para cualquier proveedor | A quien use un proveedor propio |
 
 ## 0001. Dos tarjetas
 **Problema:** si el plugin presenta desde otra GPU, OptiScaler guardaba la cola y el dispositivo de esa GPU como si fueran los del juego.
@@ -53,8 +54,13 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 **Si vuelve a pasar:** `DisableOverlays=true` en `OptiScaler.ini` impide que entre el overlay, pero también quita Steam Input. Con eso funcionó Requiem.
 
+## 0004. Nombre del proveedor
+**Cambio:** con un proveedor de `custom`, el menú y el contador muestran su nombre. Con FSR normal, igual que antes. Archivos: `FSRFG_Dx12`, `menu_common`.
+
+**Falta:** verlo en un juego. En Vulkan sigue diciendo "FSR-FG".
+
 ## Visto y sin arreglar
-Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar y no visto en Requiem.
+Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
 
 ## Antes de proponerlos
 Falta probar en juegos reales con una sola tarjeta (salidas FSR, XeFG y DLSSG), DX11, Vulkan y DXVK.

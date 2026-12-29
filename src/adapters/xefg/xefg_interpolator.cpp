@@ -1,6 +1,7 @@
 #include "adapters/xefg/xefg_interpolator.h"
 
 #include "adapters/xefg/ngx_parameters.h"
+#include "adapters/xefg/reporte.h"
 
 #include "FrameGenerator.h"
 #include "Util.h"
@@ -60,19 +61,16 @@ public:
         const D3D12_RESOURCE_BARRIER before[] = {transition(i.real.Get(), kRest, kRead), transition(i.depth.Get(), kRest, kInput),
                                                  transition(i.motion.Get(), kRest, kInput), transition(i.generated.Get(), kRest, kOutput)};
         list->ResourceBarrier(4, before);
-        NGXResult result = NGX_FAIL;
         {
             const std::shared_lock evaluating(DeferredDestroy::destroying);
             DeferredDestroy::Collect();
-            result = generator_->Evaluate(list, parameters_);
+            generator_->Evaluate(list, parameters_);
         }
         const D3D12_RESOURCE_BARRIER after[] = {transition(i.real.Get(), kRead, kRest), transition(i.depth.Get(), kInput, kRest),
                                                 transition(i.motion.Get(), kInput, kRest), transition(i.generated.Get(), kOutput, kRest)};
         list->ResourceBarrier(4, after);
-        if (result != NGX_SUCCESS) throw HrError(E_FAIL, "XeFG no pudo generar; el motivo está arriba");
-        // Sin contexto o sin copia del frame, Evaluate dice que todo bien y deja el real en la salida.
-        if (const char* why = generator_->NotCaptured()) throw HrError(E_FAIL, why);
-        return follows;
+        // Un fallo puede ser del ajuste que eligió el usuario: no es definitivo, dlssg-to-xefg reintenta al cambiarlo.
+        return !lastWasRepeated();
     }
 
 private:

@@ -1,26 +1,46 @@
-// Cuenta los frames y cada 10 segundos escribe un resumen en el registro.
+// Cuenta los frames: cada segundo da un resumen para el menú y cada 10 escribe uno en el registro.
 #pragma once
 
 #include <atomic>
+#include <functional>
+
+struct PipelineSummary {
+    double gameFps = 0, inputsFps = 0, screenFps = 0, generatedFps = 0;
+    unsigned dropped = 0, skipped = 0, failed = 0;
+    double readyMs = 0;                       // del Present del juego a tener listo el generado
+    double latencyMs = 0, latencyMaxMs = 0;  // del Present del juego a presentar su frame
+    double gapMs = 0, gapDeviationMs = 0, gapMaxMs = 0;
+};
+using SummaryListener = std::function<void(const PipelineSummary&)>;
 
 class PipelineStats {
 public:
+    explicit PipelineStats(SummaryListener everySecond) : everySecond_(std::move(everySecond)) {}
+
     // Desde cualquier hilo.
-    void submitted() { ++submitted_; }
-    void sentInputs() { ++withInputs_; }
-    void skipped() { ++skipped_; }
-    void dropped(unsigned frames) { dropped_ += frames; }
+    void submitted() { ++totals_.submitted; }
+    void sentInputs() { ++totals_.withInputs; }
+    void skipped() { ++totals_.skipped; }
+    void dropped(unsigned frames) { totals_.dropped += frames; }
 
     // Solo el hilo que presenta, o con él parado.
-    void restart() { period_ = {}; }
-    void generatedReady(double afterMs) { period_.readySum += afterMs; }  // desde que lo entregó el juego
+    void restart();
+    void generatedReady(double afterMs);  // desde que lo entregó el juego
     void presented(double submittedAt, bool generated, bool ok);
 
 private:
+    struct Totals {
+        std::atomic<unsigned> submitted = 0, withInputs = 0, skipped = 0, dropped = 0;
+    };
     struct Period {
         double since = 0, lastPresent = 0, latencySum = 0, readySum = 0, latencyMax = 0, gapMax = 0, gapSum = 0, gapSquares = 0;
         unsigned real = 0, generated = 0, failed = 0, gaps = 0;
+        unsigned submitted = 0, withInputs = 0, skipped = 0, dropped = 0;  // los totales al empezar
+
+        void add(double now, double submittedAt, bool wasGenerated, bool ok);
+        PipelineSummary close(double now, const Totals& totals);  // y empieza el siguiente
     };
-    std::atomic<unsigned> submitted_ = 0, withInputs_ = 0, skipped_ = 0, dropped_ = 0;
-    Period period_;
+    Totals totals_;
+    Period second_, log_;
+    const SummaryListener everySecond_;
 };

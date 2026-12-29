@@ -9,15 +9,16 @@ set(FFX "${OPTI}/external/FidelityFX-SDK/ffx-api/include/ffx_api")
 set(FAKE "${CMAKE_SOURCE_DIR}/../terceros/dlssg-to-xefg")
 file(GLOB GENERADOR "${FAKE}/src/*.cpp")
 list(FILTER GENERADOR EXCLUDE REGEX "/(Exports|Log)\\.cpp$")
-add_library(xefg STATIC ${GENERADOR} adapters/xefg/registro.cpp adapters/xefg/sin_vulkan.cpp)
+add_library(xefg STATIC ${GENERADOR} adapters/xefg/registro.cpp adapters/xefg/reporte.cpp adapters/xefg/sin_vulkan.cpp)
 target_include_directories(xefg SYSTEM PUBLIC "${FAKE}/src" "${FAKE}/third_party/Vulkan-Headers/include" "${FAKE}/third_party/dxil-spirv")
 target_include_directories(xefg PRIVATE "${CMAKE_SOURCE_DIR}")
 target_compile_definitions(xefg PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN BUILD_NUMBER=33 BUILD_COMMIT=b69320e)
 target_compile_options(xefg PRIVATE /MP /W0 /utf-8)
 target_compile_features(xefg PRIVATE cxx_std_20)
 set_target_properties(xefg PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-# Su pestaña para el menú de OptiScaler no debe quedar exportada en nuestro DLL.
-set_source_files_properties("${FAKE}/src/Plugin.cpp" PROPERTIES COMPILE_DEFINITIONS "dllexport=noinline")
+# Su pestaña para el menú de OptiScaler la registra la nuestra (plugin/menu.cpp): sin exportar y con otro nombre.
+# Report, renombrado, pasa antes por adapters/xefg/reporte.cpp.
+set_source_files_properties("${FAKE}/src/Plugin.cpp" PROPERTIES COMPILE_DEFINITIONS "dllexport=noinline;OptiPluginInit=xefgPluginInit;Report=xefgReport")
 
 set(NUCLEO
     common/clock.cpp
@@ -49,12 +50,14 @@ add_library(plugin SHARED
     plugin/assembly.cpp
     plugin/exports.cpp
     plugin/generation_inputs.cpp
+    plugin/menu.cpp
     plugin/swapchain_request.cpp)
 set_target_properties(plugin PROPERTIES OUTPUT_NAME mgpu-xefg)
 # OptiScaler engancha los métodos de la swapchain por dirección: dos iguales no pueden compartirla.
 target_link_options(plugin PRIVATE /OPT:NOICF)
 
 add_executable(juego pruebas/juego.cpp)
+target_include_directories(juego SYSTEM PRIVATE "${FAKE}/src")  # solo optiscaler_plugin.h
 add_executable(prueba_ring pruebas/prueba_ring.cpp)
 add_executable(prueba_ritmo pruebas/prueba_ritmo.cpp)
 # El flujo completo con piezas falsas, sin GPU.

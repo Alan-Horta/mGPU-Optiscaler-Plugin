@@ -26,6 +26,7 @@ struct PipelineParts {
     std::unique_ptr<Transport> transport;
     std::unique_ptr<Generator> generator;
     std::unique_ptr<Presenter> presenter;
+    SummaryListener everySecond;  // opcional; se llama desde el hilo que presenta
 };
 
 class FramePipeline {

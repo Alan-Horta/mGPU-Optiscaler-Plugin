@@ -347,7 +347,8 @@ Partida del usuario, ~3 minutos, con ReShade y HDR10. 3440x1440, datos de 1720x7
 - `0xc0000374`, memoria dañada, 9 s después de abrir. El siguiente arranque fue normal, con los mismos archivos. Los otros cierres de Requiem en el registro de Windows (octubre) son de otro tipo.
 - **Medido en el volcado:** lo detectó un hilo de D3D12 y NVIDIA que leía el caché de shaders. Quien detecta no es necesariamente quien daña. A la vez, el plugin creaba su salida y abría las texturas compartidas en la 6600.
 - **Medido fuera del juego:** plugin y pruebas compilados con AddressSanitizer: 0 errores en el recorrido completo, cambios de tamaño, pantalla completa y 12 arranques. No prueba que el plugin sea inocente: ahí no están REFramework, ReShade, RenoDX ni Streamline.
-- El registro del plugin de ese arranque se perdió: se reescribe cada vez.
+- El registro del plugin de ese arranque se perdió: se reescribía cada vez. Desde la 012 se guarda el anterior.
+- **Mismo código que un fallo ya medido sin el plugin:** con ReShade, el OptiScaler original cerró `juego.exe` así en 7 de 232 arranques (`docs/arreglos-optiscaler.md`). Es la pista más fuerte. **Supuesto**, no confirmado, que sea el mismo.
 
 ## Plantilla
 - Fecha, commit y drivers:
