@@ -173,7 +173,7 @@ void FramePipeline::prepare(const SentRing::Taken& taken, std::size_t frame) {
 
 void FramePipeline::presentAll() {
     // Primero el turno y luego el frame: así sale el más nuevo que haya.
-    while (parts_.presenter->waitTurn(stop_.get())) {
+    while (waitTurn()) {
         const auto next = waitPrepared();
         if (!next) return;
         show(*next);
@@ -206,7 +206,8 @@ void FramePipeline::show(const ToShow& next) {
     if (frame.generated) goOn = showGenerated(taken);
     else pacing_.restart();
     // También sin generados: el generador pudo leer el frame y no sacar nada.
-    if (goOn && waitImage(taken.seq, kRealImage)) stats_.presented(frame.submittedAt, false, parts_.presenter->present(taken.slot, kRealImage, frame.mode));
+    if (goOn && waitImage(taken.seq, kRealImage)) stats_.presented(frame.submittedAt, false, present(taken, kRealImage));
+    govern(frame, goOn);
     waitFinished(taken.seq);  // si llegó stop puede quedar trabajo, y soltarlo permite reescribirlo
     if (frame.generated) observeTail(taken.slot, frame.generated);
     parts_.presenter->release(releases_);
@@ -222,11 +223,38 @@ bool FramePipeline::showGenerated(const PreparedRing::Taken& taken) {
     if (!plan) return true;
     stats_.generatedReady(ready - frame.submittedAt);
     for (unsigned image = 1; image <= frame.generated; ++image) {
-        if (image > 1 && !parts_.presenter->waitTurn(stop_.get())) return false;
+        if (image > 1 && !waitTurn()) return false;
         if (!timer_.waitUntil(plan->generatedAt + plan->step * (image - 1), stop_.get()) || !waitImage(taken.seq, image)) return false;
-        stats_.presented(frame.submittedAt, true, parts_.presenter->present(taken.slot, image, frame.mode));
+        stats_.presented(frame.submittedAt, true, present(taken, image));
     }
-    return parts_.presenter->waitTurn(stop_.get()) && timer_.waitUntil(plan->realAt, stop_.get());
+    if (!waitTurn()) return false;
+    step_ = plan->step;
+    late_ = nowMs() - plan->realAt;
+    return timer_.waitUntil(plan->realAt, stop_.get());
+}
+
+bool FramePipeline::waitTurn() {
+    const double start = nowMs();
+    const bool goOn = parts_.presenter->waitTurn(stop_.get());
+    blocked_ += nowMs() - start;
+    return goOn;
+}
+
+bool FramePipeline::present(const PreparedRing::Taken& taken, unsigned image) {
+    const double start = nowMs();
+    const bool shown = parts_.presenter->present(taken.slot, image, taken.payload.mode);
+    blocked_ += nowMs() - start;
+    return shown;
+}
+
+void FramePipeline::govern(const Prepared& frame, bool complete) {
+    if (frame.mode.sync != governedSync_) governor_.reset();
+    governedSync_ = frame.mode.sync;
+    const unsigned images = frame.generated + 1;
+    if (complete && step_ > 0) governor_.observe({nowMs(), images, step_, late_, blocked_, pacing_.interval()});
+    else governor_.pause();
+    gameInterval_ = step_ > 0 ? governor_.interval(images) : 0;
+    blocked_ = late_ = step_ = 0;
 }
 
 // La GPU que presenta no puede leer una imagen antes de que esté lista. false si llegó stop.

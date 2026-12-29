@@ -3,6 +3,8 @@
 #include "common/errors.h"
 #include "common/log.h"
 
+#include <algorithm>
+
 namespace {
 
 template <class F>
@@ -168,6 +170,21 @@ HRESULT GameSwapChain::show(UINT sync, UINT flags) {
     });
     if (FAILED(result)) credits_.release(1);
     return result;
+}
+
+// La espera va al final: así el frame siguiente empieza con el ratón más reciente.
+HRESULT GameSwapChain::showPaced(UINT sync, UINT flags) {
+    const HRESULT hr = show(sync, flags);
+    if (FAILED(hr) || flags & DXGI_PRESENT_TEST) return hr;
+    double interval = 0;
+    {
+        std::lock_guard lock(mutex_);
+        if (pipeline_) interval = pipeline_->gameInterval();
+    }
+    const double now = nowMs();
+    nextPresent_ = std::max(now, std::min(nextPresent_, now) + interval);
+    if (interval > 0) timer_.waitUntil(nextPresent_, nullptr);
+    return hr;
 }
 
 // ---------------------------------------------------------- lo que ve el juego

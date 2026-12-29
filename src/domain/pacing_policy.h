@@ -53,6 +53,9 @@ public:
         return Plan{at, step, *real_};
     }
 
+    // Cada cuánto entrega el juego; 0 si no se sabe.
+    double interval() const { return interval_.value_or(0); }
+
     // El frame anterior no llevó generado: no hay ritmo que continuar.
     void restart() { real_.reset(); }
 

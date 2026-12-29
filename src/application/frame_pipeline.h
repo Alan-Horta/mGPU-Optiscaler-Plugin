@@ -12,6 +12,7 @@
 #include "common/clock.h"
 #include "common/handle.h"
 #include "domain/latest_frame_ring.h"
+#include "domain/output_governor.h"
 #include "domain/pacing_policy.h"
 #include "ports/generator.h"
 #include "ports/presenter.h"
@@ -52,6 +53,8 @@ public:
     // Detiene al juego hasta que toque mostrar su frame; si se está generando, hasta que toque el anterior.
     void waitTaken(UINT64 seq, DWORD timeoutMs);
     void holdGameUntilSent(UINT64 seq) { parts_.transport->holdGameUntilSent(seq); }
+    // Mínimo entre frames del juego para que la salida los pueda mostrar todos; 0 si no hace falta.
+    double gameInterval() const { return gameInterval_; }
     // Error que detuvo los hilos, o S_OK.
     HRESULT failure() const { return failure_; }
 
@@ -91,6 +94,10 @@ private:
     std::optional<ToShow> waitPrepared();
     void show(const ToShow& next);
     bool showGenerated(const PreparedRing::Taken& taken);
+    // Los del Presenter, contando lo que la salida hace esperar.
+    bool waitTurn();
+    bool present(const PreparedRing::Taken& taken, unsigned image);
+    void govern(const Prepared& frame, bool complete);
     bool waitImage(UINT64 value, unsigned image);
     void waitFinished(UINT64 value);
     void observeTail(std::size_t frame, unsigned generated);
@@ -102,7 +109,11 @@ private:
     SentRing sent_;
     PreparedRing prepared_;
     PipelineStats stats_;
-    PacingPolicy pacing_;  // solo el hilo que presenta
+    PacingPolicy pacing_;  // solo el hilo que presenta, como los cinco siguientes
+    OutputGovernor governor_;
+    UINT governedSync_ = 0;
+    double blocked_ = 0, late_ = 0, step_ = 0;  // del frame que se muestra
+    std::atomic<double> gameInterval_ = 0;
     const PreciseTimer timer_;
     const Handle stop_ = makeEvent(true), published_ = makeEvent(false), arrived_ = makeEvent(false), taken_ = makeEvent(false);
     const Handle readyToShow_ = makeEvent(false), readyToStamp_ = makeEvent(false), imageReady_ = makeEvent(false);

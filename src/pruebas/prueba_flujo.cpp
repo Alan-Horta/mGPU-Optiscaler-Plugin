@@ -206,7 +206,7 @@ private:
 };
 
 struct Bench {
-    explicit Bench(bool instant) {
+    explicit Bench(bool instant, LONG mostTurns = 1000) : turns(CreateSemaphoreW(nullptr, 0, mostTurns, nullptr)) {
         auto t = std::make_unique<FakeTransport>(record, instant);
         transport = t.get();
         auto g = std::make_unique<FakeGenerator>(record);
@@ -226,7 +226,7 @@ struct Bench {
     }
     Record record;
     LimitTest test;
-    const Handle turns{CreateSemaphoreW(nullptr, 0, 1000, nullptr)};
+    const Handle turns;
     FakeTransport* transport;
     FakeGenerator* generator;
     std::unique_ptr<FramePipeline> pipeline;
@@ -396,6 +396,37 @@ int main() {
         }
         soon([&] { return b.record.consumed == 220; });
         expect(b.record.early == 0, "ni al parar o descartar se toca un frame en uso");
+    }
+    // La salida acepta una imagen cada 1000/144 ms, como con VSync o un limitador, y el juego obedece.
+    for (unsigned generated : {1u, 3u}) {
+        Bench b(true, 1);  // una pantalla no guarda turnos
+        b.generator->ms = 3;
+        b.record.wanted = generated;
+        b.pipeline->start();
+        std::atomic<bool> done = false;
+        std::thread screen([&] {
+            const PreciseTimer timer;
+            for (double at = nowMs(); !done; at += 1000.0 / 144) {
+                timer.waitUntil(at, nullptr);
+                ReleaseSemaphore(b.turns.get(), 1, nullptr);
+            }
+        });
+        const double own = 1000.0 / (generated == 1 ? 90 : 45);  // sin freno pediría 180 imágenes
+        const PreciseTimer timer;
+        double next = nowMs();
+        UINT64 half = 0;
+        for (UINT64 seq = 1; seq <= 500; ++seq) {
+            b.play(seq, seq, 0);
+            next = std::max(nowMs(), next + std::max(own, b.pipeline->gameInterval()));
+            timer.waitUntil(next, nullptr);
+            if (seq == 200) half = b.record.count();
+        }
+        soon([&] { return !b.record.shown.empty() && b.record.shown.back() == 500; });
+        done = true;
+        screen.join();
+        const std::size_t shown = b.record.count() - half;
+        std::printf("      salida a 144 en %ux: %zu reales de los últimos 300, juego a %.1f fps\n", generated + 1, shown, 1000 / b.pipeline->gameInterval());
+        expect(shown >= 298, "si la salida es lenta, frena al juego y no pierde frames");
     }
     for (unsigned generated = 3; generated <= kMaxGenerated; ++generated) {
         Bench b(true);

@@ -1,5 +1,5 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
@@ -9,6 +9,8 @@
 // --multi es el multiplicador; con --limite corre la prueba de límite de fps.
 // Con --por-optiscaler la salida la crea OptiScaler y al plugin solo se le entregan los datos.
 // Con --fg-del-juego usa FSR FG como un juego y OptiScaler (FGInput=fsrfg) le pasa todo al plugin; --plugin es la DLL de AMD.
+// --fps limita al juego después de su Present y, con --antes, antes. --salida limita lo que sale a pantalla, como RTSS o el driver.
+// Con --varia cada frame tarda distinto.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
 #include "pruebas/comun.h"
@@ -36,7 +38,8 @@ struct Options {
     std::wstring plugin;
     bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false;
     unsigned multiplier = 0;  // 0 deja el de siempre
-    double fps = 60.0, seconds = 10.0;
+    double fps = 60.0, seconds = 10.0, outputFps = 0;
+    bool limitBefore = false, varies = false;
 };
 
 constexpr UINT kInFlight = 2;
@@ -69,6 +72,32 @@ struct Plugin {
         dispatch = reinterpret_cast<PfnFfxDispatch>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxDispatch")));
         configure = reinterpret_cast<PfnFfxConfigure>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxConfigure")));
         if (!create || !destroy || !dispatch || !configure) throw std::runtime_error("faltan funciones en el plugin");
+    }
+};
+
+// Un limitador que frena la salida, como RTSS o el del driver: espera dentro del Present de DXGI, venga de quien venga.
+struct OutputLimiter {
+    using Present = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+    static inline Present original = nullptr;
+    static inline double interval = 0;
+    static inline std::chrono::steady_clock::time_point next{};
+
+    static HRESULT STDMETHODCALLTYPE present(IDXGISwapChain* s, UINT sync, UINT flags) {
+        const auto now = std::chrono::steady_clock::now();
+        const auto step = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(interval));
+        next = std::max(now, next + step);
+        while (std::chrono::steady_clock::now() < next) YieldProcessor();
+        return original(s, sync, flags);
+    }
+    // Todas las swapchains de DXGI comparten la tabla de funciones.
+    static void install(IDXGISwapChain* any, double fps) {
+        void** const slot = &(*reinterpret_cast<void***>(any))[8];
+        interval = 1 / fps;
+        original = reinterpret_cast<Present>(*slot);
+        DWORD old = 0;
+        if (!VirtualProtect(slot, sizeof(*slot), PAGE_READWRITE, &old)) throw std::runtime_error("no se pudo poner el limitador");
+        *slot = reinterpret_cast<void*>(&present);
+        VirtualProtect(slot, sizeof(*slot), old, &old);
     }
 };
 
@@ -164,11 +193,15 @@ private:
             if (o_.inputs) sendInputs(static_cast<UINT>(t));
             shownBar_ = bar_;
             menu_.draw(t);
+            const auto due = [&] { return start + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(frames / o_.fps)); };
+            // Un juego de verdad: cada frame le cuesta distinto, hasta 25 % más o menos, y no recupera lo perdido.
+            const auto ownTime = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>((0.75 + (frames * 7919 % 100) / 200.0) / o_.fps));
+            if (o_.fps > 0.0 && o_.limitBefore) waitUntil(due());
             HR(swapchain_->Present(o_.vsync ? 1 : 0, o_.vsync || full_ ? 0 : DXGI_PRESENT_ALLOW_TEARING));
             expected_ = (expected_ + 1) % 2;
             HR(device_->GetDeviceRemovedReason());
             if (++frames == 60 && o_.probe) probe();
-            if (o_.fps > 0.0) waitUntil(start + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(frames / o_.fps)));
+            if (o_.fps > 0.0 && !o_.limitBefore) waitUntil(o_.varies ? ownTime : due());
             const auto now = Clock::now();
             if (frames > 60) worst_ = std::max(worst_, std::chrono::duration<double, std::milli>(now - last).count());
             last = now;
@@ -238,9 +271,24 @@ private:
         if (!window_) throw std::runtime_error("CreateWindow falló");
         if (!o_.plugin.empty()) plugin_.load(o_.plugin);
         if (o_.menu || o_.multiplier) menu_.load(plugin_.dll, o_.limitTest ? FakeMenu::Mode::LimitTest : o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.multiplier ? static_cast<int>(o_.multiplier) : 2);
+        if (o_.outputFps > 0) limitOutput();
         createSwapChain();
     }
 
+    void limitOutput() {
+        ComPtr<IDXGIFactory2> factory;
+        HR(factory_.As(&factory));
+        DXGI_SWAP_CHAIN_DESC1 d{};
+        d.Width = d.Height = 16;
+        d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        d.BufferCount = 2;
+        d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        ComPtr<IDXGISwapChain1> any;
+        HR(factory->CreateSwapChainForComposition(queue_.Get(), &d, nullptr, &any));
+        OutputLimiter::install(any.Get(), o_.outputFps);
+    }
     void createSwapChain() {
         DXGI_SWAP_CHAIN_DESC1 d{};
         d.Width = width_;
@@ -503,6 +551,9 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--sonda") o.probe = true;
         else if (a == L"--datos") o.inputs = true;
         else if (a == L"--menu") o.menu = true;
+        else if (a == L"--varia") o.varies = true;
+        else if (a == L"--antes") o.limitBefore = true;
+        else if (a == L"--salida" && i + 1 < argc) o.outputFps = std::wcstod(argv[++i], nullptr);
         else if (a == L"--multi" && i + 1 < argc) o.multiplier = static_cast<unsigned>(std::wcstoul(argv[++i], nullptr, 10));
         else if (a == L"--limite") o.menu = o.limitTest = true;
         else if (a == L"--prueba-velocidad") o.menu = o.speedTest = true;

@@ -1,5 +1,6 @@
 // El ritmo de los frames y el aviso de que la salida no alcanza, con tiempos simulados, sin GPU.
 #include "domain/overload_detector.h"
+#include "domain/output_governor.h"
 #include "domain/pacing_policy.h"
 
 #include <cstdio>
@@ -153,6 +154,34 @@ int main() {
         std::printf("      3x a 40 fps: peor diferencia %.2f ms\n", worst);
         expect(worst < 0.5, "3x sale en tres pasos iguales");
         expect(inTime, "y ningún generado se planea antes de estar listo");
+    }
+    {
+        // Salida de 7 ms por imagen, 4x: el juego quiere 20 ms por frame y necesita 28.
+        OutputGovernor g;
+        double t = 0, behind = 0, game = 20;
+        const auto play = [&](int frames, double perImage) {
+            for (int n = 0; n < frames; ++n) {
+                const double wanted = std::max(20.0, g.interval(4));
+                behind = std::clamp(behind + 4 * perImage - wanted, 0.0, 30.0);
+                const double cycle = behind > 0 ? 4 * perImage : wanted;  // atrasada va a su velocidad
+                game += 0.1 * (wanted - game);
+                t += cycle;
+                g.observe({t, 4, game / 4, behind, behind > 0 ? cycle * 0.8 : 1, game});
+            }
+        };
+        play(3, 5);
+        t += 300;  // un tirón
+        g.observe({t, 4, 5, 200, 290, 20});
+        play(3, 5);
+        expect(g.interval(4) == 0, "un tirón suelto no frena al juego");
+        play(100, 7);
+        expect(g.interval(4) > 27.5 && g.interval(4) < 29, "la salida lenta sí, a su velocidad");
+        play(600, 7);
+        expect(behind < 3 && g.interval(4) > 27, "y se mantiene sin atrasarse");
+        play(600, 4);
+        expect(g.interval(4) == 0, "si la salida ya alcanza, lo suelta");
+        for (int n = 0; n < 100; ++n) g.observe({t += 28, 4, 5, 20, 3, 20});
+        expect(g.interval(4) == 0, "atraso que no es de la salida no frena");
     }
     std::printf("%s\n", failures ? "FALLÓ" : "todo bien");
     return failures ? 1 : 0;

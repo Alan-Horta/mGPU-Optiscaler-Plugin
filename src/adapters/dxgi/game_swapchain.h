@@ -38,8 +38,8 @@ public:
     HRESULT STDMETHODCALLTYPE GetDevice(REFIID id, void** out) override { return game_->device()->QueryInterface(id, out); }
     HRESULT STDMETHODCALLTYPE GetBuffer(UINT i, REFIID id, void** out) override;
     UINT STDMETHODCALLTYPE GetCurrentBackBufferIndex() override { return buffers_.current(); }
-    HRESULT STDMETHODCALLTYPE Present(UINT sync, UINT flags) override { return show(sync, flags); }
-    HRESULT STDMETHODCALLTYPE Present1(UINT sync, UINT flags, const DXGI_PRESENT_PARAMETERS*) override { return show(sync, flags); }
+    HRESULT STDMETHODCALLTYPE Present(UINT sync, UINT flags) override { return showPaced(sync, flags); }
+    HRESULT STDMETHODCALLTYPE Present1(UINT sync, UINT flags, const DXGI_PRESENT_PARAMETERS*) override { return showPaced(sync, flags); }
     HRESULT STDMETHODCALLTYPE ResizeBuffers(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT flags) override;
     HRESULT STDMETHODCALLTYPE ResizeBuffers1(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT flags, const UINT*, IUnknown* const*) override {
         return ResizeBuffers(n, w, h, f, flags);
@@ -91,6 +91,8 @@ private:
         return real ? call(real.Get()) : DXGI_ERROR_INVALID_CALL;
     }
     HRESULT show(UINT sync, UINT flags);
+    // Además detiene al juego si la salida va más lenta. Fuera del mutex: otro hilo puede cerrar o cambiar el tamaño.
+    HRESULT showPaced(UINT sync, UINT flags);
     template <class F>
     HRESULT changeMode(const char* name, F&& call);
     void build();
@@ -105,6 +107,8 @@ private:
     GameBuffers buffers_;
     GameInputs inputs_;
     UINT64 frame_ = 0;
+    const PreciseTimer timer_;
+    double nextPresent_ = 0;                // solo el hilo que presenta del juego
     UINT64 lastSent_ = 0;  // último que aceptó el recorrido actual
     unsigned modeChanges_ = 0;  // en curso: mientras, no se presenta
     std::atomic<UINT> maxLatency_;
