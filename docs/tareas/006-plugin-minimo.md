@@ -33,7 +33,7 @@ Dos pasadas. Corregido: reentrada y bloqueo al cambiar a pantalla completa, perm
 Queda como sospecha: Alt+Enter o alt-tab en pantalla completa exclusiva podría bloquearse si DXGI hace esperar a la ventana.
 
 ## Prueba en Requiem
-Instalar con `paquete/instalar.ps1` y quitar con `paquete/quitar.ps1`. Apaga ReShade (RenoDX pasa la salida a HDR) y deja REFramework: el usuario dice que sin él el juego no arranca con sus mods. Sin probar: la convivencia con REFramework, que también engancha la swapchain.
+Instalar con `paquete/instalar.ps1` y quitar con `paquete/quitar.ps1`. Apaga ReShade (RenoDX pasa la salida a HDR) y deja REFramework: según el usuario, sin él no funciona. Sin probar: la convivencia con REFramework, que también engancha la swapchain.
 
 ## Fuera de alcance
 XeFG, frames generados, HDR y Vulkan.
