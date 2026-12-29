@@ -310,6 +310,24 @@ Corridas del agente, fuera del juego. Color de 3440x1440 en 10 bits.
 
 Corrige lo calculado en la tarea 009 (4.5 ms). **Suma de lo medido:** 6.15 de cruce + 7.45 de XeFG = 13.6 ms, de los 16.7 que hay a 60 fps y los 14.3 de 70 fps. Las dos partes de la 6600 suman 12.4 ms; lo de la 3080 puede ir a la vez.
 
+## Tarea 011: generar y presentar (2026-12-29)
+Corridas del agente, sin juego real y sin carga en la 3080. 3440x1440, 10 bits, datos alternando entre 1720x720 y 1146x480 cada segundo. Ventana de 10 s, sin el arranque.
+
+| Juego | Pantalla | Perdidos | Separación | Desviación | Mayor hueco | Del juego a mostrar el real |
+|---|---|---|---|---|---|---|
+| 60.0 fps | 120.0 fps | 0 | 8.33 ms | 0.34 ms | 12.5 ms | 27.9 ms |
+| 70.0 fps | 140.0 fps | 0 | 7.14 ms | 0.33 ms | 12.3 ms | 26.1 ms |
+
+- **Es la hora en que se llama a Present, no la de la pantalla.** PresentMon no capturó nada en esta sesión y las estadísticas de DXGI salieron en cero. Falta `MsBetweenDisplayChange`.
+- **Latencia:** sin generar, el mismo camino da 8.9 ms a 60 fps. Generar suma unos 19 ms: 8.3 son de esperar para que quede parejo y el resto, cruzar los datos y XeFG.
+- **Generado listo** a los 17 ms del Present del juego. Suma de las piezas por separado: 6.4 de cruce + 8.2 de generar = 14.6 ms. Los 2.4 de diferencia no se investigaron.
+- **Generar:** 8.2 ms desde la CPU, enviar y esperar incluidos. Los 7.45 de la 009 eran solo tiempo de GPU. Cola directa y de cómputo tardan lo mismo.
+- **Imagen**, contra el frame que de verdad toca: 41.4 a 41.8 dB; repetir el anterior da 24.6 a 29.0. Objeto a menos de 0.9 px de su sitio. También al cambiar de resolución entre dos frames.
+- **Al activarse** hay un hueco de unos 50 a 65 ms, una vez.
+- **Capa de depuración:** 0 errores en las dos GPUs al cambiar de tamaño, recrear la salida, pantalla completa, VSync con objeto de espera, y a través de OptiScaler.
+- **Sin límite de fps con VSync:** juego 78, pantalla 142, 69 frames perdidos en 10 s. A 110 fps, 217 presentados, más de lo que muestra el monitor. Conviene limitar por debajo de 72.
+- **Con OptiScaler y objeto de espera:** 11 a 15 frames perdidos en los primeros 10 s, al arrancar. No se aisló cuándo exactamente en la versión final.
+
 ## Plantilla
 - Fecha, commit y drivers:
 - GPU que renderiza / presenta, monitor en:

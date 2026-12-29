@@ -1,0 +1,124 @@
+// El ritmo de los frames con tiempos simulados, sin GPU.
+#include "domain/pacing_policy.h"
+
+#include <cstdio>
+#include <functional>
+#include <random>
+#include <vector>
+
+namespace {
+
+int failures = 0;
+void expect(bool ok, const char* what) {
+    if (!ok) ++failures;
+    std::printf("%s  %s\n", ok ? "bien" : "MAL ", what);
+}
+
+struct Result {
+    double mean = 0, deviation = 0, worst = 0, latency = 0;
+};
+
+// interval(n): cuánto tarda el juego en el frame n. work(n): cuánto tarda en estar listo el generado.
+Result simulate(int frames, int skip, const std::function<double(int)>& interval, const std::function<double(int)>& work) {
+    PacingPolicy policy;
+    std::vector<double> gaps;
+    double submitted = 0, shown = 0, latency = 0;
+    for (int n = 0; n < frames; ++n) {
+        submitted += interval(n);
+        policy.observe(submitted, static_cast<std::uint64_t>(n));
+        const auto plan = policy.next(submitted + work(n));
+        if (!plan) continue;
+        if (n > skip) {
+            gaps.push_back(plan->generatedAt - shown);
+            gaps.push_back(plan->realAt - plan->generatedAt);
+            latency += plan->realAt - submitted;
+        }
+        shown = plan->realAt;
+    }
+    Result r;
+    for (double g : gaps) r.mean += g;
+    r.mean /= static_cast<double>(gaps.size());
+    for (double g : gaps) {
+        r.deviation += (g - r.mean) * (g - r.mean);
+        r.worst = std::max(r.worst, std::abs(g - r.mean));
+    }
+    r.deviation = std::sqrt(r.deviation / static_cast<double>(gaps.size()));
+    r.latency = latency / (static_cast<double>(gaps.size()) / 2);
+    return r;
+}
+
+void show(const char* what, const Result& r) {
+    std::printf("      %s: cada %.2f ms, desviación %.2f, peor %.2f, del juego a la pantalla %.1f ms\n", what, r.mean, r.deviation, r.worst, r.latency);
+}
+
+}  // namespace
+
+int main() {
+    std::mt19937 random(7);
+    std::normal_distribution<double> normal;
+    const auto steady = [](int) { return 1000.0 / 60; };
+    const auto work = [](int) { return 13.6; };
+    {
+        const Result r = simulate(600, 100, steady, work);
+        show("60 fps parejos", r);
+        expect(std::abs(r.mean - 1000.0 / 120) < 0.01 && r.worst < 0.05, "60 fps parejos salen a 120 parejos");
+        expect(r.latency < 13.6 + 1000.0 / 120 + 1.5, "sin acumular espera de más");
+    }
+    {
+        const Result r = simulate(3000, 100, [&](int) { return 1000.0 / 60 + normal(random) * 0.7; }, [&](int) { return 13.6 + normal(random) * 0.4; });
+        show("60 fps con variación normal", r);
+        expect(r.deviation < 0.7, "la variación del juego no se nota más que en el juego mismo");
+    }
+    {
+        const Result r = simulate(600, 200, steady, [](int n) { return n == 300 ? 22.0 : 13.6; });
+        show("un frame tarde", r);
+        expect(r.worst > 5 && std::abs(r.mean - 1000.0 / 120) < 0.05, "un frame tarde se nota una vez y no se arrastra");
+    }
+    {
+        const Result r = simulate(600, 300, [](int n) { return n < 200 ? 1000.0 / 60 : 1000.0 / 40; }, work);
+        show("baja de 60 a 40 fps", r);
+        expect(std::abs(r.mean - 12.5) < 0.05 && r.worst < 0.2, "si el juego baja a 40 fps, se adapta a 80");
+    }
+    {
+        const Result r = simulate(600, 300, [](int n) { return n < 200 ? 1000.0 / 40 : 1000.0 / 70; }, work);
+        show("sube de 40 a 70 fps", r);
+        expect(std::abs(r.mean - 1000.0 / 140) < 0.05 && r.worst < 0.2, "y si sube a 70, a 140");
+        expect(r.latency < 13.6 + 1000.0 / 140 + 1.5, "sin quedarse con la espera de antes");
+    }
+    {
+        // Medido en el juego de prueba: al arrancar la segunda GPU no alcanzaba, se mostraba uno de cada
+        // dos, y al mejorar seguía así. Aquí el que presenta toma siempre el más nuevo que esté listo.
+        PacingPolicy policy;
+        constexpr double kInterval = 1000.0 / 60, kWork = 13.6;
+        double free = 0;
+        int shown = 0, lost = 0;
+        while (shown < 400) {
+            int newest = std::max(shown + 1, static_cast<int>((free - kWork) / kInterval));
+            if (shown < 100) newest = shown + 2;  // todavía no alcanza
+            else lost += newest - shown - 1;
+            const double submitted = newest * kInterval;
+            policy.observe(submitted, static_cast<std::uint64_t>(newest));
+            const auto plan = policy.next(submitted + kWork);
+            free = plan ? std::max(plan->realAt, free) : submitted + kWork;
+            shown = newest;
+        }
+        std::printf("      al volver a alcanzar pierde %d de 300\n", lost);
+        expect(lost <= 5, "perder frames un rato no hace que se sigan perdiendo");
+    }
+    {
+        PacingPolicy p;
+        p.observe(0, 1);
+        expect(!p.next(5), "con un solo frame no hay ritmo");
+        p.observe(16, 2);
+        const auto a = p.next(30);
+        p.observe(1000, 3);
+        const auto b = p.next(1014);
+        expect(a && b && b->generatedAt >= 1014 && b->generatedAt < 1020, "tras una pausa empieza de nuevo");
+        p.observe(1016, 4);
+        p.restart();
+        const auto c = p.next(1030);
+        expect(c && c->generatedAt >= 1030 && c->realAt > c->generatedAt, "y tras un frame sin generar también");
+    }
+    std::printf("%s\n", failures ? "FALLÓ" : "todo bien");
+    return failures ? 1 : 0;
+}

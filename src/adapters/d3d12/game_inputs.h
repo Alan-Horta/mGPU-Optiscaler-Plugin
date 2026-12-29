@@ -12,12 +12,15 @@
 #include <optional>
 #include <utility>
 
-// Los originales y la lista del juego donde grabar la copia.
+// Los originales, sus datos y la lista del juego donde grabar la copia.
 struct InputTextures {
     ID3D12GraphicsCommandList* list = nullptr;
     ID3D12Resource* depth = nullptr;
     ID3D12Resource* motion = nullptr;
     D3D12_RESOURCE_STATES depthState = D3D12_RESOURCE_STATE_COMMON, motionState = D3D12_RESOURCE_STATE_COMMON;
+    ImageSize render;    // la parte que el juego dibujó de verdad; en cero es toda la textura
+    bool motionAtOutput = false;  // los vectores vienen al tamaño de la pantalla, no al de render
+    FrameInputs values;  // los números; los tamaños los pone record()
 };
 
 class GameInputs {

@@ -1,13 +1,19 @@
-// Recorrido de un frame: imágenes del juego -> transporte -> pantalla. No conoce D3D12 ni DXGI.
+// Recorrido de un frame: imágenes del juego -> transporte -> generador -> pantalla. No conoce D3D12 ni DXGI.
 // Vive mientras no cambien el tamaño ni el formato; para eso se destruye y se hace otro.
 //
-//   hilo del juego: submit(), sin esperar a la GPU que presenta.
-//   hilo propio:    espera turno de pantalla, toma el frame más nuevo, lo recibe y lo presenta.
+//   hilo del juego:     submit(), sin esperar a la GPU que presenta.
+//   hilo que genera:    toma el frame más nuevo que llegó, lo recibe y manda generar.
+//   hilo que presenta:  toma el más nuevo ya preparado y muestra el generado y el real, cada uno a su hora.
+//
+// Entre un hilo y el siguiente hay un LatestFrameRing: si el de adelante no alcanza, se pierden frames viejos.
 #pragma once
 
 #include "application/pipeline_stats.h"
+#include "common/clock.h"
 #include "common/handle.h"
 #include "domain/latest_frame_ring.h"
+#include "domain/pacing_policy.h"
+#include "ports/generator.h"
 #include "ports/presenter.h"
 #include "ports/transport.h"
 
@@ -16,48 +22,85 @@
 #include <memory>
 #include <thread>
 
+struct PipelineParts {
+    std::unique_ptr<Transport> transport;
+    std::unique_ptr<Generator> generator;
+    std::unique_ptr<Presenter> presenter;
+};
+
 class FramePipeline {
 public:
-    static constexpr std::size_t kSlots = 3;
+    static constexpr std::size_t kSlots = 3;   // los que cruzan
+    static constexpr std::size_t kFrames = 3;  // los que ya llegaron: uno generándose, uno esperando y uno en pantalla
 
-    // Es dueño del transporte, que debe tener kSlots. presenter tiene que vivir más que él.
     // onConsumed(n): n frames del juego dejaron de estar pendientes, mostrados o no.
-    FramePipeline(std::unique_ptr<Transport> transport, Presenter& presenter, std::function<void(unsigned)> onConsumed);
+    FramePipeline(PipelineParts parts, std::function<void(unsigned)> onConsumed);
     ~FramePipeline();
     FramePipeline(const FramePipeline&) = delete;
     FramePipeline& operator=(const FramePipeline&) = delete;
 
-    // Repetirlas no hace nada. stop() conserva los frames pendientes.
+    // Repetirlas no hace nada. stop() conserva los frames pendientes, menos el que se esté mostrando.
     void start();
     void stop();
 
     // false si se descartó porque las GPUs tienen ocupados todos los slots. Si lo acepta, sus
     // imágenes no se pueden reescribir hasta que salga: ver holdGameUntilSent().
     bool submit(const FramePacket& packet, UINT64 seq, const PresentMode& mode);
+    // Detiene al juego hasta que toque mostrar su frame; si se está generando, hasta que toque el anterior.
     void waitTaken(UINT64 seq, DWORD timeoutMs);
-    void holdGameUntilSent(UINT64 seq) { transport_->holdGameUntilSent(seq); }
-    // Error que detuvo el hilo, o S_OK.
+    void holdGameUntilSent(UINT64 seq) { parts_.transport->holdGameUntilSent(seq); }
+    // Error que detuvo los hilos, o S_OK.
     HRESULT failure() const { return failure_; }
 
 private:
-    struct Frame {
+    struct Sent {
         PresentMode mode;
-        INT64 submittedAt = 0;
+        double submittedAt = 0;
+        std::optional<FrameInputs> inputs;
     };
-    using Ring = LatestFrameRing<Frame, kSlots>;
-    void run();
-    std::optional<Ring::Taken> waitFrame();
-    void show(const Ring::Taken& taken);
+    struct Prepared {
+        PresentMode mode;
+        double submittedAt = 0;
+        UINT64 seq = 0;
+        bool generated = false;
+    };
+    // Permisos que faltan por devolver al juego. Al generar se devuelven antes: ver prepare().
+    static unsigned owed(const Prepared& p) { return p.generated ? 0 : 1; }
+    using SentRing = LatestFrameRing<Sent, kSlots>;
+    using PreparedRing = LatestFrameRing<Prepared, kFrames>;
+
+    void run(const wchar_t* name, void (FramePipeline::*body)());
+    void generateAll();
+    bool waitArrived();
+    std::optional<std::size_t> waitFreeFrame();
+    void stampReady();
+    void prepare(const SentRing::Taken& taken, std::size_t frame);
+    void presentAll();
+    struct ToShow {
+        PreparedRing::Taken taken;
+        unsigned owed = 0;  // de los que se perdieron por mostrar este
+    };
+    std::optional<ToShow> waitPrepared();
+    void show(const ToShow& next);
+    bool showGenerated(const PreparedRing::Taken& taken);
+    void countDropped(unsigned frames);
     void fail(const std::exception& e);
 
-    const std::unique_ptr<Transport> transport_;
-    Presenter& presenter_;
+    const PipelineParts parts_;
     const std::function<void(unsigned)> onConsumed_;
-    Ring ring_;
+    SentRing sent_;
+    PreparedRing prepared_;
     PipelineStats stats_;
+    PacingPolicy pacing_;  // solo el hilo que presenta
+    const PreciseTimer timer_;
     const Handle stop_ = makeEvent(true), published_ = makeEvent(false), arrived_ = makeEvent(false), taken_ = makeEvent(false);
+    const Handle readyToShow_ = makeEvent(false), readyToStamp_ = makeEvent(false);
     std::atomic<UINT64> lastTaken_ = 0;
+    std::atomic<bool> generatingNow_ = false;
     std::atomic<HRESULT> failure_ = S_OK;
-    UINT64 releases_ = 0;  // solo el hilo propio
-    std::thread thread_;
+    std::atomic<double> readyAt_[kFrames] = {};  // cuándo terminó de generarse; 0 si aún no se sabe
+    UINT64 generating_[kFrames] = {};            // valor de ready() que falta por apuntar en readyAt_; solo el hilo que genera, como los dos siguientes
+    UINT64 preparations_ = 0, lastWithInputs_ = 0;
+    UINT64 releases_ = 0;  // solo el hilo que presenta
+    std::thread generates_, presents_;
 };

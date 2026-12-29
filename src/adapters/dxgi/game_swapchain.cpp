@@ -109,7 +109,7 @@ HRESULT GameSwapChain::ResizeBuffers(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT
     std::lock_guard lock(mutex_);
     if (!output_) return DXGI_ERROR_INVALID_CALL;
     return guarded("ResizeBuffers", [&] {
-        pipeline_.reset();  // para el hilo y vacía las dos GPUs
+        pipeline_.reset();  // para los hilos y vacía las dos GPUs
         // OptiScaler puede reusar esta swapchain para una nueva del juego, que espera sus permisos completos.
         credits_.refill();
         releaseInputs();

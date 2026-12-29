@@ -2,11 +2,18 @@
 
 #include "common/log.h"
 
+#include <algorithm>
+
 namespace {
 
 ImageSize sizeOf(ID3D12Resource* r) {
     const auto d = r->GetDesc();
     return {static_cast<UINT>(d.Width), d.Height};
+}
+
+ImageSize used(ImageSize texture, ImageSize render) {
+    if (!render.width || !render.height) return texture;
+    return {std::min(texture.width, render.width), std::min(texture.height, render.height)};
 }
 
 bool fits(ID3D12Resource* r, ImageSize max) {
@@ -75,7 +82,10 @@ void GameInputs::record(const InputTextures& t) {
     const Image& i = images_[index_];
     copyImage(t.list, i.depth.Get(), t.depth, t.depthState);
     copyImage(t.list, i.motion.Get(), t.motion, t.motionState);
-    captured_ = FrameInputs{index_, sizeOf(t.depth), sizeOf(t.motion)};
+    captured_ = t.values;
+    captured_->image = index_;
+    captured_->depth = used(sizeOf(t.depth), t.render);
+    captured_->motion = t.motionAtOutput ? sizeOf(t.motion) : used(sizeOf(t.motion), t.render);
 }
 
 void GameInputs::markSent(UINT64 seq) {

@@ -32,7 +32,8 @@ void copyRegion(ID3D12GraphicsCommandList* list, ID3D12Resource* to, ID3D12Resou
     list->CopyTextureRegion(&target, 0, 0, 0, &source, box);
 }
 
-ComPtr<ID3D12Resource> createTexture(ID3D12Device* device, DXGI_FORMAT format, UINT width, UINT height, D3D12_RESOURCE_STATES state) {
+ComPtr<ID3D12Resource> createTexture(ID3D12Device* device, DXGI_FORMAT format, UINT width, UINT height, D3D12_RESOURCE_STATES state,
+                                     D3D12_RESOURCE_FLAGS flags) {
     D3D12_RESOURCE_DESC rd{};
     rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
     rd.Width = width;
@@ -41,6 +42,7 @@ ComPtr<ID3D12Resource> createTexture(ID3D12Device* device, DXGI_FORMAT format, U
     rd.MipLevels = 1;
     rd.Format = format;
     rd.SampleDesc.Count = 1;
+    rd.Flags = flags;
     D3D12_HEAP_PROPERTIES heap{};
     heap.Type = D3D12_HEAP_TYPE_DEFAULT;
     ComPtr<ID3D12Resource> texture;

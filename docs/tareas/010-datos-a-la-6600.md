@@ -33,6 +33,8 @@ Con el DLSS Frame Generation 2x del juego encendido, el registro debe decir `con
 Sin carreras, interbloqueos ni uso después de liberar. Corregido: `con datos` cuenta solo lo que cruzó, y un rechazo repetido no llena el registro.
 
 ## Para la 011
+Hecho en la 011, salvo aceptar texturas más grandes que la pantalla y comprobar en un juego que datos y color son del mismo frame.
+
 - Pasar `renderSize`. Hoy se toma el tamaño de la textura; en Requiem son iguales, pero un juego puede dibujar solo en una esquina.
 - Aceptar texturas algo más grandes que la pantalla. Hoy se rechazan.
 - Al llegar al generador, decir de qué frame son los datos, y reiniciar si faltó alguno: los vectores van del frame anterior al actual, no al último mostrado.

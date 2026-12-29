@@ -19,7 +19,8 @@ void drainQueue(ID3D12Device* device, ID3D12CommandQueue* queue, const char* nam
 D3D12_RESOURCE_BARRIER transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to);
 // Copia la primera imagen de una textura a la esquina de otra; box vacío es entera.
 void copyRegion(ID3D12GraphicsCommandList* list, ID3D12Resource* to, ID3D12Resource* from, const D3D12_BOX* box);
-ComPtr<ID3D12Resource> createTexture(ID3D12Device* device, DXGI_FORMAT format, UINT width, UINT height, D3D12_RESOURCE_STATES state);
+ComPtr<ID3D12Resource> createTexture(ID3D12Device* device, DXGI_FORMAT format, UINT width, UINT height, D3D12_RESOURCE_STATES state,
+                                     D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE);
 
 struct Commands {
     ComPtr<ID3D12CommandAllocator> allocator;

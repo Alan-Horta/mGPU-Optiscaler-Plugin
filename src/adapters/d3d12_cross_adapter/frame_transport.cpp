@@ -13,27 +13,27 @@ SharedTextures shareLike(ID3D12Device* game, ID3D12Device* output, ID3D12Resourc
 
 }  // namespace
 
-FrameTransport::FrameTransport(GameQueue& gameQueue, SecondGpuOutput& out, std::vector<ID3D12Resource*> buffers, const GameInputs& inputs,
+FrameTransport::FrameTransport(GameQueue& gameQueue, std::shared_ptr<OutputFrames> frames, std::vector<ID3D12Resource*> buffers, const GameInputs& inputs,
                                std::size_t slots)
     : game_(gameQueue),
-      output_(out),
+      frames_(std::move(frames)),
       buffers_(std::move(buffers)),
       inputs_(inputs),
-      color_(shareLike(game_.device(), output_.device(), buffers_.at(0), slots)),
+      color_(shareLike(game_.device(), frames_->device(), buffers_.at(0), slots)),
       slots_(slots) {
     ID3D12Device* const game = game_.device();
-    ID3D12Device* const output = output_.device();
+    ID3D12Device* const output = frames_->device();
     HR(game->CreateFence(0, D3D12_FENCE_FLAG_SHARED | D3D12_FENCE_FLAG_SHARED_CROSS_ADAPTER, IID_PPV_ARGS(&readyOnGame_)));
     openOnOther(game, readyOnGame_.Get(), output, IID_PPV_ARGS(&readyOnOutput_));
-    HR(output->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&released_)));
 
     D3D12_COMMAND_QUEUE_DESC qd{};
     qd.Type = D3D12_COMMAND_LIST_TYPE_COPY;
     qd.Priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH;
-    HR(game->CreateCommandQueue(&qd, IID_PPV_ARGS(&copyQueue_)));
+    HR(game->CreateCommandQueue(&qd, IID_PPV_ARGS(&sendQueue_)));
+    HR(output->CreateCommandQueue(&qd, IID_PPV_ARGS(&receiveQueue_)));
     for (Slot& s : slots_) {
         s.send.create(game, D3D12_COMMAND_LIST_TYPE_COPY);
-        s.receive.create(output, D3D12_COMMAND_LIST_TYPE_DIRECT);
+        s.receive.create(output, D3D12_COMMAND_LIST_TYPE_COPY);
     }
 }
 
@@ -43,12 +43,10 @@ bool FrameTransport::prepareInputs() {
     if (inputsFailed_) return false;
     try {
         ID3D12Device* const game = game_.device();
-        ID3D12Device* const output = output_.device();
+        ID3D12Device* const output = frames_->device();
         const auto [w, h] = inputs_.max();
         shared_.reset(new SharedInputs{{game, output, GameInputs::kDepthFormat, w, h, slots_.size()},
-                                       {game, output, GameInputs::kMotionFormat, w, h, slots_.size()},
-                                       createTexture(output, GameInputs::kDepthFormat, w, h, D3D12_RESOURCE_STATE_COPY_DEST),
-                                       createTexture(output, GameInputs::kMotionFormat, w, h, D3D12_RESOURCE_STATE_COPY_DEST)});
+                                       {game, output, GameInputs::kMotionFormat, w, h, slots_.size()}});
         logLine("la profundidad y los vectores cruzan a la GPU que presenta");
         return true;
     } catch (const std::exception& e) {
@@ -69,27 +67,30 @@ bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint
         copyRegion(list, shared_->depth.onGame(slot), inputs_.depth(s.inputs->image), &depth);
         copyRegion(list, shared_->motion.onGame(slot), inputs_.motion(s.inputs->image), &motion);
     }
-    HR(copyQueue_->Wait(game_.drawn(), seq));
-    s.send.submit(copyQueue_.Get());
-    HR(copyQueue_->Signal(readyOnGame_.Get(), seq));
+    HR(sendQueue_->Wait(game_.drawn(), seq));
+    s.send.submit(sendQueue_.Get());
+    HR(sendQueue_->Signal(readyOnGame_.Get(), seq));
     return s.inputs.has_value();
 }
 
-void FrameTransport::receive(std::size_t slot, std::uint64_t releaseValue) {
+bool FrameTransport::receive(std::size_t slot, std::size_t frame, std::uint64_t value) {
     Slot& s = slots_[slot];
-    ID3D12Resource* const target = output_.backbuffer();
+    const bool withInputs = s.inputs && frames_->prepareGeneration(frame, s.inputs->depth, s.inputs->motion);
+    const FrameImages& to = (*frames_)[frame];
     s.receive.begin();
     ID3D12GraphicsCommandList* const list = s.receive.list.Get();
-    const auto in = transition(target, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST);
-    list->ResourceBarrier(1, &in);
-    list->CopyResource(target, color_.onOutput(slot));
-    const auto out = transition(target, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
-    list->ResourceBarrier(1, &out);
-    if (s.inputs) {
+    list->CopyResource(to.real.Get(), color_.onOutput(slot));
+    if (withInputs) {
         const D3D12_BOX depth = boxOf(s.inputs->depth), motion = boxOf(s.inputs->motion);
-        copyRegion(list, shared_->depthOnOutput.Get(), shared_->depth.onOutput(slot), &depth);
-        copyRegion(list, shared_->motionOnOutput.Get(), shared_->motion.onOutput(slot), &motion);
+        copyRegion(list, to.depth.Get(), shared_->depth.onOutput(slot), &depth);
+        copyRegion(list, to.motion.Get(), shared_->motion.onOutput(slot), &motion);
     }
-    s.receive.submit(output_.queue());
-    HR(output_.queue()->Signal(released_.Get(), releaseValue));
+    s.receive.submit(receiveQueue_.Get());
+    HR(receiveQueue_->Signal(frames_->received(), value));
+    return withInputs;
+}
+
+void FrameTransport::drain() {
+    drainQueue(game_.device(), sendQueue_.Get(), "copia de la GPU del juego");
+    drainQueue(frames_->device(), receiveQueue_.Get(), "copia de la GPU que presenta");
 }

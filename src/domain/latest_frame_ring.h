@@ -1,10 +1,10 @@
-// Reparto de los frames que cruzan de una GPU a otra. C++ puro: los fences entran como números.
+// Reparto de los frames entre dos etapas que no se esperan. C++ puro: los fences entran como números.
 //
 // Dueño de un slot en cada estado:
 //   Free    -> nadie.
-//   Filling -> el hilo del juego, que graba y envía la copia.
-//   Pending -> la GPU del juego hasta que "ready" llega a seq; después, nadie: se entrega o se descarta.
-//   Reading -> la GPU que presenta, hasta que "released" llega a releaseValue.
+//   Filling -> quien entrega, que graba y envía el trabajo.
+//   Pending -> la GPU que lo hace, hasta que "ready" llega a seq; después, nadie: se entrega o se descarta.
+//   Reading -> quien recibe y su GPU, hasta que "released" llega a releaseValue.
 #pragma once
 
 #include <array>
@@ -16,6 +16,10 @@
 template <class Payload, std::size_t N>
 class LatestFrameRing {
 public:
+    // onLost(payload), opcional, se llama con cada frame que se pierde. Corre con el mutex tomado: solo para contar.
+    struct Ignore {
+        void operator()(const Payload&) const {}
+    };
     struct Acquired {
         std::optional<std::size_t> slot;  // vacío si las GPUs usan todos
         unsigned dropped = 0;
@@ -28,7 +32,8 @@ public:
     };
 
     // Pasa a Filling un slot libre o, si no hay, el listo más viejo, que se pierde.
-    Acquired acquire(std::uint64_t ready, std::uint64_t released) {
+    template <class F = Ignore>
+    Acquired acquire(std::uint64_t ready, std::uint64_t released, F&& onLost = {}) {
         std::lock_guard lock(mutex_);
         for (std::size_t i = 0; i < N; ++i) {
             Slot& s = slots_[i];
@@ -42,8 +47,16 @@ public:
             if (!isReady(slots_[i], ready)) continue;
             if (!oldest || slots_[i].seq < slots_[*oldest].seq) oldest = i;
         }
-        if (oldest) slots_[*oldest].state = State::Filling;
-        return {oldest, oldest ? 1u : 0u};
+        if (!oldest) return {};
+        onLost(slots_[*oldest].payload);
+        slots_[*oldest].state = State::Filling;
+        return {oldest, 1};
+    }
+
+    // Devuelve sin usar lo que dio acquire().
+    void cancel(std::size_t slot) {
+        std::lock_guard lock(mutex_);
+        slots_[slot].state = State::Free;
     }
 
     void publish(std::size_t slot, std::uint64_t seq, const Payload& payload) {
@@ -52,7 +65,8 @@ public:
     }
 
     // Pasa a Reading el listo más nuevo y descarta los anteriores.
-    std::optional<Taken> takeNewest(std::uint64_t ready, std::uint64_t releaseValue) {
+    template <class F = Ignore>
+    std::optional<Taken> takeNewest(std::uint64_t ready, std::uint64_t releaseValue, F&& onLost = {}) {
         std::lock_guard lock(mutex_);
         std::optional<std::size_t> newest;
         for (std::size_t i = 0; i < N; ++i) {
@@ -62,12 +76,21 @@ public:
         Taken taken{*newest, slots_[*newest].seq, slots_[*newest].payload, 0};
         for (std::size_t i = 0; i < N; ++i) {
             if (i == *newest || !isReady(slots_[i], ready)) continue;
+            onLost(slots_[i].payload);
             slots_[i].state = State::Free;
             ++taken.dropped;
         }
         slots_[*newest].state = State::Reading;
         slots_[*newest].releaseValue = releaseValue;
         return taken;
+    }
+
+    bool hasReady(std::uint64_t ready) const {
+        std::lock_guard lock(mutex_);
+        for (const Slot& s : slots_) {
+            if (isReady(s, ready)) return true;
+        }
+        return false;
     }
 
     // El seq más bajo sin entregar: cuando "ready" llegue a él habrá algo que tomar. 0 si no hay.
@@ -81,11 +104,15 @@ public:
     }
 
     // Solo con las dos GPUs paradas. Devuelve cuántos frames quedaron sin entregar.
-    unsigned reset() {
+    template <class F = Ignore>
+    unsigned reset(F&& onLost = {}) {
         std::lock_guard lock(mutex_);
         unsigned lost = 0;
         for (Slot& s : slots_) {
-            if (s.state == State::Pending) ++lost;
+            if (s.state == State::Pending) {
+                onLost(s.payload);
+                ++lost;
+            }
             s = {};
         }
         return lost;

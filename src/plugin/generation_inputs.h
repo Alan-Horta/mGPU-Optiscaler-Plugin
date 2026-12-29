@@ -6,6 +6,7 @@
 #include <ffx_api.h>
 #include <ffx_framegeneration.h>
 
-InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d);
+// contextFlags: las opciones con que se creó el contexto de generación.
+InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d, UINT32 contextFlags);
 // Escribe los tamaños y formatos en el registro cuando cambian.
 void logInputs(const ffxDispatchDescFrameGenerationPrepare& d);

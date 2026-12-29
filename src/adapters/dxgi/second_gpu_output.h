@@ -11,15 +11,15 @@
 
 #include <vector>
 
-class SecondGpuOutput final : public Presenter {
+class SecondGpuOutput {
 public:
     // Falla si el monitor de la ventana no está en una GPU distinta a la del juego.
     SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND window, const DXGI_SWAP_CHAIN_DESC1& wanted,
                     const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen);
 
-    bool waitTurn(HANDLE stop) override;
-    bool present(const PresentMode& mode) override;
-    void drain() override { drainQueue(device_.Get(), queue_.Get(), "GPU que presenta"); }
+    // Ver Presenter.
+    bool waitTurn(HANDLE stop);
+    bool present(const PresentMode& mode);
 
     ID3D12Resource* backbuffer() const { return backbuffers_[swapchain_->GetCurrentBackBufferIndex()].Get(); }
     HRESULT resize(UINT width, UINT height, DXGI_FORMAT format, UINT gameFlags);

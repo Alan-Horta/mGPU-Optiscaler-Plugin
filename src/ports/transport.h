@@ -8,9 +8,6 @@
 
 #include <windows.h>
 
-#include <cstddef>
-#include <cstdint>
-
 class Transport {
 public:
     virtual ~Transport() = default;
@@ -26,13 +23,14 @@ public:
     // La GPU del juego no sigue hasta que salga el frame seq. No detiene al hilo.
     virtual void holdGameUntilSent(std::uint64_t seq) = 0;
 
-    // ---- Hilo que presenta
+    // ---- Hilo que genera
     // Último frame que ya se puede leer en la otra GPU.
     virtual std::uint64_t arrived() const = 0;
     virtual void notifyWhenArrived(std::uint64_t seq, HANDLE event) = 0;
-    // Pone el frame en la imagen que toca presentar. El slot está en Reading; al terminar, released() llega a releaseValue.
-    virtual void receive(std::size_t slot, std::uint64_t releaseValue) = 0;
+    // Lo copia a las imágenes `frame` de la otra GPU. El slot está en Reading; al terminar, released()
+    // llega a value. true si llegaron también los datos del generador.
+    virtual bool receive(std::size_t slot, std::size_t frame, std::uint64_t value) = 0;
 
-    // Espera a que la GPU del juego termine las copias enviadas.
+    // Espera a que las dos GPUs terminen las copias enviadas.
     virtual void drain() = 0;
 };

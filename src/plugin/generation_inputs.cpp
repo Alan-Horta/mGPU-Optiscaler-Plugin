@@ -18,6 +18,8 @@ std::mutex inputsMutex;
 Inputs lastInputs;
 unsigned inputsLogged = 0;
 
+Vector3 vectorOf(const float (&v)[3]) { return {v[0], v[1], v[2]}; }
+
 // OptiScaler avisa COMMON cuando el estado no tiene traducción; AMD hace lo mismo con ese valor.
 D3D12_RESOURCE_STATES stateOf(uint32_t s) {
     switch (s) {
@@ -36,9 +38,34 @@ D3D12_RESOURCE_STATES stateOf(uint32_t s) {
 
 }  // namespace
 
-InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d) {
-    return {static_cast<ID3D12GraphicsCommandList*>(d.commandList), static_cast<ID3D12Resource*>(d.depth.resource),
-            static_cast<ID3D12Resource*>(d.motionVectors.resource), stateOf(d.depth.state), stateOf(d.motionVectors.state)};
+InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d, UINT32 contextFlags) {
+    InputTextures t;
+    t.list = static_cast<ID3D12GraphicsCommandList*>(d.commandList);
+    t.depth = static_cast<ID3D12Resource*>(d.depth.resource);
+    t.motion = static_cast<ID3D12Resource*>(d.motionVectors.resource);
+    t.depthState = stateOf(d.depth.state);
+    t.motionState = stateOf(d.motionVectors.state);
+    t.render = {d.renderSize.width, d.renderSize.height};
+    t.motionAtOutput = (contextFlags & FFX_FRAMEGENERATION_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) != 0;
+    FrameInputs& v = t.values;
+    v.motionScaleX = d.motionVectorScale.x;
+    v.motionScaleY = d.motionVectorScale.y;
+    v.jitterX = d.jitterOffset.x;
+    v.jitterY = d.jitterOffset.y;
+    v.cameraNear = d.cameraNear;
+    v.cameraFar = d.cameraFar;
+    v.cameraFov = d.cameraFovAngleVertical;
+    v.depthInverted = (contextFlags & FFX_FRAMEGENERATION_ENABLE_DEPTH_INVERTED) != 0;
+    v.motionJittered = (contextFlags & FFX_FRAMEGENERATION_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION) != 0;
+    for (const auto* h = d.header.pNext; h; h = h->pNext) {
+        if (h->type != FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO) continue;
+        const auto& c = *reinterpret_cast<const ffxDispatchDescFrameGenerationPrepareCameraInfo*>(h);
+        v.position = vectorOf(c.cameraPosition);
+        v.up = vectorOf(c.cameraUp);
+        v.right = vectorOf(c.cameraRight);
+        v.forward = vectorOf(c.cameraForward);
+    }
+    return t;
 }
 
 void logInputs(const ffxDispatchDescFrameGenerationPrepare& d) {

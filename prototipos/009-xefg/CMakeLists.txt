@@ -8,7 +8,7 @@ set(XESS "${CMAKE_CURRENT_SOURCE_DIR}/../../../optiscaler/external/xess")
 # El generador de dlssg-to-xefg, sin su entrada NGX (Exports.cpp).
 file(GLOB GENERADOR "${FAKE}/src/*.cpp")
 list(FILTER GENERADOR EXCLUDE REGEX "Exports\\.cpp$")
-add_library(generador STATIC ${GENERADOR} sin_vulkan.cpp)
+add_library(generador STATIC ${GENERADOR} ../../src/adapters/xefg/sin_vulkan.cpp)
 target_include_directories(generador PUBLIC "${FAKE}/src" "${FAKE}/third_party/Vulkan-Headers/include" "${FAKE}/third_party/dxil-spirv")
 target_compile_definitions(generador PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE PRIVATE BUILD_NUMBER=33 BUILD_COMMIT=b69320e)
 target_compile_options(generador PRIVATE /MP /W0)

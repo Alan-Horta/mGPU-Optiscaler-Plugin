@@ -6,34 +6,29 @@ El usuario la pidió con dos fines: código legible, con facades, clean y SOLID;
 
 ## Capas
 ```
-domain/       LatestFrameRing: qué frame se muestra o se pierde. FramePacket: qué lleva. C++ puro
+domain/       LatestFrameRing: qué frame se muestra o se pierde. PacingPolicy: a qué hora. FramePacket: qué lleva
 application/  FramePipeline: el recorrido de un frame. PipelineStats: el resumen del registro
-ports/        Transport (cruzar a la otra GPU), Presenter (la pantalla)
+ports/        Transport (cruzar a la otra GPU), Generator (inventar un frame), Presenter (la pantalla)
 adapters/
-  d3d12/                 cola del juego, copias de sus datos, fences, listas de comandos
+  d3d12/                 cola del juego, copias de sus datos, OutputFrames, GenerationStage, Interpolator
   d3d12_cross_adapter/   FrameTransport y SharedTextures: color, profundidad y vectores entre GPUs
-  dxgi/                  GameSwapChain, GameBuffers, LatencyCredits, SecondGpuOutput
+  xefg/                  XeFG, sobre dlssg-to-xefg
+  dxgi/                  GameSwapChain, GameBuffers, LatencyCredits, SecondGpuOutput, FramePresenter
 plugin/       exports (facade), swapchain_request, generation_inputs, assembly
-common/       errores, registro y handles de Windows
-pruebas/      prueba_ring y prueba_flujo, sin GPU; prueba_cruce y juego.exe, con las dos
+common/       errores, registro, reloj y handles de Windows
+pruebas/      prueba_ring, prueba_ritmo y prueba_flujo, sin GPU; prueba_cruce, prueba_generador y juego.exe, con GPU
 ```
 - Las dependencias van hacia adentro: `plugin` → `adapters` → `application` → `ports` y `domain`.
 - `application` y `ports` usan Windows, pero no D3D12 ni DXGI. `prueba_flujo` no compila si se cuelan.
 - `assembly` es el único lugar que decide qué pieza va en cada puerto.
 - `GameSwapChain` solo traduce lo que pide DXGI. No sabe cómo se arma el recorrido.
 
-## Dónde entran los generadores (fase 4)
-Falta el puerto `Interpolator`. Se escribe con XeFG delante y no antes: hacerlo ahora sería adivinar su forma.
-
-Lo que ya se sabe que debe cumplir:
-- Recibe en la 6600 el frame anterior y el actual, con profundidad, vectores y datos de cámara, y deja el frame generado en una textura.
-- No presenta ni decide tiempos. El ritmo va en `domain/PacingPolicy`, igual para todos los generadores.
-- Dice qué datos necesita, para no cruzar por el bus los que no use.
-- Vive en `adapters/<nombre>/` y se elige en `assembly`.
-
-Lo que cambiará al agregarlo:
-- `FrameTransport` hoy escribe el color directo en el backbuffer. Tendrá que dejar el frame en una textura, para que lo lea el generador.
-- La profundidad y los vectores ya llegan a la 6600 (tarea 010), en `FrameTransport::depth()` y `motion()`.
+## Dónde entran los generadores
+Para agregar uno: una clase que cumpla `Interpolator` en `adapters/<nombre>/`, y elegirla en `assembly`.
+- Recibe en la GPU que presenta el frame real, profundidad, vectores y cámara, y graba comandos que dejan el generado en una textura. Guarda lo que necesite del frame anterior.
+- No envía, no presenta y no decide tiempos. Colas y fences son de `GenerationStage`; el ritmo, de `PacingPolicy`. Son iguales para todos.
+- Es 2x: un generado por cada real. Para 3x habría que cambiar el puerto.
+- Falta poder decir qué datos necesita, para no cruzar los que no use. Se agrega con el segundo generador.
 
 ## Otros generadores (fase posterior, idea del usuario)
 Más ligeros que XeFG. No son parte de la fase 4, pero el puerto debe permitirlos.

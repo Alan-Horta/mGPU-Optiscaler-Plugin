@@ -1,0 +1,322 @@
+// Genera con XeFG por el mismo camino que el plugin y compara con el frame que de verdad toca a medio
+// camino, en una escena de movimiento conocido. No abre ventana.
+#include "adapters/d3d12/generation_stage.h"
+#include "adapters/xefg/xefg_interpolator.h"
+#include "common/clock.h"
+
+#include <d3dcompiler.h>
+#include <dxgi1_6.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+namespace {
+
+constexpr char kScene[] = R"(
+cbuffer C : register(b0) { float2 outSize; float2 inSize; float t; float speed; };
+RWTexture2D<float4> color : register(u0);
+RWTexture2D<float> depth : register(u1);
+RWTexture2D<float2> motion : register(u2);
+static const float2 kPan = float2(6, 0), kMove = float2(40, 12);  // pixeles de pantalla por frame
+static const float kRadius = 200;
+float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+float noise(float2 p) {
+    float2 i = floor(p), f = frac(p);
+    f = f * f * (3 - 2 * f);
+    return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + 1), f.x), f.y);
+}
+float2 centre() { return float2(700, 500) + kMove * speed * t; }
+[numthreads(8, 8, 1)] void paint(uint3 id : SV_DispatchThreadID) {
+    float2 p = id.xy + 0.5;
+    float2 b = p - kPan * speed * t;
+    float3 c = lerp(float3(0.05, 0.20, 0.35), float3(0.35, 0.65, 0.75), noise(b / 90) * 0.6 + noise(b / 14) * 0.4);
+    float2 o = p - centre(), s = o / 50;
+    float check = smoothstep(-0.1, 0.1, sin(s.x * 3.1416) * sin(s.y * 3.1416));
+    c = lerp(c, lerp(float3(0.75, 0.05, 0.05), float3(1.0, 0.12, 0.10), check), saturate(kRadius + 0.5 - length(o)));
+    color[id.xy] = float4(c, 1);
+}
+[numthreads(8, 8, 1)] void data(uint3 id : SV_DispatchThreadID) {
+    // Fuera de la esquina útil hay basura, como en un juego con resolución dinámica.
+    if (any(id.xy >= (uint2)inSize)) { depth[id.xy] = 1; motion[id.xy] = 0.3; return; }
+    float2 p = (id.xy + 0.5) * outSize / inSize;
+    bool object = length(p - centre()) < kRadius;
+    depth[id.xy] = object ? 0.5 : 0.05;                          // invertida: más cerca, más alto
+    motion[id.xy] = -(object ? kMove : kPan) * speed / outSize;  // de ahora hacia el frame anterior
+}
+)";
+
+constexpr ImageSize kOut{3440, 1440};
+
+struct Image {
+    std::vector<float> rgb;
+};
+
+class Bench {
+public:
+    explicit Bench(DXGI_FORMAT format) : format_(format) {
+        ComPtr<IDXGIFactory4> factory;
+        HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
+        ComPtr<IDXGIAdapter1> adapter;
+        for (UINT i = 0; !device_ && factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
+            DXGI_ADAPTER_DESC1 d{};
+            HR(adapter->GetDesc1(&d));
+            if (d.VendorId == 0x1002) HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_)));
+        }
+        if (!device_) throw std::runtime_error("no hay GPU AMD");
+        const D3D12_COMMAND_QUEUE_DESC qd{};
+        HR(device_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_)));
+        list_.create(device_.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
+        constexpr auto kUav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        constexpr auto kFlag = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        color_ = createTexture(device_.Get(), format, kOut.width, kOut.height, kUav, kFlag);
+        depth_ = createTexture(device_.Get(), GameInputs::kDepthFormat, kOut.width, kOut.height, kUav, kFlag);
+        motion_ = createTexture(device_.Get(), GameInputs::kMotionFormat, kOut.width, kOut.height, kUav, kFlag);
+        createScene();
+        frames_ = std::make_shared<OutputFrames>(device_.Get(), format, kOut, 3);
+        stage_ = std::make_unique<GenerationStage>(frames_, 3, createXefg);
+    }
+    ~Bench() { stage_->drain(); }
+
+    // El frame t, por el mismo camino que en el plugin. Devuelve si hay generado y cuánto tardó.
+    bool step(float t, float speed, ImageSize in, bool follows, double* ms = nullptr) {
+        const std::size_t f = ++value_ % 3;
+        if (!frames_->prepareGeneration(f, in, in)) throw std::runtime_error("sin imágenes para generar");
+        const FrameImages& to = (*frames_)[f];
+        paint(t, speed, in);
+        copyTo(to.real.Get(), color_.Get());
+        copyTo(to.depth.Get(), depth_.Get());
+        copyTo(to.motion.Get(), motion_.Get());
+        HR(queue_->Signal(frames_->received(), value_));
+        drainQueue(device_.Get(), queue_.Get(), "escena");
+        FrameInputs inputs;
+        inputs.depth = inputs.motion = in;
+        inputs.motionScaleX = static_cast<float>(in.width);
+        inputs.motionScaleY = static_cast<float>(in.height);
+        inputs.cameraNear = 0.1f;
+        inputs.cameraFar = 1000;
+        inputs.cameraFov = 1;
+        inputs.depthInverted = true;
+        const double start = nowMs();
+        const bool generated = stage_->prepare(f, &inputs, follows, value_);
+        HR(frames_->ready()->SetEventOnCompletion(value_, nullptr));
+        if (ms) *ms = nowMs() - start;
+        return generated;
+    }
+    // Espera a que el generador esté listo, con frames de verdad que mientras tanto pasan sin generar.
+    void warmUp(ImageSize in) {
+        const double limit = nowMs() + 20'000;
+        double longest = 0, ms = 0;
+        while (!step(0, 1, in, true, &ms)) {
+            longest = std::max(longest, ms);
+            if (nowMs() > limit) throw std::runtime_error("el generador no quedó listo: ver mgpu-xefg.log");
+        }
+        std::printf("mientras se preparaba, el frame más lento tardó %.1f ms\n", longest);
+    }
+    Image real() { return read((*frames_)[value_ % 3].real.Get(), D3D12_RESOURCE_STATE_COMMON); }
+    Image generated() { return read((*frames_)[value_ % 3].generated.Get(), D3D12_RESOURCE_STATE_COMMON); }
+    Image truth(float t, float speed, ImageSize in) {
+        paint(t, speed, in);
+        return read(color_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    }
+
+private:
+    void createScene() {
+        D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3, 0, 0, 0};
+        D3D12_ROOT_PARAMETER params[2]{};
+        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        params[0].Constants.Num32BitValues = 6;
+        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        params[1].DescriptorTable = {1, &range};
+        const D3D12_ROOT_SIGNATURE_DESC rd{2, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+        ComPtr<ID3DBlob> blob, errors;
+        HR(D3D12SerializeRootSignature(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors));
+        HR(device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&root_)));
+        const auto pipeline = [&](const char* entry, ComPtr<ID3D12PipelineState>& out) {
+            ComPtr<ID3DBlob> code, why;
+            if (FAILED(D3DCompile(kScene, sizeof(kScene) - 1, nullptr, nullptr, nullptr, entry, "cs_5_0", 0, 0, &code, &why)))
+                throw std::runtime_error(static_cast<const char*>(why->GetBufferPointer()));
+            D3D12_COMPUTE_PIPELINE_STATE_DESC pd{};
+            pd.pRootSignature = root_.Get();
+            pd.CS = {code->GetBufferPointer(), code->GetBufferSize()};
+            HR(device_->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out)));
+        };
+        pipeline("paint", paint_);
+        pipeline("data", data_);
+        const D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 3, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0};
+        HR(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap_)));
+        auto cpu = heap_->GetCPUDescriptorHandleForHeapStart();
+        for (ID3D12Resource* r : {color_.Get(), depth_.Get(), motion_.Get()}) {
+            device_->CreateUnorderedAccessView(r, nullptr, nullptr, cpu);
+            cpu.ptr += device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        }
+    }
+    void run(const char* what) {
+        list_.submit(queue_.Get());
+        drainQueue(device_.Get(), queue_.Get(), what);
+    }
+    void paint(float t, float speed, ImageSize in) {
+        list_.begin();
+        ID3D12DescriptorHeap* heaps[] = {heap_.Get()};
+        list_.list->SetDescriptorHeaps(1, heaps);
+        list_.list->SetComputeRootSignature(root_.Get());
+        list_.list->SetComputeRootDescriptorTable(1, heap_->GetGPUDescriptorHandleForHeapStart());
+        const float constants[] = {static_cast<float>(kOut.width), static_cast<float>(kOut.height), static_cast<float>(in.width),
+                                   static_cast<float>(in.height), t, speed};
+        list_.list->SetComputeRoot32BitConstants(0, 6, constants, 0);
+        for (ID3D12PipelineState* p : {paint_.Get(), data_.Get()}) {
+            list_.list->SetPipelineState(p);
+            list_.list->Dispatch((kOut.width + 7) / 8, (kOut.height + 7) / 8, 1);
+        }
+        run("escena");
+    }
+    void copyTo(ID3D12Resource* to, ID3D12Resource* from) {
+        list_.begin();
+        const D3D12_RESOURCE_BARRIER in[] = {transition(from, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE),
+                                             transition(to, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST)};
+        list_.list->ResourceBarrier(2, in);
+        const auto d = to->GetDesc();
+        const D3D12_BOX box{0, 0, 0, static_cast<UINT>(d.Width), d.Height, 1};
+        copyRegion(list_.list.Get(), to, from, &box);
+        const D3D12_RESOURCE_BARRIER out[] = {transition(from, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+                                              transition(to, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON)};
+        list_.list->ResourceBarrier(2, out);
+        run("copia");
+    }
+    Image read(ID3D12Resource* r, D3D12_RESOURCE_STATES state) {
+        const auto d = r->GetDesc();
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
+        UINT64 size = 0;
+        device_->GetCopyableFootprints(&d, 0, 1, 0, &fp, nullptr, nullptr, &size);
+        D3D12_RESOURCE_DESC bd{};
+        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        bd.Width = size;
+        bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+        bd.SampleDesc.Count = 1;
+        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        D3D12_HEAP_PROPERTIES hp{};
+        hp.Type = D3D12_HEAP_TYPE_READBACK;
+        ComPtr<ID3D12Resource> buffer;
+        HR(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&buffer)));
+        list_.begin();
+        const auto in = transition(r, state, D3D12_RESOURCE_STATE_COPY_SOURCE), out = transition(r, D3D12_RESOURCE_STATE_COPY_SOURCE, state);
+        list_.list->ResourceBarrier(1, &in);
+        D3D12_TEXTURE_COPY_LOCATION to{buffer.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, {}};
+        to.PlacedFootprint = fp;
+        const D3D12_TEXTURE_COPY_LOCATION from{r, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
+        list_.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+        list_.list->ResourceBarrier(1, &out);
+        run("lectura");
+        Image image;
+        image.rgb.resize(std::size_t{3} * kOut.width * kOut.height);
+        void* data = nullptr;
+        HR(buffer->Map(0, nullptr, &data));
+        const bool ten = format_ == DXGI_FORMAT_R10G10B10A2_UNORM;
+        for (UINT y = 0; y < kOut.height; ++y) {
+            const auto* row = reinterpret_cast<const UINT*>(static_cast<const BYTE*>(data) + std::size_t{y} * fp.Footprint.RowPitch);
+            for (UINT x = 0; x < kOut.width; ++x) {
+                for (UINT c = 0; c < 3; ++c)
+                    image.rgb[(std::size_t{y} * kOut.width + x) * 3 + c] =
+                        ten ? static_cast<float>(row[x] >> (10 * c) & 1023) / 1023.f : static_cast<float>(row[x] >> (8 * c) & 255) / 255.f;
+            }
+        }
+        buffer->Unmap(0, nullptr);
+        return image;
+    }
+
+    const DXGI_FORMAT format_;
+    ComPtr<ID3D12Device> device_;
+    ComPtr<ID3D12CommandQueue> queue_;
+    Commands list_;
+    ComPtr<ID3D12Resource> color_, depth_, motion_;
+    ComPtr<ID3D12RootSignature> root_;
+    ComPtr<ID3D12PipelineState> paint_, data_;
+    ComPtr<ID3D12DescriptorHeap> heap_;
+    std::shared_ptr<OutputFrames> frames_;
+    std::unique_ptr<GenerationStage> stage_;
+    UINT64 value_ = 0;
+};
+
+// Más alto, más parecidas.
+double psnr(const Image& a, const Image& b) {
+    double sum = 0;
+    for (std::size_t i = 0; i < a.rgb.size(); ++i) {
+        const double d = static_cast<double>(a.rgb[i]) - b.rgb[i];
+        sum += d * d;
+    }
+    return sum == 0 ? 99 : -10 * std::log10(sum / static_cast<double>(a.rgb.size()));
+}
+
+struct Point {
+    double x = -1, y = -1;
+};
+// Centro del objeto: lo único rojo de la escena.
+Point object(const Image& i) {
+    double x0 = 0, y0 = 0, n = 0;
+    for (UINT y = 0; y < kOut.height; ++y) {
+        for (UINT x = 0; x < kOut.width; ++x) {
+            const float* c = &i.rgb[(std::size_t{y} * kOut.width + x) * 3];
+            if (c[0] < 0.6f || c[1] > 0.25f) continue;
+            x0 += x + 0.5;
+            y0 += y + 0.5;
+            ++n;
+        }
+    }
+    return n > 0 ? Point{x0 / n, y0 / n} : Point{};
+}
+
+// first: resolución del primer frame, si el juego la cambia sin cortar.
+bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize first = {}) {
+    b.step(0, speed, first.width ? first : in, false);
+    Image before = b.real();
+    double worstGood = 99, bestRepeat = 0, worstError = 0;
+    bool all = true;
+    for (int n = 1; n <= 5; ++n) {
+        const float t = static_cast<float>(n);
+        all = b.step(t, speed, in, true) && all;
+        const Image now = b.real(), generated = b.generated(), truth = b.truth(t - 0.5f, speed, in);
+        const Point g = object(generated), c = object(truth);
+        worstGood = std::min(worstGood, psnr(generated, truth));
+        bestRepeat = std::max(bestRepeat, psnr(before, truth));
+        worstError = std::max(worstError, std::hypot(g.x - c.x, g.y - c.y));
+        before = now;
+    }
+    const bool ok = all && worstGood > bestRepeat + 6 && worstError < 2 * speed;
+    std::printf("%s  %s: generado %.1f dB, repetir el anterior %.1f dB, objeto a %.2f px de su sitio\n", ok ? "bien" : "MAL ", name, worstGood,
+                bestRepeat, worstError);
+    return ok;
+}
+
+void measure(Bench& b) {
+    std::vector<double> times(100);
+    for (std::size_t i = 0; i < times.size(); ++i) b.step(static_cast<float>(i) / 10, 1, {1720, 720}, i > 0, &times[i]);
+    std::sort(times.begin(), times.end());
+    std::printf("      generar tarda %.2f ms, el más lento de cada diez %.2f\n", times[50], times[90]);
+}
+
+}  // namespace
+
+int main() {
+    SetConsoleOutputCP(CP_UTF8);
+    try {
+        bool ok = true;
+        for (const auto format : {DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM}) {
+            Bench b(format);
+            std::printf("%s\n", format == DXGI_FORMAT_R8G8B8A8_UNORM ? "8 bits" : "10 bits");
+            b.warmUp({1720, 720});
+            ok = compare(b, "datos de 1720x720", {1720, 720}, 1) && ok;
+            ok = compare(b, "cambia a 1146x480", {1146, 480}, 1) && ok;
+            ok = compare(b, "de 1720x720 a 1146x480 sin cortar", {1146, 480}, 1, {1720, 720}) && ok;
+            ok = compare(b, "de 1146x480 a 1720x720 sin cortar", {1720, 720}, 1, {1146, 480}) && ok;
+            ok = compare(b, "movimiento rápido", {1720, 720}, 2.5f) && ok;
+            measure(b);
+        }
+        std::printf(ok ? "todo bien\n" : "FALLÓ\n");
+        return ok ? 0 : 1;
+    } catch (const std::exception& e) {
+        std::printf("ERROR: %s\n", e.what());
+        return 1;
+    }
+}

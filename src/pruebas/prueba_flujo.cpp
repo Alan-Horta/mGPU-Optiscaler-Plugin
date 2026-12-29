@@ -5,8 +5,11 @@
 #error "el flujo no debe conocer D3D12 ni DXGI"
 #endif
 
+#include "common/clock.h"
 #include "common/errors.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
@@ -31,9 +34,13 @@ bool soon(F&& condition) {
 // Lo que pasó, visto desde fuera. Vive más que el recorrido.
 struct Record {
     std::mutex mutex;
-    std::vector<UINT64> shown;
-    UINT64 inBackbuffer = 0;
-    int drains = 0;
+    std::vector<UINT64> shown;      // reales
+    std::vector<UINT64> generated;  // el que va antes de cada uno
+    std::vector<double> times;      // de todos, en orden
+    UINT64 frames[FramePipeline::kFrames] = {};
+    std::atomic<int> drains = 0;
+    std::atomic<bool> refuse = false;
+    std::atomic<HRESULT> answer = S_OK;
     PresentMode mode;
     std::atomic<UINT64> heldUntil = 0;
     std::atomic<unsigned> consumed = 0;
@@ -62,10 +69,11 @@ public:
         if (arrived_ >= seq) SetEvent(event);
         else waiting_ = event, waitingFor_ = seq;
     }
-    void receive(std::size_t slot, std::uint64_t releaseValue) override {
+    bool receive(std::size_t slot, std::size_t frame, std::uint64_t value) override {
         std::lock_guard lock(r_.mutex);
-        r_.inBackbuffer = frames_[slot];
-        released_ = releaseValue;
+        r_.frames[frame] = frames_[slot];
+        released_ = value;
+        return true;
     }
     void drain() override {
         ++r_.drains;
@@ -88,42 +96,120 @@ private:
     std::uint64_t waitingFor_ = 0;
 };
 
-class FakePresenter final : public Presenter {
+// Genera si hay un par, y tarda lo que se le pida.
+class FakeGenerator final : public Generator {
 public:
-    explicit FakePresenter(Record& r) : r_(r) {}
-
-    bool waitTurn(HANDLE stop) override {
-        const HANDLE handles[] = {stop, turns_.get()};
-        return WaitForMultipleObjects(2, handles, FALSE, INFINITE) != WAIT_OBJECT_0;
+    explicit FakeGenerator(Record& r) : r_(r), worker_([this] { work(); }) {}
+    ~FakeGenerator() override {
+        SetEvent(stop_.get());
+        worker_.join();
     }
-    bool present(const PresentMode& mode) override {
-        std::lock_guard lock(r_.mutex);
-        r_.mode = mode;
-        if (refuse) return false;
-        check(answer, "Present falso");
-        r_.shown.push_back(r_.inBackbuffer);
-        return true;
+    bool prepare(std::size_t, const FrameInputs* inputs, bool follows, std::uint64_t value) override {
+        const bool generated = inputs && follows;
+        std::lock_guard lock(mutex_);
+        if (generated && ms > 0) {
+            // Uno a la vez, como la GPU.
+            lastEnd_ = std::max(lastEnd_, nowMs()) + ms;
+            jobs_.push_back({value, lastEnd_});
+            SetEvent(wake_.get());
+        } else {
+            finish(value);
+        }
+        return generated;
+    }
+    std::uint64_t ready() const override { return ready_; }
+    void notifyWhenReady(std::uint64_t value, HANDLE event) override {
+        std::lock_guard lock(mutex_);
+        if (ready_ >= value) SetEvent(event);
+        else waiting_.push_back({value, event});
     }
     void drain() override { ++r_.drains; }
-    void giveTurns(LONG n) { ReleaseSemaphore(turns_.get(), n, nullptr); }
 
-    std::atomic<bool> refuse = false;
-    std::atomic<HRESULT> answer = S_OK;
+    std::atomic<double> ms = 0;
+
+private:
+    void finish(std::uint64_t value) {
+        ready_ = value;
+        std::erase_if(waiting_, [&](const auto& w) { return w.first <= value && SetEvent(w.second); });
+    }
+    void work() {
+        const HANDLE handles[] = {stop_.get(), wake_.get()};
+        while (WaitForMultipleObjects(2, handles, FALSE, INFINITE) != WAIT_OBJECT_0) {
+            for (;;) {
+                std::pair<std::uint64_t, double> job;
+                {
+                    std::lock_guard lock(mutex_);
+                    if (jobs_.empty()) break;
+                    job = jobs_.front();
+                    jobs_.erase(jobs_.begin());
+                }
+                if (!timer_.waitUntil(job.second, stop_.get())) return;
+                std::lock_guard lock(mutex_);
+                finish(job.first);
+            }
+        }
+    }
+    Record& r_;
+    std::mutex mutex_;
+    std::vector<std::pair<std::uint64_t, double>> jobs_;
+    std::vector<std::pair<std::uint64_t, HANDLE>> waiting_;
+    double lastEnd_ = 0;
+    std::atomic<std::uint64_t> ready_ = 0;
+    const PreciseTimer timer_;
+    const Handle stop_ = makeEvent(true), wake_ = makeEvent(false);
+    std::thread worker_;
+};
+
+class FakePresenter final : public Presenter {
+public:
+    FakePresenter(Record& r, HANDLE turns) : r_(r), turns_(turns) {}
+
+    bool waitTurn(HANDLE stop) override {
+        const HANDLE handles[] = {stop, turns_};
+        return WaitForMultipleObjects(2, handles, FALSE, INFINITE) != WAIT_OBJECT_0;
+    }
+    bool present(std::size_t frame, FrameImage image, const PresentMode& mode) override {
+        std::lock_guard lock(r_.mutex);
+        r_.mode = mode;
+        if (r_.refuse) return false;
+        check(r_.answer, "Present falso");
+        (image == FrameImage::Real ? r_.shown : r_.generated).push_back(r_.frames[frame]);
+        r_.times.push_back(nowMs());
+        return true;
+    }
+    void release(std::uint64_t value) override { released_ = value; }
+    std::uint64_t released() const override { return released_; }
+    void drain() override { ++r_.drains; }
 
 private:
     Record& r_;
-    const Handle turns_{CreateSemaphoreW(nullptr, 0, 1000, nullptr)};
+    const HANDLE turns_;
+    std::atomic<std::uint64_t> released_ = 0;
 };
 
 struct Bench {
-    explicit Bench(bool instant) : presenter(record) {
+    explicit Bench(bool instant) {
         auto t = std::make_unique<FakeTransport>(record, instant);
         transport = t.get();
-        pipeline = std::make_unique<FramePipeline>(std::move(t), presenter, [this](unsigned n) { record.consumed += n; });
+        auto g = std::make_unique<FakeGenerator>(record);
+        generator = g.get();
+        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get())};
+        pipeline = std::make_unique<FramePipeline>(std::move(parts), [this](unsigned n) { record.consumed += n; });
+    }
+    void giveTurns(LONG n) { ReleaseSemaphore(turns.get(), n, nullptr); }
+    // Entrega frames con datos al ritmo pedido.
+    void play(UINT64 first, UINT64 last, double interval) {
+        const PreciseTimer timer;
+        const double start = nowMs();
+        for (UINT64 seq = first; seq <= last; ++seq) {
+            timer.waitUntil(start + static_cast<double>(seq - first) * interval, nullptr);
+            pipeline->submit({0, FrameInputs{}}, seq, {});
+        }
     }
     Record record;
-    FakePresenter presenter;
+    const Handle turns{CreateSemaphoreW(nullptr, 0, 1000, nullptr)};
     FakeTransport* transport;
+    FakeGenerator* generator;
     std::unique_ptr<FramePipeline> pipeline;
 };
 
@@ -133,7 +219,7 @@ int main() {
     {
         Bench b(true);
         b.pipeline->start();
-        b.presenter.giveTurns(100);
+        b.giveTurns(100);
         bool all = true;
         for (UINT64 seq = 1; seq <= 20; ++seq) {
             all = b.pipeline->submit({static_cast<std::size_t>(seq % 3), {}}, seq, {}) && soon([&] { return b.record.count() == seq; }) && all;
@@ -147,13 +233,13 @@ int main() {
         Bench b(true);
         b.pipeline->start();
         for (UINT64 seq = 1; seq <= 3; ++seq) b.pipeline->submit({0, {}}, seq, {});
-        b.presenter.giveTurns(1);
+        b.giveTurns(1);
         expect(soon([&] { return b.record.consumed == 3; }) && b.record.shown == std::vector<UINT64>{3}, "pantalla lenta: sale el más nuevo y los viejos se pierden");
     }
     {
         Bench b(false);
         b.pipeline->start();
-        b.presenter.giveTurns(10);
+        b.giveTurns(10);
         for (UINT64 seq = 1; seq <= 3; ++seq) b.pipeline->submit({0, {}}, seq, {});
         expect(!b.pipeline->submit({0, {}}, 4, {}) && b.record.consumed == 1, "GPUs ocupadas: descarta sin detener al juego");
         Sleep(20);
@@ -168,28 +254,28 @@ int main() {
         b.pipeline->stop();
         expect(b.record.count() == 0 && b.record.consumed == 0, "parar conserva lo pendiente");
         b.pipeline->start();
-        b.presenter.giveTurns(1);
+        b.giveTurns(1);
         expect(soon([&] { return b.record.count() == 1; }), "y al seguir sale");
         b.pipeline->submit({0, {}}, 2, {});
         b.pipeline.reset();
         expect(b.record.consumed == 2, "al destruirse devuelve lo que no salió");
-        expect(b.record.drains == 2, "y espera a las dos GPUs aunque una falle");
+        expect(b.record.drains == 3, "y espera a todas las colas aunque una falle");
     }
     {
         Bench b(true);
         b.pipeline->start();
-        b.presenter.refuse = true;
-        b.presenter.giveTurns(1);
+        b.record.refuse = true;
+        b.giveTurns(1);
         b.pipeline->submit({0, {}}, 1, {});
         expect(soon([&] { return b.record.consumed == 1; }) && b.pipeline->failure() == S_OK, "un Present negado por cambio de pantalla no lo detiene");
-        b.presenter.refuse = false;
-        b.presenter.giveTurns(1);
+        b.record.refuse = false;
+        b.giveTurns(1);
         b.pipeline->submit({0, {}}, 2, {});
         expect(soon([&] { return b.record.count() == 1; }), "y el siguiente sale");
-        b.presenter.answer = E_ABORT;
-        b.presenter.giveTurns(1);
+        b.record.answer = E_ABORT;
+        b.giveTurns(1);
         b.pipeline->submit({0, {}}, 3, {});
-        expect(soon([&] { return b.record.consumed == 2 + FramePipeline::kSlots; }) && b.pipeline->failure() == E_ABORT,
+        expect(soon([&] { return b.record.consumed == 2 + FramePipeline::kSlots + FramePipeline::kFrames; }) && b.pipeline->failure() == E_ABORT,
                "si se pierde la GPU, avisa y suelta todos los permisos");
         const ULONGLONG before = GetTickCount64();
         b.pipeline->waitTaken(99, 5000);
@@ -200,7 +286,7 @@ int main() {
         b.pipeline->start();
         std::thread turn([&] {
             Sleep(50);
-            b.presenter.giveTurns(1);
+            b.giveTurns(1);
         });
         const ULONGLONG before = GetTickCount64();
         b.pipeline->submit({0, {}}, 1, {1, 512});
@@ -211,6 +297,71 @@ int main() {
         expect(soon([&] { return b.record.count() == 1; }) && b.record.mode.sync == 1 && b.record.mode.flags == 512, "y el modo de Present llega intacto");
         b.pipeline->holdGameUntilSent(7);
         expect(b.record.heldUntil == 7, "la espera de la GPU del juego llega al transporte");
+    }
+    {
+        Bench b(true);
+        b.generator->ms = 8;
+        b.pipeline->start();
+        b.giveTurns(1000);
+        b.play(1, 120, 1000.0 / 60);
+        soon([&] { return b.record.count() == 120; });
+        expect(b.record.count() == 120 && b.record.generated.size() == 119, "generando salen todos los reales y uno antes de cada uno");
+        bool ordered = true;
+        for (std::size_t i = 0; i < b.record.generated.size(); ++i) ordered = ordered && b.record.generated[i] == i + 2;
+        expect(ordered && b.record.consumed == 120, "en orden, y con un permiso por frame del juego");
+        double sum = 0, squares = 0;
+        const std::vector<double>& t = b.record.times;
+        const std::size_t from = 60;
+        for (std::size_t i = from; i < t.size(); ++i) {
+            const double off = t[i] - t[i - 1] - 1000.0 / 120;
+            sum += off;
+            squares += off * off;
+        }
+        const double n = static_cast<double>(t.size() - from), deviation = std::sqrt(squares / n);
+        std::printf("      separación media %.2f ms, desviación %.2f ms\n", 1000.0 / 120 + sum / n, deviation);
+        expect(deviation < 1, "a ritmo parejo");
+    }
+    {
+        Bench b(true);
+        b.pipeline->start();
+        b.giveTurns(1000);
+        b.play(1, 5, 10);
+        soon([&] { return b.record.count() == 5; });
+        const std::size_t before = b.record.generated.size();
+        b.play(7, 7, 10);  // falta el 6
+        soon([&] { return b.record.count() == 6; });
+        expect(before == 4 && b.record.generated.size() == before, "si falta un frame no inventa el de en medio");
+        b.pipeline->submit({0, {}}, 8, {});
+        soon([&] { return b.record.count() == 7; });
+        b.play(9, 10, 10);
+        soon([&] { return b.record.count() == 9; });
+        expect(b.record.generated == std::vector<UINT64>{2, 3, 4, 5, 10}, "tras un menú vuelve a generar desde el segundo frame");
+    }
+    {
+        Bench b(true);
+        b.pipeline->start();
+        b.giveTurns(1000);
+        b.generator->ms = 16;
+        b.play(1, 60, 9);  // no alcanza: se pierden frames
+        b.generator->ms = 12;
+        b.play(61, 180, 1000.0 / 60);
+        soon([&] { return !b.record.shown.empty() && b.record.shown.back() == 180; });
+        const auto shown = std::count_if(b.record.shown.begin(), b.record.shown.end(), [](UINT64 seq) { return seq > 80; });
+        std::printf("      tras un rato sin alcanzar: %td reales de los 100 siguientes\n", shown);
+        expect(shown >= 99, "si vuelve a alcanzar, salen todos otra vez");
+    }
+    {
+        Bench b(true);
+        b.generator->ms = 30;
+        b.pipeline->start();
+        b.giveTurns(1000);
+        b.play(1, 60, 1000.0 / 60);
+        const double end = nowMs();
+        soon([&] { return !b.record.shown.empty() && b.record.shown.back() == 60; });
+        const double late = nowMs() - end;
+        std::printf("      si generar tarda 30 ms: %zu reales de 60, el último sale %.0f ms después\n", b.record.count(), late);
+        expect(late < 130 && std::is_sorted(b.record.shown.begin(), b.record.shown.end()), "si la segunda GPU no alcanza, descarta y no acumula atraso");
+        expect(soon([&] { return b.record.consumed == 60; }), "sin perder permisos");
     }
     std::printf("%s\n", failures ? "FALLÓ" : "todo bien");
     return failures ? 1 : 0;

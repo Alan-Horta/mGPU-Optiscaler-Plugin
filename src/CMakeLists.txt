@@ -5,7 +5,22 @@ project(mgpu_xefg LANGUAGES CXX)
 set(OPTI "${CMAKE_SOURCE_DIR}/../../optiscaler" CACHE PATH "Carpeta de OptiScaler")
 set(FFX "${OPTI}/external/FidelityFX-SDK/ffx-api/include/ffx_api")
 
+# El generador de dlssg-to-xefg (FakeMichau, GPL-3.0), sin modificar. Fuera: su entrada NGX y su registro.
+set(FAKE "${CMAKE_SOURCE_DIR}/../terceros/dlssg-to-xefg")
+file(GLOB GENERADOR "${FAKE}/src/*.cpp")
+list(FILTER GENERADOR EXCLUDE REGEX "/(Exports|Log)\\.cpp$")
+add_library(xefg STATIC ${GENERADOR} adapters/xefg/registro.cpp adapters/xefg/sin_vulkan.cpp)
+target_include_directories(xefg SYSTEM PUBLIC "${FAKE}/src" "${FAKE}/third_party/Vulkan-Headers/include" "${FAKE}/third_party/dxil-spirv")
+target_include_directories(xefg PRIVATE "${CMAKE_SOURCE_DIR}")
+target_compile_definitions(xefg PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN BUILD_NUMBER=33 BUILD_COMMIT=b69320e)
+target_compile_options(xefg PRIVATE /MP /W0 /utf-8)
+target_compile_features(xefg PRIVATE cxx_std_20)
+set_target_properties(xefg PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+# Su pestaña para el menú de OptiScaler no debe quedar exportada en nuestro DLL.
+set_source_files_properties("${FAKE}/src/Plugin.cpp" PROPERTIES COMPILE_DEFINITIONS "dllexport=noinline")
+
 set(NUCLEO
+    common/clock.cpp
     common/errors.cpp
     common/handle.cpp
     common/log.cpp
@@ -15,12 +30,19 @@ set(CRUCE
     adapters/d3d12/game_inputs.cpp
     adapters/d3d12/game_queue.cpp
     adapters/d3d12/gpu_work.cpp
+    adapters/d3d12/output_frames.cpp
     adapters/d3d12_cross_adapter/frame_transport.cpp
     adapters/d3d12_cross_adapter/shared_textures.cpp
-    adapters/dxgi/second_gpu_output.cpp)
+)
+set(GENERACION
+    adapters/d3d12/generation_stage.cpp
+    adapters/xefg/xefg_interpolator.cpp)
 add_library(plugin SHARED
     ${NUCLEO}
     ${CRUCE}
+    ${GENERACION}
+    adapters/dxgi/frame_presenter.cpp
+    adapters/dxgi/second_gpu_output.cpp
     adapters/dxgi/game_buffers.cpp
     adapters/dxgi/game_swapchain.cpp
     adapters/dxgi/latency_credits.cpp
@@ -34,17 +56,23 @@ target_link_options(plugin PRIVATE /OPT:NOICF)
 
 add_executable(juego pruebas/juego.cpp)
 add_executable(prueba_ring pruebas/prueba_ring.cpp)
+add_executable(prueba_ritmo pruebas/prueba_ritmo.cpp)
 # El flujo completo con piezas falsas, sin GPU.
 add_executable(prueba_flujo pruebas/prueba_flujo.cpp ${NUCLEO})
 
 # Lo que llega a la otra GPU, bit a bit. Necesita las dos.
 add_executable(prueba_cruce pruebas/prueba_cruce.cpp ${NUCLEO} ${CRUCE})
+# El frame generado contra el que de verdad toca, en la GPU que presenta.
+add_executable(prueba_generador pruebas/prueba_generador.cpp ${NUCLEO} ${CRUCE} ${GENERACION})
 
-foreach(t plugin juego prueba_cruce)
+target_link_libraries(plugin PRIVATE xefg)
+target_link_libraries(prueba_generador PRIVATE xefg d3dcompiler)
+
+foreach(t plugin juego prueba_cruce prueba_generador)
     target_link_libraries(${t} PRIVATE d3d12 dxgi dxguid user32)
     target_include_directories(${t} SYSTEM PRIVATE "${FFX}")
 endforeach()
-foreach(t plugin juego prueba_ring prueba_flujo prueba_cruce)
+foreach(t plugin juego prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador)
     target_include_directories(${t} PRIVATE "${CMAKE_SOURCE_DIR}")
     target_compile_features(${t} PRIVATE cxx_std_20)
     set_target_properties(${t} PROPERTIES CXX_EXTENSIONS OFF MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -52,7 +80,12 @@ foreach(t plugin juego prueba_ring prueba_flujo prueba_cruce)
     target_compile_options(${t} PRIVATE /W4 /WX /permissive- /utf-8)
 endforeach()
 # Aparte del DLL: comparten el nombre del registro.
-set_target_properties(prueba_ring prueba_flujo prueba_cruce PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pruebas")
+set_target_properties(prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pruebas")
+# XeFG de Intel, de la copia de OptiScaler. No se sube al repositorio.
+foreach(t plugin prueba_generador)
+    add_custom_command(TARGET ${t} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${OPTI}/external/xess/bin/libxess_fg.dll" "$<TARGET_FILE_DIR:${t}>")
+endforeach()
 enable_testing()
 add_test(NAME ring COMMAND prueba_ring)
+add_test(NAME ritmo COMMAND prueba_ritmo)
 add_test(NAME flujo COMMAND prueba_flujo)

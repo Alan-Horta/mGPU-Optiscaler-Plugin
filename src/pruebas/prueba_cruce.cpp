@@ -3,6 +3,8 @@
 #include "adapters/d3d12_cross_adapter/frame_transport.h"
 #include "common/handle.h"
 
+#include <dxgi1_6.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -93,40 +95,30 @@ struct Bench {
         HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
         ComPtr<IDXGIAdapter1> adapter;
         ComPtr<ID3D12Device> device;
-        for (UINT i = 0; !device && factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
+        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
             DXGI_ADAPTER_DESC1 d{};
             HR(adapter->GetDesc1(&d));
-            if (d.VendorId == 0x10DE) HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device)));
+            auto& found = d.VendorId == 0x10DE ? device : output;
+            if (!found && (d.VendorId == 0x10DE || d.VendorId == 0x1002)) HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&found)));
         }
-        if (!device) throw std::runtime_error("no hay GPU NVIDIA para el juego");
+        if (!device || !output) throw std::runtime_error("hacen falta una GPU NVIDIA y una AMD");
         const D3D12_COMMAND_QUEUE_DESC qd{};
         HR(device->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue)));
         game = std::make_unique<GameQueue>(queue.Get());
-        window = CreateWindowExW(0, L"STATIC", L"prueba_cruce", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, nullptr, nullptr);
-        DXGI_SWAP_CHAIN_DESC1 d{};
-        d.Width = kWidth;
-        d.Height = kHeight;
-        d.Format = DXGI_FORMAT_R10G10B10A2_UNORM;
-        d.SampleDesc.Count = 1;
-        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        d.BufferCount = 3;
-        d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        output = std::make_unique<SecondGpuOutput>(factory.Get(), device->GetAdapterLuid(), window, d, nullptr);
-        color = createTexture(device.Get(), d.Format, kWidth, kHeight, D3D12_RESOURCE_STATE_COMMON);
+        constexpr DXGI_FORMAT kFormat = DXGI_FORMAT_R10G10B10A2_UNORM;
+        frames = std::make_shared<OutputFrames>(output.Get(), kFormat, ImageSize{kWidth, kHeight}, 1);
+        HR(output->CreateCommandQueue(&qd, IID_PPV_ARGS(&outputQueue)));
+        color = createTexture(device.Get(), kFormat, kWidth, kHeight, D3D12_RESOURCE_STATE_COMMON);
         inputs.reset({kWidth, kHeight});
-        transport = std::make_unique<FrameTransport>(*game, *output, std::vector{color.Get()}, inputs, kSlots);
+        transport = std::make_unique<FrameTransport>(*game, frames, std::vector{color.Get()}, inputs, kSlots);
         onGame = std::make_unique<Copier>(device.Get(), queue.Get());
-        onOutput = std::make_unique<Copier>(output->device(), output->queue());
+        onOutput = std::make_unique<Copier>(output.Get(), outputQueue.Get());
         list.create(device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
     }
-    ~Bench() {
-        transport.reset();
-        output.reset();
-        DestroyWindow(window);
-    }
+    ~Bench() { transport->drain(); }
 
     void capture(ID3D12Resource* depth, ID3D12Resource* motion, D3D12_RESOURCE_STATES state) {
-        const InputTextures t{list.list.Get(), depth, motion, state, state};
+        const InputTextures t{list.list.Get(), depth, motion, state, state, {}, false, {}};
         if (!inputs.accept(game->device(), t)) throw std::runtime_error("no aceptó los datos");
         if (const UINT64 busy = inputs.busyUntil()) transport->holdGameUntilSent(busy);
         list.begin();
@@ -144,15 +136,16 @@ struct Bench {
         transport->notifyWhenArrived(seq, arrived.get());
         if (WaitForSingleObject(arrived.get(), 5000) != WAIT_OBJECT_0) throw std::runtime_error("no llegó");
         arrivedAt = std::chrono::steady_clock::now();
-        transport->receive(seq % kSlots, seq);
-        output->drain();
+        transport->receive(seq % kSlots, 0, seq);
+        HR(frames->received()->SetEventOnCompletion(seq, nullptr));
     }
 
     ComPtr<IDXGIFactory4> factory;
     ComPtr<ID3D12CommandQueue> queue;
     std::unique_ptr<GameQueue> game;
-    HWND window = nullptr;
-    std::unique_ptr<SecondGpuOutput> output;
+    ComPtr<ID3D12Device> output;
+    ComPtr<ID3D12CommandQueue> outputQueue;
+    std::shared_ptr<OutputFrames> frames;
     ComPtr<ID3D12Resource> color;
     GameInputs inputs;
     std::unique_ptr<FrameTransport> transport;
@@ -191,9 +184,10 @@ bool sameImages(Bench& b) {
             b.onGame->write(depth.Get(), v, c.size, c.state);
             b.onGame->write(motion.Get(), z, c.size, c.state);
             b.cross();
-            const bool goodColor = b.onOutput->read(b.output->backbuffer(), {kWidth, kHeight}, D3D12_RESOURCE_STATE_PRESENT) == color;
-            const bool goodDepth = b.onOutput->read(b.transport->depth(), c.size, D3D12_RESOURCE_STATE_COPY_DEST) == z;
-            const bool goodMotion = b.onOutput->read(b.transport->motion(), c.size, D3D12_RESOURCE_STATE_COPY_DEST) == v;
+            const FrameImages& got = (*b.frames)[0];
+            const bool goodColor = b.onOutput->read(got.real.Get(), {kWidth, kHeight}, D3D12_RESOURCE_STATE_COMMON) == color;
+            const bool goodDepth = b.onOutput->read(got.depth.Get(), c.size, D3D12_RESOURCE_STATE_COMMON) == z;
+            const bool goodMotion = b.onOutput->read(got.motion.Get(), c.size, D3D12_RESOURCE_STATE_COMMON) == v;
             std::printf("%4ux%-4u  color %s, profundidad %s, vectores %s\n", c.size.width, c.size.height, goodColor ? "igual" : "DISTINTO",
                         goodDepth ? "igual" : "DISTINTA", goodMotion ? "iguales" : "DISTINTOS");
             ok = ok && goodColor && goodDepth && goodMotion;

@@ -1,10 +1,11 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--por-optiscaler] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
 // ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
 // Con --datos entrega profundidad y vectores como OptiScaler, y cambia su tamaño cada segundo.
+// Con --por-optiscaler la salida la crea OptiScaler y al plugin solo se le entregan los datos.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
 #include "pruebas/comun.h"
@@ -29,7 +30,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false;
     double fps = 60.0, seconds = 10.0;
 };
 
@@ -153,6 +154,7 @@ private:
             if (waitable_ && WaitForSingleObject(waitable_, 1000) != WAIT_OBJECT_0) ++timeouts_;
             draw(t);
             if (o_.inputs) sendInputs(static_cast<UINT>(t));
+            shownBar_ = bar_;
             HR(swapchain_->Present(o_.vsync ? 1 : 0, o_.vsync || full_ ? 0 : DXGI_PRESENT_ALLOW_TEARING));
             expected_ = (expected_ + 1) % 2;
             HR(device_->GetDeviceRemovedReason());
@@ -238,7 +240,7 @@ private:
         d.BufferCount = 2;
         d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
         d.Flags = flags();
-        if (plugin_.create) {
+        if (plugin_.create && !o_.viaOptiScaler) {
             ComPtr<IDXGISwapChain4> sc;
             ffxCreateContextDescFrameGenerationSwapChainForHwndDX12 c{};
             c.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_FOR_HWND_DX12;
@@ -283,6 +285,13 @@ private:
         HR(swapchain_->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, flags()));
     }
 
+    struct InputSet {
+        ComPtr<ID3D12Resource> depth, motion;
+        ComPtr<ID3D12CommandAllocator> allocator;
+        ComPtr<ID3D12GraphicsCommandList> list;
+        UINT64 usedAt = 0;
+    };
+
     // Lo que hace OptiScaler justo antes de Present: una lista propia, en la cola del juego.
     void sendInputs(UINT second) {
         const UINT frame = inputFrame_++ % kInFlight;
@@ -304,11 +313,15 @@ private:
         }
         HR(s.allocator->Reset());
         HR(s.list->Reset(s.allocator.Get(), nullptr));
+        fillInputs(s, frame, d.Width, w, h);
         ffxDispatchDescFrameGenerationPrepare p{};
         p.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE;
         p.frameID = inputFrame_;
         p.commandList = s.list.Get();
         p.renderSize = {w, h};
+        p.cameraNear = 0.1f;
+        p.cameraFar = 1000.0f;
+        p.cameraFovAngleVertical = 1.0f;
         p.motionVectorScale = {static_cast<float>(w), static_cast<float>(h)};
         p.depth = ffxApiGetResourceDX12(s.depth.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
         p.motionVectors = ffxApiGetResourceDX12(s.motion.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
@@ -319,6 +332,35 @@ private:
         HR(queue_->Signal(fence_.Get(), ++value_));
         s.usedAt = value_;
     }
+    // Profundidad y vectores de la barra, lo único que se mueve en la escena.
+    void fillInputs(const InputSet& s, UINT frame, UINT screenWidth, UINT w, UINT h) {
+        if (!inputHeap_) {
+            const D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2 * kInFlight, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0};
+            HR(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&inputHeap_)));
+        }
+        const LONG scale = static_cast<LONG>(screenWidth / w), x = bar_ / scale;
+        const D3D12_RECT rect{x, 0, x + 40 / scale, static_cast<LONG>(h)};
+        // De ahora hacia el frame anterior, en parte de la pantalla.
+        const float speed = bar_ > shownBar_ ? static_cast<float>(shownBar_ - bar_) / static_cast<float>(screenWidth) : 0.0f;
+        const UINT step = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+        auto rtv = inputHeap_->GetCPUDescriptorHandleForHeapStart();
+        rtv.ptr += SIZE_T{2} * frame * step;
+        const auto fill = [&](ID3D12Resource* r, DXGI_FORMAT format, const float (&back)[4], const float (&bar)[4]) {
+            D3D12_RENDER_TARGET_VIEW_DESC view{};
+            view.Format = format;
+            view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
+            device_->CreateRenderTargetView(r, &view, rtv);
+            const auto in = transition(r, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            s.list->ResourceBarrier(1, &in);
+            s.list->ClearRenderTargetView(rtv, back, 0, nullptr);
+            s.list->ClearRenderTargetView(rtv, bar, 1, &rect);
+            const auto out = transition(r, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            s.list->ResourceBarrier(1, &out);
+            rtv.ptr += step;
+        };
+        fill(s.depth.Get(), DXGI_FORMAT_R32_FLOAT, {0.9f}, {0.5f});
+        fill(s.motion.Get(), DXGI_FORMAT_R16G16_FLOAT, {}, {speed});
+    }
     ComPtr<ID3D12Resource> inputTexture(DXGI_FORMAT format, UINT w, UINT h) {
         D3D12_RESOURCE_DESC d{};
         d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
@@ -327,6 +369,7 @@ private:
         d.DepthOrArraySize = d.MipLevels = 1;
         d.Format = format;
         d.SampleDesc.Count = 1;
+        d.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         ComPtr<ID3D12Resource> r;
@@ -355,6 +398,7 @@ private:
         const float back[] = {0.05f, 0.05f, 0.2f, 1.0f}, bar[] = {1.0f, 0.5f, 0.0f, 1.0f};
         list_->ClearRenderTargetView(rtv, back, 0, nullptr);
         const LONG w = static_cast<LONG>(desc.Width), x = static_cast<LONG>(t * 480.0) % (w - 40);
+        bar_ = x;
         const D3D12_RECT rect{x, 0, x + 40, static_cast<LONG>(desc.Height)};
         list_->ClearRenderTargetView(rtv, bar, 1, &rect);
         const auto out = transition(target.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
@@ -366,12 +410,6 @@ private:
         usedAt_[slot] = value_;
     }
 
-    struct InputSet {
-        ComPtr<ID3D12Resource> depth, motion;
-        ComPtr<ID3D12CommandAllocator> allocator;
-        ComPtr<ID3D12GraphicsCommandList> list;
-        UINT64 usedAt = 0;
-    };
     const Options o_;
     UINT width_ = 1280, height_ = 720;
     int x_ = 200, y_ = 200;
@@ -394,6 +432,8 @@ private:
     UINT64 value_ = 0, usedAt_[kInFlight] = {};
     UINT drawn_ = 0, inputFrame_ = 0;
     InputSet inputSets_[kInFlight];
+    ComPtr<ID3D12DescriptorHeap> inputHeap_;
+    LONG bar_ = 0, shownBar_ = 0;  // dónde está la barra ahora y en el frame anterior
     UINT timeouts_ = 0, releases_ = 0;
 };
 
@@ -414,6 +454,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--hilo") o.thread = true;
         else if (a == L"--sonda") o.probe = true;
         else if (a == L"--datos") o.inputs = true;
+        else if (a == L"--por-optiscaler") o.viaOptiScaler = true;
         else if (a == L"--plugin" && i + 1 < argc) o.plugin = argv[++i];
         else if (a == L"--dll" && i + 1 < argc) {
             const std::wstring path = argv[++i];

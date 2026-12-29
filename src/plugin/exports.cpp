@@ -10,6 +10,7 @@ namespace {
 
 struct Context {
     ComPtr<GameSwapChain> swapchain;  // vacío en el contexto de generación
+    UINT32 generationFlags = 0;       // solo en el de generación
 };
 
 // La salida en uso. Prepare llega por el contexto de generación, que no dice a cuál pertenece.
@@ -64,7 +65,9 @@ __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext* context, ffxC
         const auto* d = reinterpret_cast<const ffxCreateContextDescFrameGeneration*>(desc);
         logLine("contexto de generación: render máximo %ux%u, pantalla %ux%u, opciones 0x%X", d->maxRenderSize.width, d->maxRenderSize.height,
                 d->displaySize.width, d->displaySize.height, d->flags);
-        *context = new Context;
+        auto generation = std::make_unique<Context>();
+        generation->generationFlags = d->flags;
+        *context = generation.release();
         return FFX_API_RETURN_OK;
     }
     return FFX_API_RETURN_ERROR_UNKNOWN_DESCTYPE;
@@ -83,11 +86,14 @@ __declspec(dllexport) ffxReturnCode_t ffxDestroyContext(ffxContext* context, con
 
 __declspec(dllexport) ffxReturnCode_t ffxConfigure(ffxContext*, const ffxConfigureDescHeader*) { return FFX_API_RETURN_OK; }
 
-__declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext*, const ffxDispatchDescHeader* desc) {
+__declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context, const ffxDispatchDescHeader* desc) {
     if (desc && desc->type == FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE) {
         const auto& prepare = *reinterpret_cast<const ffxDispatchDescFrameGenerationPrepare*>(desc);
         logInputs(prepare);
-        if (const auto swapchain = getActive()) swapchain->captureInputs(inputTextures(prepare));
+        if (const auto swapchain = getActive()) {
+            const UINT32 flags = context && *context ? static_cast<const Context*>(*context)->generationFlags : 0;
+            swapchain->captureInputs(inputTextures(prepare, flags));
+        }
     }
     return FFX_API_RETURN_OK;
 }
