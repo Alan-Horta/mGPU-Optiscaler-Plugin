@@ -1,6 +1,6 @@
 # Plan
 
-**Fase activa: 3b**
+**Fase activa: 4**, con la tarea 009 propuesta y sin aprobar
 
 Lo hablado que aún no es tarea está en `docs/pendientes.md`. La latencia, en `docs/analisis/latencia.md`. La arquitectura, en `docs/arquitectura.md`.
 
@@ -38,7 +38,7 @@ Lo que exige OptiScaler, y el bloqueo encontrado al leerlo, está en `docs/anali
 
 Tareas: `docs/tareas/007-optiscaler-dos-gpus.md` y `docs/tareas/006-plugin-minimo.md`. De respaldo: `docs/tareas/005-salida-por-composicion.md`.
 
-## Fase 3b. Ordenar el código
+## Fase 3b. Ordenar el código (cerrada por el usuario, 2026-12-29)
 Separar por capas, sin cambiar el comportamiento, para que XeFG entre como una pieza más.
 
 Pasa si las pruebas y mediciones salen igual que antes, y Requiem también.
@@ -47,6 +47,8 @@ Tarea: `docs/tareas/008-ordenar-el-codigo.md`.
 
 ## Fase 4. XeFG 2x en la 6600
 Se crea el fork de dlssg-to-xefg y su `FrameGenerator` corre en la 6600.
+
+Tareas: `docs/tareas/009-xefg-en-la-6600.md` (propuesta). Después, cruzar profundidad y vectores, y presentar los frames generados.
 
 Pasa si genera frames correctos y los fps superan a XeFG en la 3080 sola, misma escena.
 

@@ -248,9 +248,9 @@ Sesiones cortas del usuario, 3440x1440, 10 bits, salida HDR10 por la 6600. Datos
 | Prueba | Fps jugando | Descartados | Tiempo en HDR | Cómo se vio |
 |---|---|---|---|---|
 | Sin ReShade | 70.4 | 0 | ~20 s | Bien, según el usuario |
-| Con ReShade | 75.6 | 0 | ~40 s | Falta que lo diga |
+| Con ReShade | 75.6 | 0 | ~40 s | Bien, según el usuario |
 
-Fps del último tramo de 10 s. Sin errores en el registro. Falta una sesión larga.
+Fps del último tramo de 10 s. Sin errores en el registro. Falta una sesión larga. El frame generation del juego estaba apagado (`FrameGeneration=Off`): no llegaron datos de generación al plugin.
 
 ## Plantilla
 - Fecha, commit y drivers:

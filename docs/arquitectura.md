@@ -1,6 +1,6 @@
 # Arquitectura del código
 
-**Estado:** hecha en la tarea 008 (2026-12-29). Probada fuera del juego; falta Requiem.
+**Estado:** hecha en la tarea 008 (2026-12-29). Probada fuera del juego y en Requiem.
 
 El usuario la pidió con dos fines: código legible, con facades, clean y SOLID; y poder agregar otros generadores de frames además de XeFG.
 

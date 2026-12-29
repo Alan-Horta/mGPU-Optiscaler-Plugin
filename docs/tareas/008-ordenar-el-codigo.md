@@ -1,6 +1,6 @@
 # 008. Ordenar el código
 
-**Estado:** hecha y probada sin juego (2026-12-29). Falta una prueba corta en Requiem.
+**Estado:** cerrada por el usuario (2026-12-29), con pruebas cortas en Requiem en HDR, con ReShade y sin él.
 
 ## Objetivo
 Separar el plugin por capas antes de meter XeFG, sin cambiar cómo funciona. El resultado, en `docs/arquitectura.md`.
