@@ -1,6 +1,6 @@
 # Tarea 013: generar 3x
 
-**Estado:** hecha fuera del juego (2026-12-29), aprobada por el usuario. Falta probarla en Requiem.
+**Estado:** hecha (2026-12-29). El usuario la probó en Requiem: funciona. El selector y el contador cambiaron en la tarea 014.
 
 ## Qué hace
 Selector **Multiplier** (2x o 3x) en la pestaña `mgpu-xefg`. Se cambia en marcha y se guarda con "Save Settings". Por defecto, 2x.
@@ -41,5 +41,4 @@ Una pasada, sin rutas donde dos colas usen la misma textura. Corregido:
 Lo de quedarse sin memoria no se ha provocado para probarlo.
 
 ## Límites
-- El contador de OptiScaler sigue diciendo x2, y sus fps en pantalla salen mal con 3x. El dato bueno está en nuestra pestaña.
 - No mejora la respuesta del juego: el ratón se siente como a los fps reales.

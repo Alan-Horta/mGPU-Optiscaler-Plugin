@@ -59,6 +59,17 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 **Falta:** verlo en un juego. En Vulkan sigue diciendo "FSR-FG".
 
+## 0005. Más de un frame generado con un proveedor propio
+**Problema:** la salida FSR FG es siempre 2X. Un proveedor de `custom` que genera más no podía decirlo: ni el control, ni el contador, ni el límite de fps, ni el juego se enteraban.
+
+**Cambio:** el proveedor puede exportar dos funciones opcionales, con cuántos sabe generar y cuántos se le piden. Con ellas, el control "Frame Gen" llega a 3X, "Default" sigue al juego y al juego se le informa ese máximo. Ajuste nuevo: `InterpolationCount` en `[FSRFG]`. El selector "FFX FG Version" muestra el nombre del proveedor. Sin esas funciones, todo sigue en 2X.
+
+**Dueños:** no toca fences ni recursos.
+
+**Probado** con `juego.exe --fg-del-juego`: pide 3x y salen 48 -> 142 fps.
+
+**Falta:** la ruta de Streamline (DLSS FG del juego) y verlo en pantalla. Un proveedor registrado por un plugin ASI también puede usarlo; no se probó.
+
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
 

@@ -16,12 +16,14 @@ struct OptiPlugin {};
 
 class FakeMenu {
 public:
-    enum class Mode { Settings, SpeedTest, Still };
+    enum class Mode { Settings, SpeedTest, LimitTest, Still };
     void load(HMODULE dll, Mode mode, int multiplier) {
         saved_["Multiplier"] = multiplier;
         const auto init = reinterpret_cast<PFN_OptiPluginInit>(reinterpret_cast<void*>(GetProcAddress(dll, OPTI_PLUGIN_INIT_NAME)));
         if (!init) throw std::runtime_error("el plugin no exporta " OPTI_PLUGIN_INIT_NAME);
-        if (mode != Mode::Still) actions_ = mode == Mode::SpeedTest ? std::vector<Action>{{"Run test", 0}} : settings();
+        if (mode == Mode::Settings) actions_ = settings();
+        if (mode == Mode::SpeedTest) actions_ = {{"Run test", 0}};
+        if (mode == Mode::LimitTest) actions_ = {{"Test FG limit", 0}};
         api_ = makeApi();
         if (!init(&api_, &plugin_)) throw std::runtime_error("el plugin no quiso el menú");
         std::printf("pestañas:");

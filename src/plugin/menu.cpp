@@ -8,6 +8,7 @@
 #include "optiscaler_plugin.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <format>
 
@@ -18,7 +19,9 @@ namespace {
 
 const OptiPluginApi* menu = nullptr;
 OptiPlugin* self = nullptr;
-constexpr char kMultiplierKey[] = "Multiplier";  // 2 o 3, en [Plugin.mgpu-xefg]
+constexpr char kMultiplierKey[] = "Multiplier";  // 2 o 3, en [Plugin.mgpu-xefg]; solo si OptiScaler no lo elige
+// OptiScaler elige el multiplicador, por su menú o por el del juego. Las versiones sin ese cambio no llaman.
+std::atomic<bool> hostChooses = false;
 
 // dlssg-to-xefg pide su propia pestaña; en vez de dársela, la nuestra dibuja lo suyo al final.
 struct {
@@ -78,6 +81,11 @@ void drawNumbers(const PipelineSummary& s) {
 }
 
 void drawMultiplier() {
+    if (hostChooses) {
+        menu->Text(std::format("Multiplier: {}x", generatedPerFrame() + 1).c_str());
+        menu->ItemTooltip("Change it with Frame Gen, in FSR FG Settings. Default there follows the game's own menu.");
+        return;
+    }
     static const char* const kNames[] = {"2x", "3x"};
     static_assert(std::size(kNames) == kMaxGenerated);
     int32_t current = static_cast<int32_t>(generatedPerFrame()) - 1;
@@ -87,6 +95,23 @@ void drawMultiplier() {
     }
     menu->ItemTooltip("3x is for heavy games: keep the real fps below a third of the monitor's refresh rate.\n"
                       "It doesn't make the game respond faster. OptiScaler's own counter keeps saying x2.");
+}
+
+void drawLimitTest(unsigned refreshHz) {
+    menu->Section("FG limit");
+    const LimitTest::Status s = limitTest().read();
+    if (menu->Button(s.testing ? "Stop" : "Test FG limit")) limitTest().toggle();
+    menu->ItemTooltip("How many fps the second GPU can take at this resolution. Takes a few seconds:\n"
+                      "start it while playing, with frame generation on. The multiplier changes meanwhile.");
+    if (s.testing) yellow(std::format("Testing {}x...", s.testing + 1).c_str());
+    for (unsigned n = 1; n <= kMaxGenerated; ++n) {
+        const double real = s.realFps(n);
+        if (real <= 0) continue;
+        menu->Text(std::format("{}x: up to {:.0f} real fps -> {:.0f} on screen", n + 1, real, real * (n + 1)).c_str());
+        const double byMonitor = refreshHz ? static_cast<double>(refreshHz) / (n + 1) : real;
+        menu->TextDisabled(byMonitor < real ? std::format("    cap at {:.0f}: the monitor is {} Hz", std::floor(byMonitor), refreshHz).c_str()
+                                             : std::format("    cap at {:.0f}: the GPU's limit", std::floor(real)).c_str());
+    }
 }
 
 void drawTab(void*) {
@@ -106,10 +131,20 @@ void drawTab(void*) {
     drawMultiplier();
     menu->TextDisabled(std::format("mgpu-xefg {}", kVersion).c_str());
     if (fresh) drawNumbers(status.summary);
+    drawLimitTest(status.refreshHz);
     if (generatorTab.draw) generatorTab.draw(generatorTab.userData);
 }
 
 }  // namespace
+
+// Opcionales, en plugin_sdk/optiscaler_plugin.h de OptiScaler (parche 0005): así el multiplicador sale de su
+// menú o del juego. Llegan desde los hilos del juego.
+extern "C" __declspec(dllexport) uint32_t OptiFgMaxGeneratedFrames() { return kMaxGenerated; }
+extern "C" __declspec(dllexport) void OptiFgSetGeneratedFrames(uint32_t count) {
+    hostChooses = true;
+    generatedPerFrame() = std::clamp(count, 1u, kMaxGenerated);
+    logLine("OptiScaler pide %ux", generatedPerFrame() + 1);
+}
 
 extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, OptiPlugin* plugin) {
     if (!api || !plugin) return false;

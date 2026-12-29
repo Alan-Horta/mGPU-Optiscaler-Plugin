@@ -6,9 +6,6 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 **Requiem.** Ya funcionó en SDR, con ReShade y sin él, sin bloquear el overlay. Con el código ordenado (tarea 008), el HDR sin ReShade se vio bien. Con ReShade y RenoDX también se vio bien. Falta una partida larga.
 
 ## Propuesto, sin aprobar
-### El contador de OptiScaler con 3x
-Dice x2 y calcula mal los fps en pantalla. Hace falta que el plugin le diga cuántos genera: cambio en OptiScaler, aparte.
-
 ### Interfaz del juego aparte
 Pasar a XeFG la imagen sin HUD, para que la interfaz no se deforme. Cruzarla cuesta otra copia por frame. Solo si el HUD se ve mal.
 
@@ -16,7 +13,7 @@ Pasar a XeFG la imagen sin HUD, para que la interfaz no se deforme. Cruzarla cue
 Más ligeros que XeFG, como FSR 3 o Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md`.
 
 ### Proponer los cambios a OptiScaler
-Tres propuestas separadas, con lo que falta para cada una, en `docs/arreglos-optiscaler.md`. Nada se publica sin que el usuario lo pida.
+Propuestas separadas, con lo que falta para cada una, en `docs/arreglos-optiscaler.md`. Nada se publica sin que el usuario lo pida.
 
 ## Sin probar
 **HDR.** El plugin copia el formato del juego y pasa el espacio de color a la 6600. HDR10 se vio bien en Requiem, con RenoDX y sin él; la salida siguió en 10 bits. Dudas:

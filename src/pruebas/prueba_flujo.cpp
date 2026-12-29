@@ -1,5 +1,6 @@
 // El recorrido completo de los frames con una GPU y una pantalla falsas.
 #include "application/frame_pipeline.h"
+#include "application/limit_test.h"
 
 #if defined(__d3d12_h__) || defined(__dxgi_h__)
 #error "el flujo no debe conocer D3D12 ni DXGI"
@@ -136,6 +137,7 @@ public:
         if (isReady(value, image)) SetEvent(event);
         else waiting_.push_back({signalOf(value, image), event});
     }
+    double workMs(std::size_t) const override { return ms; }
     void drain() override { ++r_.drains; }
 
     std::atomic<double> ms = 0;
@@ -209,7 +211,7 @@ struct Bench {
         transport = t.get();
         auto g = std::make_unique<FakeGenerator>(record);
         generator = g.get();
-        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get()), [this] { return record.wanted.load(); }, {}};
+        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get()), [this] { return test.wanted(record.wanted); }, [this](unsigned n, double ms) { test.observe(n, ms * n); }, {}};
         pipeline = std::make_unique<FramePipeline>(std::move(parts), [this](unsigned n) { record.consumed += n; });
     }
     void giveTurns(LONG n) { ReleaseSemaphore(turns.get(), n, nullptr); }
@@ -223,6 +225,7 @@ struct Bench {
         }
     }
     Record record;
+    LimitTest test;
     const Handle turns{CreateSemaphoreW(nullptr, 0, 1000, nullptr)};
     FakeTransport* transport;
     FakeGenerator* generator;
@@ -393,6 +396,23 @@ int main() {
         }
         soon([&] { return b.record.consumed == 220; });
         expect(b.record.early == 0, "ni al parar o descartar se toca un frame en uso");
+    }
+    {
+        Bench b(true);
+        b.generator->ms = 5;
+        b.pipeline->start();
+        b.giveTurns(1000);
+        b.test.toggle();
+        b.play(1, 250, 12);
+        const LimitTest::Status s = b.test.read();
+        expect(!s.testing && std::abs(s.ms[0] - 5) < 0.1 && std::abs(s.ms[1] - 10) < 0.1, "la prueba de límite recorre 2x y 3x y termina");
+        const std::size_t before = b.record.generated.size();
+        b.play(251, 270, 12);
+        soon([&] { return b.record.count() == 270; });
+        expect(b.record.generated.size() - before <= 22, "y al acabar vuelve a lo elegido");
+        b.test.toggle();
+        b.test.toggle();
+        expect(!b.test.read().testing, "se puede detener");
     }
     {
         Bench b(true);

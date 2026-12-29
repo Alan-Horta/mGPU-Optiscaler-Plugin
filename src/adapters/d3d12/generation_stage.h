@@ -23,6 +23,7 @@ public:
     void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) override {
         HR(frames_->ready()->SetEventOnCompletion(signalOf(value, image), event));
     }
+    double workMs(std::size_t frame) const override;
     void drain() override;
 
 private:
@@ -39,6 +40,11 @@ private:
     const InterpolatorFactory factory_;
     ComPtr<ID3D12CommandQueue> queue_;
     std::vector<std::array<Commands, kMaxGenerated>> lists_;  // una por imagen, del dueño del frame
+    // Dos marcas de tiempo por frame, al empezar y al terminar; las escribe la GPU y son del dueño del frame.
+    ComPtr<ID3D12QueryHeap> stamps_;
+    ComPtr<ID3D12Resource> stampsRead_;
+    const UINT64* stampsData_ = nullptr;
+    UINT64 stampsPerSecond_ = 0;
     std::atomic<State> state_ = State::Idle;
     // Del hilo que lo crea hasta que state_ pasa a Ready; después, del que genera.
     std::unique_ptr<Interpolator> interpolator_;

@@ -27,6 +27,7 @@ struct PipelineParts {
     std::unique_ptr<Generator> generator;
     std::unique_ptr<Presenter> presenter;
     std::function<unsigned()> wanted;  // cuántos generar por frame real; vacío es 1. Lo llama el hilo que genera
+    std::function<void(unsigned generated, double ms)> onGenerated;  // opcional: lo que trabajó la GPU en un frame; el mismo hilo
     SummaryListener everySecond;  // opcional; se llama desde el hilo que presenta
 };
 

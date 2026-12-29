@@ -129,7 +129,10 @@ bool FramePipeline::waitArrived() {
 void FramePipeline::stampReady() {
     for (std::size_t i = 0; i < kFrames; ++i) {
         Generating& g = generating_[i];
-        for (; g.next <= g.last && parts_.generator->isReady(g.value, g.next); ++g.next) readyAt_[i][g.next - 1] = nowMs();
+        for (; g.next <= g.last && parts_.generator->isReady(g.value, g.next); ++g.next) {
+            readyAt_[i][g.next - 1] = nowMs();
+            if (g.next == g.last && parts_.onGenerated && parts_.generator->isReady(g.value, kRealImage)) parts_.onGenerated(g.last, parts_.generator->workMs(i));
+        }
     }
 }
 

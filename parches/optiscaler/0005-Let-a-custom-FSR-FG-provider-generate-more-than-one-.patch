@@ -1,0 +1,268 @@
+From d5641383cd9824ddd32b0314ae449bfa810a3611 Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 15:18:16 -0600
+Subject: [PATCH] Let a custom FSR FG provider generate more than one frame
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler.ini                         |  4 ++++
+ OptiScaler/Config.cpp                  |  6 ++++++
+ OptiScaler/Config.h                    |  1 +
+ OptiScaler/framegen/ffx/FSRFG_Dx12.cpp | 21 +++++++++++++++++++++
+ OptiScaler/framegen/ffx/FSRFG_Dx12.h   |  5 ++++-
+ OptiScaler/hooks/Streamline_Hooks.cpp  |  9 +++++++++
+ OptiScaler/menu/menu_common.cpp        | 13 ++++++++++---
+ OptiScaler/proxies/FfxApi_Proxy.h      | 17 +++++++++++++++++
+ plugin_sdk/README.md                   |  2 +-
+ plugin_sdk/optiscaler_plugin.h         | 12 ++++++++++++
+ 10 files changed, 85 insertions(+), 5 deletions(-)
+
+diff --git a/OptiScaler.ini b/OptiScaler.ini
+index 73afc4e..af45b52 100644
+--- a/OptiScaler.ini
++++ b/OptiScaler.ini
+@@ -211,6 +211,10 @@ DisableFlipMetering=auto
+ ; or one registered by an ASI plugin - Default (auto) is the regular FFX one
+ Provider=auto
+ 
++; Sets interpolated frame count (MFG) of a custom FG, limited by what it supports. The regular FFX one is always 2X
++; 1 - 5 - Default (auto) is 1
++InterpolationCount=auto
++
+ ; Frame Pace Tuning
+ ; -------------------------------------------------------
+ ; Enables custom Frame Pace Tuning parameters
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index 88fbe05..a9a1bf2 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -167,6 +167,10 @@ bool Config::Reload(std::filesystem::path iniPath)
+             FSRFGEnableWatermark.set_from_config(readBool("FSRFG", "EnableWatermark"));
+             FSRFGDisableFlipMetering.set_from_config(readBool("FSRFG", "DisableFlipMetering"));
+             FSRFGProvider.set_from_config(readString("FSRFG", "Provider"));
++            FSRFGInterpolationCount.set_from_config(readInt("FSRFG", "InterpolationCount"));
++            if (FSRFGInterpolationCount.has_value() &&
++                (FSRFGInterpolationCount.value() < 1 || FSRFGInterpolationCount.value() > 5))
++                FSRFGInterpolationCount.reset();
+         }
+ 
+         // OptiFG
+@@ -1542,6 +1546,8 @@ bool Config::SaveIni()
+         ini.SetValue("FSRFG", "DisableFlipMetering",
+                      GetBoolValue(Instance()->FSRFGDisableFlipMetering.value_for_config()).c_str());
+         ini.SetValue("FSRFG", "Provider", Instance()->FSRFGProvider.value_for_config().value_or("auto").c_str());
++        ini.SetValue("FSRFG", "InterpolationCount",
++                     GetIntValue(Instance()->FSRFGInterpolationCount.value_for_config()).c_str());
+     }
+ 
+     // XeFG output
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+index a15a791..8e906eb 100644
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -840,6 +840,7 @@ class Config
+     CustomOptional<bool> FSRFGEnableWatermark { false };
+     // Custom FFX FG name (misc/CustomProviders.h) used by FSR FG, empty for the regular one
+     CustomOptional<std::string, NoDefault> FSRFGProvider;
++    CustomOptional<int> FSRFGInterpolationCount { 1 }; // Only for a custom FG that supports more than one
+ 
+     // XeFG
+     CustomOptional<bool> FGXeFGIgnoreInitChecks { false };
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp b/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
+index 15925e1..8e2b542 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
+@@ -301,6 +301,25 @@ static void fgLogCallback(uint32_t type, const wchar_t* message)
+         spdlog::warn("FFX FG Callback: {}", message_str);
+ }
+ 
++// FSR FG is always 2X, a custom one takes the count while it runs
++void FSRFG_Dx12::UpdateInterpolatedFrameCount()
++{
++    if (_custom == nullptr || _custom->setGeneratedFrames == nullptr)
++        return;
++
++    auto config = Config::Instance();
++    const int target =
++        std::clamp(config->FGInterpolationCount(config->FSRFGInterpolationCount.value_or_default()), 1,
++                   _maxInterpolationCount);
++
++    if (_framesToInterpolate == target)
++        return;
++
++    LOG_INFO("Interpolation count changed {} -> {}", _framesToInterpolate, target);
++    _custom->setGeneratedFrames(target);
++    _framesToInterpolate = target;
++}
++
+ bool FSRFG_Dx12::Dispatch()
+ {
+     LOG_FUNC();
+@@ -325,6 +344,8 @@ bool FSRFG_Dx12::Dispatch()
+     if (state.fsrfgFramePaceTuningChanged)
+         ConfigureFramePaceTuning();
+ 
++    UpdateInterpolatedFrameCount();
++
+     _reprojectionActive = config->FGReprojectionEnabled.value_or_default() && HasReprojection();
+ 
+     LOG_DEBUG("_frameCount: {}, willDispatchFrame: {}, fIndex: {}", _frameCount, willDispatchFrame, fIndex);
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Dx12.h b/OptiScaler/framegen/ffx/FSRFG_Dx12.h
+index 17e25b1..55b7a88 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Dx12.h
++++ b/OptiScaler/framegen/ffx/FSRFG_Dx12.h
+@@ -42,6 +42,8 @@ class FSRFG_Dx12 : public virtual IFGFeature_Dx12
+     ID3D12CommandAllocator* _fgCommandAllocator[BUFFER_COUNT] {};
+     UINT64 _fgAllocatorFenceValues[BUFFER_COUNT] {}; // _scFence values
+ 
++    void UpdateInterpolatedFrameCount();
++
+     static FfxApiResourceState GetFfxApiState(D3D12_RESOURCE_STATES state)
+     {
+         switch (state)
+@@ -115,7 +117,8 @@ class FSRFG_Dx12 : public virtual IFGFeature_Dx12
+ 
+     FSRFG_Dx12() : IFGFeature_Dx12(), IFGFeature()
+     {
+-        //
++        if (_custom != nullptr)
++            _maxInterpolationCount = _custom->maxGeneratedFrames;
+     }
+ 
+     ~FSRFG_Dx12();
+diff --git a/OptiScaler/hooks/Streamline_Hooks.cpp b/OptiScaler/hooks/Streamline_Hooks.cpp
+index b082e5a..92f7130 100644
+--- a/OptiScaler/hooks/Streamline_Hooks.cpp
++++ b/OptiScaler/hooks/Streamline_Hooks.cpp
+@@ -14,6 +14,7 @@
+ #include <upscalers/nvngx/Nvngx_RR.h>
+ #include <framegen/xefg/XeFG_Dx12.h>
+ #include <proxies/KernelBase_Proxy.h>
++#include <proxies/FfxApi_Proxy.h>
+ #include <imgui/ImGuiNotify.hpp>
+ 
+ #include <json.hpp>
+@@ -450,6 +451,14 @@ static int OutputMaxInterpolationCount()
+             return xefgMax;
+     }
+ 
++    // A custom FG knows without a device, but it's only for D3D12
++    if (state.activeFgOutput == FGOutput::FSRFG && state.currentVkFG == nullptr &&
++        (state.currentD3D12Device != nullptr || state.LastD3D12Device() != nullptr))
++    {
++        if (auto custom = FfxApiProxy::ActiveCustomFgDx12(); custom != nullptr)
++            return custom->maxGeneratedFrames;
++    }
++
+     return 1;
+ }
+ 
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index e91eb46..9d67f8e 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -5899,12 +5899,16 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
+             {
+                 ImGui::PushItemWidth(115.0f * menuResScale);
+ 
+-                auto currentName = StrFmt("FSR %s", state.ffxFGVersionNames[_ffxFGIndex]);
++                // A custom provider isn't always FSR
++                const bool customFG = state.currentVkFG == nullptr && FfxApiProxy::ActiveCustomFgDx12() != nullptr;
++                const char* fgName = customFG ? state.activeFsrFgProvider.c_str() : "FSR";
++
++                auto currentName = StrFmt("%s %s", fgName, state.ffxFGVersionNames[_ffxFGIndex]);
+                 if (ImGui::BeginCombo("FFX FG Version", currentName.c_str()))
+                 {
+                     for (int n = 0; n < state.ffxFGVersionIds.size(); n++)
+                     {
+-                        auto name = StrFmt("FSR %s", state.ffxFGVersionNames[n]);
++                        auto name = StrFmt("%s %s", fgName, state.ffxFGVersionNames[n]);
+                         if (ImGui::Selectable(name.c_str(), config->FfxFGIndex.value_or_default() == n))
+                         {
+                             _ffxFGIndex = n;
+@@ -5921,7 +5925,10 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
+                 ShowTooltip("List of FGs reported by FFX SDK");
+             }
+ 
+-            RenderFGModeSlider(ctx, "Frame Gen##fsrfg", 1, nullptr);
++            // A custom FG can generate more and takes a new count without a restart
++            const int maxCount = fgOutput != nullptr ? std::max(fgOutput->GetMaxInterpolationCount(), 1) : 1;
++            RenderFGModeSlider(ctx, "Frame Gen##fsrfg", maxCount,
++                               maxCount > 1 ? &config->FSRFGInterpolationCount : nullptr, nullptr, maxCount > 1);
+ 
+             bool fgAsync = config->FGAsync.value_or_default();
+             if (ImGui::Checkbox("Allow Async", &fgAsync))
+diff --git a/OptiScaler/proxies/FfxApi_Proxy.h b/OptiScaler/proxies/FfxApi_Proxy.h
+index 1c1e4ed..4c498b3 100644
+--- a/OptiScaler/proxies/FfxApi_Proxy.h
++++ b/OptiScaler/proxies/FfxApi_Proxy.h
+@@ -62,6 +62,10 @@ struct CustomFfxModule
+     std::string name;
+     FfxModule module;
+     State::FfxVersionList versions;
++
++    // Only of an FG that can generate more than one frame per game frame (plugin_sdk/optiscaler_plugin.h)
++    int maxGeneratedFrames = 1;
++    PFN_OptiFgSetGeneratedFrames setGeneratedFrames = nullptr;
+ };
+ 
+ class FfxApiProxy
+@@ -2555,6 +2559,19 @@ class FfxApiProxy
+             }
+ 
+             GetMethods(module, exports);
++
++            if (kind == CustomProviders::Kind::FfxFg)
++            {
++                auto max = (PFN_OptiFgMaxGeneratedFrames) exports(OPTI_FG_MAX_GENERATED_FRAMES_NAME);
++                auto set = (PFN_OptiFgSetGeneratedFrames) exports(OPTI_FG_SET_GENERATED_FRAMES_NAME);
++
++                if (max != nullptr && set != nullptr)
++                {
++                    it->second.maxGeneratedFrames = std::clamp((int) max(), 1, 5);
++                    it->second.setGeneratedFrames = set;
++                    LOG_INFO("{} can generate up to {} frames", name, it->second.maxGeneratedFrames);
++                }
++            }
+         }
+ 
+         return module.CreateContext != nullptr && module.Query != nullptr ? &it->second : nullptr;
+diff --git a/plugin_sdk/README.md b/plugin_sdk/README.md
+index 8bd390a..65275c7 100644
+--- a/plugin_sdk/README.md
++++ b/plugin_sdk/README.md
+@@ -75,7 +75,7 @@ if (OPTI_API_HAS(api, RegisterProvider))
+ - `GetProc` returns the functions a dll of that kind would export, under the same names. OptiScaler calls them exactly like the dll's.
+ - The name shows up in the upscaler or FG lists like a `custom/<name>` folder and can be put in `OptiScaler.ini` (`Dx12Upscaler=My Upscaler`). A registered name replaces a folder with the same name.
+ - `OptiProvider_Ffx` and `OptiProvider_Dlss` also run in DX11 games through DX12, `OptiProvider_Ffx` in Vulkan games too.
+-- `OptiProvider_FfxFg` and `OptiProvider_FfxFgVk` are picked as the FSR FG Provider. They create the frame generation swapchain context as well, so the plugin runs its own swapchain.
++- `OptiProvider_FfxFg` and `OptiProvider_FfxFgVk` are picked as the FSR FG Provider. They create the frame generation swapchain context as well, so the plugin runs its own swapchain. To go over 2X, export `OptiFgMaxGeneratedFrames` and `OptiFgSetGeneratedFrames` too (custom `ffx_fg` dlls can as well): the game's and the menu's multiplier then reach the provider.
+ - `OptiProvider_Dlssd` runs the game's ray reconstruction, it's picked as the RR upscaler (`RRUpscaler=<name>`).
+ - Vulkan FFX providers take the FFX SDK 2.x backend type, `FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_V2`.
+ 
+diff --git a/plugin_sdk/optiscaler_plugin.h b/plugin_sdk/optiscaler_plugin.h
+index df4bf41..48913a8 100644
+--- a/plugin_sdk/optiscaler_plugin.h
++++ b/plugin_sdk/optiscaler_plugin.h
+@@ -190,6 +190,18 @@ extern "C"
+     // Exported by the plugin. Return false to not use the API (nothing registered is kept).
+     typedef bool (*PFN_OptiPluginInit)(const OptiPluginApi* api, OptiPlugin* plugin);
+ 
++    // Optional exports of a custom ffx_fg dll that can generate more than one frame per game frame.
++    // Without both of them it's used at 2X only.
++
++    // The most it can generate per game frame, 2 is 3X. Can be called before any context exists
++#define OPTI_FG_MAX_GENERATED_FRAMES_NAME "OptiFgMaxGeneratedFrames"
++    typedef uint32_t (*PFN_OptiFgMaxGeneratedFrames)(void);
++
++    // How many to generate from now on, between 1 and the most. Called when the user or the game changes it, from the
++    // game's threads and while frames are being generated: it has to be quick
++#define OPTI_FG_SET_GENERATED_FRAMES_NAME "OptiFgSetGeneratedFrames"
++    typedef void (*PFN_OptiFgSetGeneratedFrames)(uint32_t count);
++
+ #define OPTI_PLUGIN_INIT_NAME "OptiPluginInit"
+ 
+ #ifdef __cplusplus
+-- 
+2.39.2.windows.1
+

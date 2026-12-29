@@ -17,16 +17,30 @@ foreach ($n in 'mgpu-xefg.log', 'mgpu-xefg.anterior.log') {
     "Registro guardado: $(Split-Path $copia -Leaf)"
 }
 
-# Lo elegido en la pestaña del plugin vive en el ini, y quitar.ps1 regresa el ini original.
+# Lo elegido en el menú vive en el ini, y quitar.ps1 regresa el ini original.
 $ini = Join-Path $carpeta 'OptiScaler.ini'
 $ajustes = @()
-$dentro = $false
+$multiplicador = [ordered]@{ '[FrameGen] Enabled' = $null; '[FSRFG] InterpolationCount' = $null }  # el control "Frame Gen"
+$seccion = ''
 foreach ($linea in Get-Content -LiteralPath $ini -Encoding UTF8) {
-    if ($linea -match '^\s*\[') { $dentro = $linea.Trim() -eq '[Plugin.mgpu-xefg]' }
-    if ($dentro) { $ajustes += $linea }
+    if ($linea -match '^\s*\[') { $seccion = $linea.Trim() }
+    if ($seccion -eq '[Plugin.mgpu-xefg]') { $ajustes += $linea }
+    if ($linea -match '^\s*(\w+)\s*=' -and $multiplicador.Contains("$seccion $($Matches[1])")) { $multiplicador["$seccion $($Matches[1])"] = $linea }
 }
 if (Get-ChildItem -LiteralPath $carpeta -Filter '*.antes-mgpu') { & (Join-Path $PSScriptRoot 'quitar.ps1') -Juego $carpeta }
 & (Join-Path $PSScriptRoot 'instalar.ps1') -Juego $carpeta -Proxy $Proxy -ConReShade:$ConReShade
+$lineas = [Collections.Generic.List[string]](Get-Content -LiteralPath $ini -Encoding UTF8)
+foreach ($k in $multiplicador.Keys) {
+    if (-not $multiplicador[$k]) { continue }
+    $s, $clave = $k -split ' '
+    $inicio = $lineas.FindIndex([Predicate[string]] { param($l) $l.Trim() -eq $s })
+    if ($inicio -lt 0) { continue }
+    $i = $inicio + 1
+    while ($i -lt $lineas.Count -and $lineas[$i] -notmatch '^\s*\[' -and $lineas[$i] -notmatch "^\s*$clave\s*=") { $i++ }
+    if ($i -lt $lineas.Count -and $lineas[$i] -match "^\s*$clave\s*=") { $lineas[$i] = $multiplicador[$k] }
+    else { $lineas.Insert($inicio + 1, $multiplicador[$k]) }
+}
+[IO.File]::WriteAllLines($ini, $lineas)
 if ($ajustes) {
     [IO.File]::AppendAllText($ini, "`r`n" + ($ajustes -join "`r`n") + "`r`n")
     'Ajustes del plugin: conservados'

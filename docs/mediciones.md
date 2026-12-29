@@ -375,6 +375,30 @@ Prueba de velocidad de dlssg-to-xefg, corrida por el usuario en la RX 6600 a 344
 - Son frames presentados, no los que muestra el monitor. La 3080 iba casi sin carga: en un juego puede ser menos.
 - **Calculado para 3x:** dos generados por real, unos 60 fps reales como máximo. Sin medir.
 
+## Requiem generando 3x (2026-12-29)
+Del registro de una partida, 15:02 a 15:05, 3440x1440:
+
+| | fps reales | En pantalla | Del juego a la pantalla | Perdidos |
+|---|---|---|---|---|
+| Con path tracing | 37 a 39 | 113 a 118 | 57 a 60 ms | 0, y 1 en un tramo |
+| Sin path tracing | 62 a 66 | 187 a 197 | 41 a 42 ms | 0 |
+
+Desviación del ritmo con path tracing: 0.26 a 0.86 ms. El usuario: "funciona". Sin path tracing pasa de los 144 Hz del monitor.
+
+## Tope sin perder frames y prueba de límite (2026-12-29)
+`juego.exe --datos --grande --10bits --fps N`, una corrida por caso, tramo de 10 s sin contar el arranque:
+
+| | fps reales | En pantalla | Descartados |
+|---|---|---|---|
+| 2x | 120 | 239.9 | 0 |
+| 2x | 125 | 250.0 | 0 |
+| 2x | 130 | 255.8 | 14 |
+| 3x | 78 | 234.0 | 0 |
+| 3x | 82 | 246.0 | 0 |
+| 3x | 88 | 251.9 | 24 |
+
+Marcas de la GPU: 7.2 a 7.4 ms por frame real en 2x y 11.4 a 11.6 en 3x. Las pérdidas de las tablas anteriores por debajo de estos topes salían en el arranque (supuesto: es lo que cambió al medir más tarde).
+
 ## Plantilla
 - Fecha, commit y drivers:
 - GPU que renderiza / presenta, monitor en:

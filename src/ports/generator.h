@@ -23,6 +23,8 @@ public:
     // image: de 1 a las que devolvió prepare(), o kRealImage, que se puede leer cuando terminan todas.
     virtual bool isReady(std::uint64_t value, unsigned image) const = 0;
     virtual void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) = 0;
+    // Cuánto trabajó la GPU en ese frame, ya terminado y sin reutilizar. 0 si no se sabe.
+    virtual double workMs(std::size_t frame) const = 0;
     // Espera a que termine lo enviado.
     virtual void drain() = 0;
 };

@@ -9,15 +9,16 @@
 
 struct OutputStatus {
     std::string gameGpu, outputGpu;  // de la última salida; vacíos si no hubo
+    unsigned refreshHz = 0;          // de su monitor; 0 si no se sabe
     PipelineSummary summary;
     double summaryAt = 0;  // nowMs(); 0 si aún no hay
 };
 
 class StatusBoard {
 public:
-    void opened(std::string gameGpu, std::string outputGpu) {
+    void opened(std::string gameGpu, std::string outputGpu, unsigned refreshHz) {
         std::lock_guard lock(mutex_);
-        status_ = {std::move(gameGpu), std::move(outputGpu), {}, 0};
+        status_ = {std::move(gameGpu), std::move(outputGpu), refreshHz, {}, 0};
     }
     void update(const PipelineSummary& summary, double now) {
         std::lock_guard lock(mutex_);

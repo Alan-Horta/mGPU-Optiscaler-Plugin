@@ -2,6 +2,7 @@
 #pragma once
 
 #include "adapters/dxgi/game_swapchain.h"
+#include "application/limit_test.h"
 #include "application/status_board.h"
 #include "plugin/swapchain_request.h"
 
@@ -11,3 +12,4 @@ ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request);
 StatusBoard& statusBoard();
 // Cuántos frames generar por cada real: 1 es 2x. Lo cambia el menú y lo lee el hilo que genera.
 std::atomic<unsigned>& generatedPerFrame();
+LimitTest& limitTest();

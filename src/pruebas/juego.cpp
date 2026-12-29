@@ -1,13 +1,14 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--3x] [--prueba-velocidad] [--por-optiscaler] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--3x] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
 // ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
 // Con --datos entrega profundidad y vectores como OptiScaler, y cambia su tamaño cada segundo.
 // Con --menu hace del menú de OptiScaler y cambia ajustes en marcha; con --prueba-velocidad corre la de dlssg-to-xefg.
-// Con --3x genera dos por cada real.
+// Con --3x genera dos por cada real; con --limite corre la prueba de límite de fps.
 // Con --por-optiscaler la salida la crea OptiScaler y al plugin solo se le entregan los datos.
+// Con --fg-del-juego usa FSR FG como un juego y OptiScaler (FGInput=fsrfg) le pasa todo al plugin; --plugin es la DLL de AMD.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
 #include "pruebas/comun.h"
@@ -33,7 +34,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false, triple = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false, triple = false, limitTest = false, gameFg = false;
     double fps = 60.0, seconds = 10.0;
 };
 
@@ -55,6 +56,7 @@ struct Plugin {
     PfnFfxCreateContext create = nullptr;
     PfnFfxDestroyContext destroy = nullptr;
     PfnFfxDispatch dispatch = nullptr;
+    PfnFfxConfigure configure = nullptr;
     ffxContext context = nullptr;
     HMODULE dll = nullptr;
 
@@ -64,7 +66,8 @@ struct Plugin {
         create = reinterpret_cast<PfnFfxCreateContext>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxCreateContext")));
         destroy = reinterpret_cast<PfnFfxDestroyContext>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxDestroyContext")));
         dispatch = reinterpret_cast<PfnFfxDispatch>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxDispatch")));
-        if (!create || !destroy || !dispatch) throw std::runtime_error("faltan funciones en el plugin");
+        configure = reinterpret_cast<PfnFfxConfigure>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxConfigure")));
+        if (!create || !destroy || !dispatch || !configure) throw std::runtime_error("faltan funciones en el plugin");
     }
 };
 
@@ -233,7 +236,7 @@ private:
                                   wc.hInstance, nullptr);
         if (!window_) throw std::runtime_error("CreateWindow falló");
         if (!o_.plugin.empty()) plugin_.load(o_.plugin);
-        if (o_.menu || o_.triple) menu_.load(plugin_.dll, o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.triple ? 3 : 2);
+        if (o_.menu || o_.triple) menu_.load(plugin_.dll, o_.limitTest ? FakeMenu::Mode::LimitTest : o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.triple ? 3 : 2);
         createSwapChain();
     }
 
@@ -262,8 +265,21 @@ private:
             ComPtr<IDXGISwapChain1> sc;
             HR(factory_->CreateSwapChainForHwnd(queue_.Get(), window_, &d, nullptr, nullptr, &sc));
             HR(sc.As(&swapchain_));
+            if (o_.gameFg) createGameFg(d);
         }
         if (o_.waitable) waitable_ = swapchain_->GetFrameLatencyWaitableObject();
+    }
+    // Como un juego con FSR FG: OptiScaler atiende estas llamadas y se las pasa al plugin.
+    void createGameFg(const DXGI_SWAP_CHAIN_DESC1& d) {
+        ffxCreateBackendDX12Desc backend{};
+        backend.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12;
+        backend.device = device_.Get();
+        ffxCreateContextDescFrameGeneration c{};
+        c.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION;
+        c.header.pNext = &backend.header;
+        c.displaySize = c.maxRenderSize = {d.Width, d.Height};
+        c.backBufferFormat = ffxApiGetSurfaceFormatDX12(d.Format);
+        if (plugin_.create(&plugin_.context, &c.header, nullptr) != FFX_API_RETURN_OK) throw std::runtime_error("OptiScaler no aceptó la generación del juego");
     }
     UINT flags() const {
         return DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | (o_.waitable ? static_cast<UINT>(DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) : 0u);
@@ -321,6 +337,15 @@ private:
         HR(s.allocator->Reset());
         HR(s.list->Reset(s.allocator.Get(), nullptr));
         fillInputs(s, frame, d.Width, w, h);
+        if (o_.gameFg) {
+            ffxConfigureDescFrameGeneration c{};
+            c.header.type = FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION;
+            c.swapChain = swapchain_.Get();
+            c.frameGenerationEnabled = true;
+            c.generationRect = {0, 0, static_cast<int32_t>(d.Width), static_cast<int32_t>(d.Height)};
+            c.frameID = inputFrame_;
+            plugin_.configure(&plugin_.context, &c.header);
+        }
         ffxDispatchDescFrameGenerationPrepare p{};
         p.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE;
         p.frameID = inputFrame_;
@@ -478,8 +503,10 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--datos") o.inputs = true;
         else if (a == L"--menu") o.menu = true;
         else if (a == L"--3x") o.triple = true;
+        else if (a == L"--limite") o.menu = o.limitTest = true;
         else if (a == L"--prueba-velocidad") o.menu = o.speedTest = true;
         else if (a == L"--por-optiscaler") o.viaOptiScaler = true;
+        else if (a == L"--fg-del-juego") o.viaOptiScaler = o.gameFg = true;
         else if (a == L"--plugin" && i + 1 < argc) o.plugin = argv[++i];
         else if (a == L"--dll" && i + 1 < argc) {
             const std::wstring path = argv[++i];

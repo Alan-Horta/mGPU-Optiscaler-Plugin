@@ -21,10 +21,31 @@ GenerationStage::GenerationStage(std::shared_ptr<OutputFrames> frames, std::size
     for (auto& lists : lists_) {
         for (Commands& c : lists) c.create(frames_->device(), D3D12_COMMAND_LIST_TYPE_COMPUTE);
     }
+    const UINT total = static_cast<UINT>(count) * 2;
+    const D3D12_QUERY_HEAP_DESC qd{D3D12_QUERY_HEAP_TYPE_TIMESTAMP, total, 0};
+    HR(frames_->device()->CreateQueryHeap(&qd, IID_PPV_ARGS(&stamps_)));
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    rd.Width = total * sizeof(UINT64);
+    rd.Height = rd.DepthOrArraySize = rd.MipLevels = 1;
+    rd.SampleDesc.Count = 1;
+    rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_READBACK;
+    HR(frames_->device()->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&stampsRead_)));
+    void* data = nullptr;
+    HR(stampsRead_->Map(0, nullptr, &data));
+    stampsData_ = static_cast<const UINT64*>(data);
+    HR(queue_->GetTimestampFrequency(&stampsPerSecond_));
 }
 
 GenerationStage::~GenerationStage() {
     if (creates_.joinable()) creates_.join();
+}
+
+double GenerationStage::workMs(std::size_t frame) const {
+    const UINT64 begin = stampsData_[frame * 2], end = stampsData_[frame * 2 + 1];
+    return end > begin ? static_cast<double>(end - begin) * 1000 / static_cast<double>(stampsPerSecond_) : 0;
 }
 
 void GenerationStage::drain() {
@@ -41,7 +62,13 @@ unsigned GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs, 
             for (unsigned i = 0; i < wanted; ++i) {
                 Commands& c = lists_[frame][i];
                 c.begin();
+                const UINT stamp = static_cast<UINT>(frame) * 2;
+                if (i == 0) c.list->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp);
                 interpolator_->record(c.list.Get(), (*frames_)[frame], *inputs, follows && hasPrevious_, i, wanted);
+                if (i + 1 == wanted) {
+                    c.list->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp + 1);
+                    c.list->ResolveQueryData(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp, 2, stampsRead_.Get(), stamp * sizeof(UINT64));
+                }
                 c.submit(queue_.Get());
                 if (i + 1 < wanted) HR(queue_->Signal(frames_->ready(), signalOf(value, i + 1)));
             }

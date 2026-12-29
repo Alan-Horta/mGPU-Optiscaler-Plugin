@@ -5,6 +5,7 @@
 #include "adapters/dxgi/frame_presenter.h"
 #include "adapters/xefg/xefg_interpolator.h"
 #include "common/clock.h"
+#include "common/log.h"
 
 namespace {
 
@@ -17,7 +18,12 @@ std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const GameBuffe
     parts.transport = std::make_unique<FrameTransport>(game, frames, buffers.images(), inputs, FramePipeline::kSlots);
     parts.generator = std::make_unique<GenerationStage>(frames, FramePipeline::kFrames, createXefg);
     parts.presenter = std::make_unique<FramePresenter>(output, frames, FramePipeline::kFrames);
-    parts.wanted = [] { return generatedPerFrame().load(); };
+    parts.wanted = [] { return limitTest().wanted(generatedPerFrame()); };
+    parts.onGenerated = [](unsigned generated, double ms) {
+        if (!limitTest().observe(generated, ms)) return;
+        const LimitTest::Status s = limitTest().read();
+        for (unsigned n = 1; n <= kMaxGenerated; ++n) logLine("límite en %ux: %.2f ms por frame real, %.0f fps reales", n + 1, s.ms[n - 1], s.realFps(n));
+    };
     parts.everySecond = [](const PipelineSummary& s) { statusBoard().update(s, nowMs()); };
     return std::make_unique<FramePipeline>(std::move(parts), std::move(onConsumed));
 }
@@ -33,11 +39,26 @@ std::string gpuName(IDXGIFactory* factory, LUID gpu) {
     return name;
 }
 
+// Hz del monitor de la ventana; 0 si no se sabe.
+unsigned refreshRate(HWND window) {
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &info) || !EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode)) return 0;
+    return mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 0;  // 0 y 1 significan "la normal"
+}
+
 }  // namespace
 
 StatusBoard& statusBoard() {
     static StatusBoard board;
     return board;
+}
+
+LimitTest& limitTest() {
+    static LimitTest test;
+    return test;
 }
 
 std::atomic<unsigned>& generatedPerFrame() {
@@ -49,7 +70,8 @@ ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request) {
     auto game = std::make_unique<GameQueue>(request.gameQueue);
     auto output = std::make_unique<SecondGpuOutput>(request.factory, game->device()->GetAdapterLuid(), request.window, request.desc,
                                                     request.fullscreen ? &*request.fullscreen : nullptr);
-    statusBoard().opened(gpuName(request.factory, game->device()->GetAdapterLuid()), gpuName(request.factory, output->device()->GetAdapterLuid()));
+    statusBoard().opened(gpuName(request.factory, game->device()->GetAdapterLuid()), gpuName(request.factory, output->device()->GetAdapterLuid()),
+                         refreshRate(request.window));
     ComPtr<GameSwapChain> swapchain;
     swapchain.Attach(new GameSwapChain(std::move(game), std::move(output), request.desc, assemblePipeline));
     return swapchain;
