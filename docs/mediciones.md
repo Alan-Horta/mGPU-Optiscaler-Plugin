@@ -227,16 +227,6 @@ Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fp
 
 Tampoco se sabe cuántos de esos 6 a 7 ms recupera la 3080 al mover XeFG.
 
-## Plantilla
-- Fecha, commit y drivers:
-- GPU que renderiza / presenta, monitor en:
-- Resolución, upscaler, Hz, VRR, VSync:
-- Juego o app y escena:
-- Fps base y de salida:
-- `MsBetweenDisplayChange` promedio / p99 / p99.9:
-- Copia, promedio / máximo:
-- CSV:
-
 ## Tarea 008: código ordenado (2026-12-29)
 Corridas del agente, sin juego real. 3440x1440, sin carga, OptiScaler y el plugin, PresentMon. Entre frames en pantalla; todo en Independent Flip.
 
@@ -251,3 +241,23 @@ Corridas del agente, sin juego real. 3440x1440, sin carga, OptiScaler y el plugi
 - No se distinguen: la variación entre corridas de una misma versión es mayor que la diferencia entre versiones. A 110 la final tiene una sola corrida.
 - Capa de depuración: 0 errores en las dos GPUs al cambiar tamaño, pantalla completa (uno y dos hilos), VSync y 1440p de 10 bits. También con OptiScaler y la DLL de Steam.
 - `prueba_flujo` y `prueba_ring`: todo bien.
+
+## Requiem con HDR y el código ordenado (2026-12-29)
+Sesiones cortas del usuario, 3440x1440, 10 bits, salida HDR10 por la 6600. Datos del registro del plugin.
+
+| Prueba | Fps jugando | Descartados | Tiempo en HDR | Cómo se vio |
+|---|---|---|---|---|
+| Sin ReShade | 70.4 | 0 | ~20 s | Bien, según el usuario |
+| Con ReShade | 75.6 | 0 | ~40 s | Falta que lo diga |
+
+Fps del último tramo de 10 s. Sin errores en el registro. Falta una sesión larga.
+
+## Plantilla
+- Fecha, commit y drivers:
+- GPU que renderiza / presenta, monitor en:
+- Resolución, upscaler, Hz, VRR, VSync:
+- Juego o app y escena:
+- Fps base y de salida:
+- `MsBetweenDisplayChange` promedio / p99 / p99.9:
+- Copia, promedio / máximo:
+- CSV:
