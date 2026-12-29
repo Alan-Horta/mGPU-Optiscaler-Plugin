@@ -1,6 +1,6 @@
 # 002. Ida y vuelta entre GPUs
 
-**Estado:** propuesta, sin aprobar.
+**Estado:** aprobada (2026-12-28). El prototipo compila y corre unos segundos sin errores; faltan las pruebas largas del usuario.
 
 ## Objetivo
 Medir si un frame puede ir de la 3080 a la 6600 y volver sin detener a la 3080. Prototipo desechable, a partir del 001. El monitor se queda en la 3080.

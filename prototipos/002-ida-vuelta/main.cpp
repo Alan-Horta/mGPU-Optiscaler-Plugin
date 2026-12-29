@@ -1,0 +1,1363 @@
+// Prototipo 002: ida y vuelta. La GPU principal dibuja, el frame cruza a la GPU
+// auxiliar, vuelve, y la principal lo presenta.
+//
+//   principal            auxiliar               principal
+//   dibujo -> ida ->| -> ida -> carga -> vuelta ->| -> vuelta -> blit -> present
+//
+// Dos rings. En ambos el dueño de un slot es:
+//   Free    -> nadie.
+//   Filling -> el hilo que graba y envía comandos.
+//   Pending -> las GPUs, hasta que el fence "ready" llega a seq; desde ahí está listo y
+//              la CPU puede entregarlo o descartarlo.
+//   Reading -> la GPU consumidora, hasta que el fence "released" llega a releaseValue.
+//
+//   ring     ready           released
+//   ida      outFence        auxInFence (copiado a local en la auxiliar)
+//   vuelta   returnedFence   blitFence  (copiado al backbuffer)
+//
+// Lo que cuelga de un slot (texturas, allocators, timestamps) tiene su mismo dueño.
+
+#include <windows.h>
+
+#include <d3d12.h>
+#include <d3dcompiler.h>
+#include <dxgi1_6.h>
+#include <dxgidebug.h>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+using Microsoft::WRL::ComPtr;
+
+namespace {
+
+constexpr UINT kWidth = 3440;
+constexpr UINT kHeight = 1440;
+constexpr UINT kOut = 3;   // slots de ida
+constexpr UINT kBack = 4;  // slots de vuelta
+constexpr UINT kBackbuffers = 3;
+constexpr DXGI_FORMAT kFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+constexpr double kBarSpeed = 960.0;  // px/s: entero por frame a 60 y a 80 fps
+constexpr LONG kBarWidth = 40;
+constexpr double kNoData = -1.0;
+
+// ---------------------------------------------------------------- utilidades
+
+void check(HRESULT hr, const char* what) {
+    if (FAILED(hr)) {
+        char text[256];
+        std::snprintf(text, sizeof(text), "%s: HRESULT 0x%08lX", what, static_cast<unsigned long>(hr));
+        throw std::runtime_error(text);
+    }
+}
+#define HR(expr) check((expr), #expr)
+
+int64_t qpcNow() {
+    LARGE_INTEGER v;
+    QueryPerformanceCounter(&v);
+    return v.QuadPart;
+}
+
+int64_t qpcFrequency() {
+    static const int64_t frequency = [] {
+        LARGE_INTEGER v;
+        QueryPerformanceFrequency(&v);
+        return v.QuadPart;
+    }();
+    return frequency;
+}
+
+double ticksToMs(int64_t ticks) {
+    return 1000.0 * static_cast<double>(ticks) / static_cast<double>(qpcFrequency());
+}
+
+HANDLE makeEvent(bool manualReset) {
+    HANDLE h = CreateEventW(nullptr, manualReset, FALSE, nullptr);
+    if (!h) throw std::runtime_error("CreateEvent falló");
+    return h;
+}
+
+// ---------------------------------------------------------------- argumentos
+
+struct Options {
+    std::wstring render = L"3080";
+    std::wstring aux = L"6600";
+    double workMs = 0.0;
+    double fps = 60.0;
+    double seconds = 0.0;  // 0 = hasta cerrar la ventana
+    bool vsync = true;
+    bool debug = false;
+    bool list = false;
+    std::wstring csv = L"frames.csv";
+};
+
+void printUsage() {
+    std::puts(
+        "vuelta002 [opciones]\n"
+        "  --list             lista adaptadores y sale\n"
+        "  --render <x>       dibuja y presenta: índice o parte del nombre (3080)\n"
+        "  --aux <x>          recibe y devuelve: índice o parte del nombre (6600)\n"
+        "  --trabajo <ms>     carga de cómputo por frame en la auxiliar (0)\n"
+        "  --fps <n>          ritmo base (60)\n"
+        "  --vsync <0|1>      1 = VSync (por defecto); 0 = tearing permitido, para VRR\n"
+        "  --seconds <n>      duración; 0 = hasta Esc o cerrar (0)\n"
+        "  --csv <ruta>       salida por frame (frames.csv)\n"
+        "  --debug            capa de depuración de D3D12");
+}
+
+double parseNumber(const std::wstring& text) {
+    wchar_t* end = nullptr;
+    const double value = std::wcstod(text.c_str(), &end);
+    if (text.empty() || *end != L'\0') throw std::runtime_error("argumento numérico inválido");
+    return value;
+}
+
+Options parseOptions(int argc, wchar_t** argv) {
+    Options o;
+    for (int i = 1; i < argc; ++i) {
+        const std::wstring a = argv[i];
+        auto next = [&]() -> std::wstring {
+            if (i + 1 >= argc) throw std::runtime_error("falta el valor de un argumento");
+            return argv[++i];
+        };
+        if (a == L"--render") o.render = next();
+        else if (a == L"--aux") o.aux = next();
+        else if (a == L"--trabajo") o.workMs = parseNumber(next());
+        else if (a == L"--fps") o.fps = parseNumber(next());
+        else if (a == L"--seconds") o.seconds = parseNumber(next());
+        else if (a == L"--vsync") o.vsync = parseNumber(next()) != 0.0;
+        else if (a == L"--csv") o.csv = next();
+        else if (a == L"--debug") o.debug = true;
+        else if (a == L"--list") o.list = true;
+        else {
+            printUsage();
+            throw std::runtime_error("argumento desconocido");
+        }
+    }
+    if (!(o.fps >= 1.0 && o.fps <= 1000.0)) throw std::runtime_error("--fps debe estar entre 1 y 1000");
+    if (!(o.seconds >= 0.0 && o.seconds <= 86400.0)) throw std::runtime_error("--seconds fuera de rango");
+    if (!(o.workMs >= 0.0 && o.workMs <= 100.0)) throw std::runtime_error("--trabajo debe estar entre 0 y 100");
+    return o;
+}
+
+// --------------------------------------------------------------- adaptadores
+
+struct Adapter {
+    ComPtr<IDXGIAdapter1> adapter;
+    DXGI_ADAPTER_DESC1 desc{};
+    std::vector<DXGI_OUTPUT_DESC> outputs;
+};
+
+std::vector<Adapter> listAdapters(IDXGIFactory6* factory) {
+    std::vector<Adapter> result;
+    ComPtr<IDXGIAdapter1> adapter;
+    for (UINT i = 0; factory->EnumAdapters1(i, adapter.ReleaseAndGetAddressOf()) == S_OK; ++i) {
+        Adapter a;
+        HR(adapter->GetDesc1(&a.desc));
+        if (a.desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
+        a.adapter = adapter;
+        ComPtr<IDXGIOutput> output;
+        for (UINT j = 0; adapter->EnumOutputs(j, output.ReleaseAndGetAddressOf()) == S_OK; ++j) {
+            DXGI_OUTPUT_DESC od{};
+            HR(output->GetDesc(&od));
+            a.outputs.push_back(od);
+        }
+        result.push_back(std::move(a));
+    }
+    return result;
+}
+
+DWORD outputHz(const DXGI_OUTPUT_DESC& output) {
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    return EnumDisplaySettingsW(output.DeviceName, ENUM_CURRENT_SETTINGS, &mode) ? mode.dmDisplayFrequency : 0;
+}
+
+void printAdapter(const char* role, size_t index, const Adapter& a) {
+    std::printf("%s [%zu] %ls\n", role, index, a.desc.Description);
+    if (a.outputs.empty()) std::puts("    sin salidas conectadas");
+    for (const auto& o : a.outputs) {
+        const RECT& r = o.DesktopCoordinates;
+        std::printf("    %ls  %ldx%ld en (%ld,%ld), %lu Hz\n", o.DeviceName, r.right - r.left, r.bottom - r.top,
+                    r.left, r.top, outputHz(o));
+    }
+}
+
+size_t findAdapter(const std::vector<Adapter>& adapters, const std::wstring& key) {
+    // Un número corto es un índice; "3080" o "6600" se buscan en el nombre.
+    if (key.size() == 1 && key[0] >= L'0' && key[0] <= L'9') {
+        const size_t index = static_cast<size_t>(key[0] - L'0');
+        if (index < adapters.size()) return index;
+        throw std::runtime_error("índice de adaptador inexistente");
+    }
+    for (size_t i = 0; i < adapters.size(); ++i) {
+        if (std::wcsstr(adapters[i].desc.Description, key.c_str())) return i;
+    }
+    throw std::runtime_error("no se encontró un adaptador pedido; usa --list");
+}
+
+// ------------------------------------------------------------- GPU y mensajes
+
+struct Gpu {
+    ComPtr<ID3D12Device> device;
+    ComPtr<ID3D12CommandQueue> direct;
+    ComPtr<ID3D12CommandQueue> compute;
+    ComPtr<ID3D12CommandQueue> copyOut;  // hacia la otra GPU
+    ComPtr<ID3D12CommandQueue> copyIn;   // desde la otra GPU
+    ComPtr<ID3D12InfoQueue> info;
+    UINT64 nextMessage = 0;
+};
+
+ComPtr<ID3D12CommandQueue> makeQueue(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type) {
+    D3D12_COMMAND_QUEUE_DESC desc{};
+    desc.Type = type;
+    desc.Priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH;
+    ComPtr<ID3D12CommandQueue> queue;
+    HR(device->CreateCommandQueue(&desc, IID_PPV_ARGS(&queue)));
+    return queue;
+}
+
+Gpu makeGpu(IDXGIAdapter1* adapter, bool debug) {
+    Gpu g;
+    HR(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&g.device)));
+    g.direct = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
+    g.compute = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_COMPUTE);
+    g.copyOut = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_COPY);
+    g.copyIn = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_COPY);
+    if (debug) {
+        HR(g.device.As(&g.info));
+        HR(g.info->SetMessageCountLimit(~0ull));
+        // Aviso de rendimiento esperado: el patrón se dibuja con clears de varios colores.
+        D3D12_MESSAGE_ID deny[] = {D3D12_MESSAGE_ID_CLEARRENDERTARGETVIEW_MISMATCHINGCLEARVALUE};
+        D3D12_INFO_QUEUE_FILTER filter{};
+        filter.DenyList.NumIDs = 1;
+        filter.DenyList.pIDList = deny;
+        HR(g.info->PushStorageFilter(&filter));
+    }
+    return g;
+}
+
+struct DebugCounts {
+    uint64_t errors = 0;
+    uint64_t warnings = 0;
+};
+
+void drainD3D12(Gpu& gpu, const char* name, DebugCounts& counts) {
+    if (!gpu.info) return;
+    for (const UINT64 total = gpu.info->GetNumStoredMessages(); gpu.nextMessage < total; ++gpu.nextMessage) {
+        SIZE_T size = 0;
+        if (FAILED(gpu.info->GetMessage(gpu.nextMessage, nullptr, &size))) continue;
+        std::vector<std::byte> bytes(size);
+        auto* m = reinterpret_cast<D3D12_MESSAGE*>(bytes.data());
+        if (FAILED(gpu.info->GetMessage(gpu.nextMessage, m, &size))) continue;
+        const bool error =
+            m->Severity == D3D12_MESSAGE_SEVERITY_ERROR || m->Severity == D3D12_MESSAGE_SEVERITY_CORRUPTION;
+        const bool warning = m->Severity == D3D12_MESSAGE_SEVERITY_WARNING;
+        if (!error && !warning) continue;
+        uint64_t& count = error ? counts.errors : counts.warnings;
+        if (++count <= 20) std::printf("[D3D12 %s %s] %s\n", name, error ? "ERROR" : "aviso", m->pDescription);
+    }
+}
+
+void drainDxgi(IDXGIInfoQueue* info, UINT64& next, DebugCounts& counts) {
+    if (!info) return;
+    for (const UINT64 total = info->GetNumStoredMessages(DXGI_DEBUG_DXGI); next < total; ++next) {
+        SIZE_T size = 0;
+        if (FAILED(info->GetMessage(DXGI_DEBUG_DXGI, next, nullptr, &size))) continue;
+        std::vector<std::byte> bytes(size);
+        auto* m = reinterpret_cast<DXGI_INFO_QUEUE_MESSAGE*>(bytes.data());
+        if (FAILED(info->GetMessage(DXGI_DEBUG_DXGI, next, m, &size))) continue;
+        const bool error = m->Severity == DXGI_INFO_QUEUE_MESSAGE_SEVERITY_ERROR ||
+                           m->Severity == DXGI_INFO_QUEUE_MESSAGE_SEVERITY_CORRUPTION;
+        const bool warning = m->Severity == DXGI_INFO_QUEUE_MESSAGE_SEVERITY_WARNING;
+        if (!error && !warning) continue;
+        uint64_t& count = error ? counts.errors : counts.warnings;
+        if (++count <= 20) std::printf("[DXGI %s] %s\n", error ? "ERROR" : "aviso", m->pDescription);
+    }
+}
+
+// ------------------------------------------------------- recursos y comandos
+
+D3D12_RESOURCE_DESC textureDesc(D3D12_RESOURCE_FLAGS flags, D3D12_TEXTURE_LAYOUT layout) {
+    D3D12_RESOURCE_DESC d{};
+    d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    d.Width = kWidth;
+    d.Height = kHeight;
+    d.DepthOrArraySize = 1;
+    d.MipLevels = 1;
+    d.Format = kFormat;
+    d.SampleDesc.Count = 1;
+    d.Layout = layout;
+    d.Flags = flags;
+    return d;
+}
+
+ComPtr<ID3D12Resource> makeLocalTexture(ID3D12Device* device, D3D12_RESOURCE_FLAGS flags) {
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    const auto desc = textureDesc(flags, D3D12_TEXTURE_LAYOUT_UNKNOWN);
+    ComPtr<ID3D12Resource> r;
+    HR(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr,
+                                       IID_PPV_ARGS(&r)));
+    return r;
+}
+
+D3D12_RESOURCE_BARRIER transition(ID3D12Resource* r, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = r;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    b.Transition.StateBefore = before;
+    b.Transition.StateAfter = after;
+    return b;
+}
+
+struct Commands {
+    ComPtr<ID3D12CommandAllocator> allocator;
+    ComPtr<ID3D12GraphicsCommandList> list;
+
+    void create(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type) {
+        HR(device->CreateCommandAllocator(type, IID_PPV_ARGS(&allocator)));
+        HR(device->CreateCommandList(0, type, allocator.Get(), nullptr, IID_PPV_ARGS(&list)));
+        HR(list->Close());
+    }
+    // Quien llama garantiza que la GPU terminó con el uso anterior.
+    void begin() {
+        HR(allocator->Reset());
+        HR(list->Reset(allocator.Get(), nullptr));
+    }
+    void submit(ID3D12CommandQueue* queue) {
+        HR(list->Close());
+        ID3D12CommandList* lists[] = {list.Get()};
+        queue->ExecuteCommandLists(1, lists);
+    }
+};
+
+// Dos timestamps por entrada.
+class GpuTimer {
+public:
+    void create(ID3D12Device* device, ID3D12CommandQueue* queue, UINT count) {
+        const bool copy = queue->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_COPY;
+        D3D12_FEATURE_DATA_D3D12_OPTIONS3 options{};
+        HR(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS3, &options, sizeof(options)));
+        if (copy && !options.CopyQueueTimestampQueriesSupported) {
+            std::puts("AVISO: sin timestamps en una cola COPY");
+            return;
+        }
+        HR(queue->GetTimestampFrequency(&frequency_));
+        D3D12_QUERY_HEAP_DESC qd{};
+        qd.Type = copy ? D3D12_QUERY_HEAP_TYPE_COPY_QUEUE_TIMESTAMP : D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+        qd.Count = count * 2;
+        HR(device->CreateQueryHeap(&qd, IID_PPV_ARGS(&heap_)));
+        D3D12_HEAP_PROPERTIES hp{};
+        hp.Type = D3D12_HEAP_TYPE_READBACK;
+        D3D12_RESOURCE_DESC rd{};
+        rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        rd.Width = count * 2 * sizeof(UINT64);
+        rd.Height = 1;
+        rd.DepthOrArraySize = 1;
+        rd.MipLevels = 1;
+        rd.SampleDesc.Count = 1;
+        rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        HR(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                               IID_PPV_ARGS(&readback_)));
+        void* p = nullptr;
+        HR(readback_->Map(0, nullptr, &p));
+        data_ = static_cast<const UINT64*>(p);
+    }
+    void start(ID3D12GraphicsCommandList* list, UINT i) {
+        if (data_) list->EndQuery(heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, i * 2);
+    }
+    void stop(ID3D12GraphicsCommandList* list, UINT i) {
+        if (!data_) return;
+        list->EndQuery(heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, i * 2 + 1);
+        list->ResolveQueryData(heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, i * 2, 2, readback_.Get(),
+                               i * 2 * sizeof(UINT64));
+    }
+    // Las lecturas, solo cuando el fence de esa entrada ya señaló.
+    UINT64 startTicks(UINT i) const { return data_ ? data_[i * 2] : 0; }
+    double toMs(UINT64 ticks) const { return 1000.0 * static_cast<double>(ticks) / static_cast<double>(frequency_); }
+    double readMs(UINT i) const {
+        if (!data_ || data_[i * 2 + 1] < data_[i * 2]) return kNoData;
+        return toMs(data_[i * 2 + 1] - data_[i * 2]);
+    }
+
+private:
+    ComPtr<ID3D12QueryHeap> heap_;
+    ComPtr<ID3D12Resource> readback_;
+    const UINT64* data_ = nullptr;
+    UINT64 frequency_ = 1;
+};
+
+// -------------------------------------------------------------------- patrón
+
+void addDigit(std::vector<D3D12_RECT>& rects, int digit, LONG x, LONG y) {
+    constexpr LONG w = 80, h = 160, t = 16;
+    // Bits: arriba, sup. izq., sup. der., medio, inf. izq., inf. der., abajo
+    constexpr std::array<unsigned, 10> kSegments = {0b1110111, 0b0100100, 0b1011101, 0b1101101, 0b0101110,
+                                                    0b1101011, 0b1111011, 0b0100101, 0b1111111, 0b1101111};
+    const std::array<D3D12_RECT, 7> r = {{{x, y, x + w, y + t},
+                                          {x, y, x + t, y + h / 2},
+                                          {x + w - t, y, x + w, y + h / 2},
+                                          {x, y + h / 2 - t / 2, x + w, y + h / 2 + t / 2},
+                                          {x, y + h / 2, x + t, y + h},
+                                          {x + w - t, y + h / 2, x + w, y + h},
+                                          {x, y + h - t, x + w, y + h}}};
+    for (size_t i = 0; i < r.size(); ++i) {
+        if (kSegments[static_cast<size_t>(digit)] & (1u << i)) rects.push_back(r[i]);
+    }
+}
+
+// -------------------------------------------------------------------- rings
+
+UINT64 completed(ID3D12Fence* fence) {
+    const UINT64 value = fence->GetCompletedValue();
+    // UINT64_MAX significa dispositivo perdido, no trabajo terminado.
+    if (value == UINT64_MAX) throw std::runtime_error("fence perdido");
+    return value;
+}
+
+enum class SlotState { Free, Filling, Pending, Reading };
+
+struct Slot {
+    SlotState state = SlotState::Free;
+    UINT64 seq = 0;           // valor del fence "ready" que lo completa
+    UINT64 releaseValue = 0;  // valor del fence "released" que lo libera
+    size_t frame = 0;
+};
+
+// Un productor y un consumidor. Solo se descarta un slot ya terminado por la GPU.
+// onDrop(slot, frame) corre con el mutex tomado y debe ser breve.
+template <UINT N>
+class Ring {
+public:
+    void create(ID3D12Fence* ready, ID3D12Fence* released) {
+        ready_ = ready;
+        released_ = released;
+        published_ = makeEvent(false);
+    }
+    HANDLE published() const { return published_; }
+
+    // Slot en Filling: uno libre o, si no hay, el listo más viejo. -1 si las GPUs usan todos.
+    template <class F>
+    int acquire(F&& onDrop) {
+        std::lock_guard lock(mutex_);
+        const UINT64 released = completed(released_);
+        const UINT64 ready = completed(ready_);
+        int chosen = -1;
+        for (UINT i = 0; i < N; ++i) {
+            Slot& s = slots_[i];
+            if (s.state == SlotState::Reading && released >= s.releaseValue) s.state = SlotState::Free;
+            if (s.state == SlotState::Free && chosen < 0) chosen = static_cast<int>(i);
+        }
+        if (chosen < 0) {
+            for (UINT i = 0; i < N; ++i) {
+                const Slot& s = slots_[i];
+                if (s.state != SlotState::Pending || s.seq > ready) continue;
+                if (chosen < 0 || s.seq < slots_[static_cast<UINT>(chosen)].seq) chosen = static_cast<int>(i);
+            }
+            if (chosen < 0) return -1;
+            onDrop(static_cast<UINT>(chosen), slots_[static_cast<UINT>(chosen)].frame);
+        }
+        slots_[static_cast<UINT>(chosen)].state = SlotState::Filling;
+        return chosen;
+    }
+
+    void publish(UINT i, UINT64 seq, size_t frame) {
+        {
+            std::lock_guard lock(mutex_);
+            slots_[i] = {SlotState::Pending, seq, 0, frame};
+        }
+        SetEvent(published_);
+    }
+
+    // Pasa a Reading el listo más nuevo y descarta los anteriores. Queda libre cuando
+    // "released" llega a releaseValue.
+    template <class F>
+    bool takeNewest(UINT64 releaseValue, UINT& slot, Slot& taken, F&& onDrop) {
+        std::lock_guard lock(mutex_);
+        const UINT64 ready = completed(ready_);
+        int newest = -1;
+        for (UINT i = 0; i < N; ++i) {
+            if (slots_[i].state != SlotState::Pending || slots_[i].seq > ready) continue;
+            int older = static_cast<int>(i);
+            if (newest < 0 || slots_[i].seq > slots_[static_cast<UINT>(newest)].seq) std::swap(older, newest);
+            if (older < 0) continue;
+            Slot& s = slots_[static_cast<UINT>(older)];
+            onDrop(static_cast<UINT>(older), s.frame);
+            s.state = SlotState::Free;
+        }
+        if (newest < 0) return false;
+        slot = static_cast<UINT>(newest);
+        slots_[slot].state = SlotState::Reading;
+        slots_[slot].releaseValue = releaseValue;
+        taken = slots_[slot];
+        return true;
+    }
+
+    // Señala el evento cuando algún slot en uso por las GPUs pueda cambiar de estado.
+    void notifyProgress(HANDLE event, bool includeReleases) {
+        std::lock_guard lock(mutex_);
+        UINT64 pending = UINT64_MAX, release = UINT64_MAX;
+        for (const Slot& s : slots_) {
+            if (s.state == SlotState::Pending) pending = std::min(pending, s.seq);
+            if (s.state == SlotState::Reading) release = std::min(release, s.releaseValue);
+        }
+        if (pending != UINT64_MAX) HR(ready_->SetEventOnCompletion(pending, event));
+        if (includeReleases && release != UINT64_MAX) HR(released_->SetEventOnCompletion(release, event));
+    }
+
+private:
+    std::mutex mutex_;
+    std::array<Slot, N> slots_;
+    ID3D12Fence* ready_ = nullptr;
+    ID3D12Fence* released_ = nullptr;
+    HANDLE published_ = nullptr;
+};
+
+// ---------------------------------------------------------- carga de cómputo
+
+// Ocupa la GPU un tiempo parecido al pedido. No toca la imagen.
+class Workload {
+public:
+    void create(const Gpu& gpu, double targetMs) {
+        targetMs_ = targetMs;
+        if (!enabled()) return;
+        static constexpr char source[] =
+            "cbuffer C : register(b0) { uint iterations; };\n"
+            "RWByteAddressBuffer result : register(u0);\n"
+            "[numthreads(64, 1, 1)] void main(uint3 id : SV_DispatchThreadID) {\n"
+            "  float4 v = float4(id.x, 1, 2, 3) * 0.001;\n"
+            "  [loop] for (uint i = 0; i < iterations; ++i) v = mad(v, 0.999, v.yzwx * 0.0005 + 0.25);\n"
+            "  result.Store((id.x & 1023) * 4, asuint(dot(v, 1)));\n"
+            "}\n";
+        ComPtr<ID3DBlob> code, errors;
+        HR(D3DCompile(source, sizeof(source) - 1, nullptr, nullptr, nullptr, "main", "cs_5_0",
+                      D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors));
+        D3D12_ROOT_PARAMETER params[2]{};
+        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        params[0].Constants.Num32BitValues = 1;
+        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
+        D3D12_ROOT_SIGNATURE_DESC rs{};
+        rs.NumParameters = 2;
+        rs.pParameters = params;
+        ComPtr<ID3DBlob> blob;
+        HR(D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors));
+        HR(gpu.device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&root_)));
+        D3D12_COMPUTE_PIPELINE_STATE_DESC pd{};
+        pd.pRootSignature = root_.Get();
+        pd.CS = {code->GetBufferPointer(), code->GetBufferSize()};
+        HR(gpu.device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&pipeline_)));
+        D3D12_HEAP_PROPERTIES hp{};
+        hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC rd{};
+        rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        rd.Width = 4096;
+        rd.Height = 1;
+        rd.DepthOrArraySize = 1;
+        rd.MipLevels = 1;
+        rd.SampleDesc.Count = 1;
+        rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        HR(gpu.device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COMMON, nullptr,
+                                               IID_PPV_ARGS(&result_)));
+    }
+    bool enabled() const { return targetMs_ > 0.0; }
+    void record(ID3D12GraphicsCommandList* list) const {
+        if (!enabled()) return;
+        list->SetComputeRootSignature(root_.Get());
+        list->SetPipelineState(pipeline_.Get());
+        list->SetComputeRoot32BitConstant(0, iterations_, 0);
+        list->SetComputeRootUnorderedAccessView(1, result_->GetGPUVirtualAddress());
+        list->Dispatch(1024, 1, 1);
+    }
+    // Corrige la carga con lo medido: los relojes de la GPU cambian durante la corrida.
+    // La medida llega con uno o dos frames de retraso: en marcha, gain debe ser pequeño.
+    void adjust(double measuredMs, double gain) {
+        if (!enabled() || measuredMs <= 0.0) return;
+        const double factor = 1.0 + gain * (std::clamp(targetMs_ / measuredMs, 0.25, 4.0) - 1.0);
+        iterations_ = static_cast<UINT>(std::clamp(iterations_ * factor, 16.0, 50'000'000.0));
+    }
+
+private:
+    double targetMs_ = 0.0;
+    std::atomic<UINT> iterations_{500};
+    ComPtr<ID3D12RootSignature> root_;
+    ComPtr<ID3D12PipelineState> pipeline_;
+    ComPtr<ID3D12Resource> result_;
+};
+
+// --------------------------------------------------------------------- app
+
+enum class FrameStatus : uint8_t { NotPresented, Presented, DroppedOut, DroppedBack, Skipped };
+
+struct FrameRecord {
+    FrameStatus status = FrameStatus::NotPresented;
+    double drawIntervalMs = kNoData;  // entre comienzos de dibujo, reloj de la GPU principal
+    double drawMs = kNoData;
+    double outRenderMs = kNoData;
+    double outAuxMs = kNoData;
+    double workMs = kNoData;
+    double backAuxMs = kNoData;
+    double backRenderMs = kNoData;
+    double startAtMs = kNoData;
+    double presentAtMs = kNoData;
+    double latencyMs = kNoData;
+    double intervalMs = kNoData;
+};
+
+class App {
+public:
+    explicit App(const Options& options) : options_(options) { stopEvent_ = makeEvent(true); }
+    App(const App&) = delete;
+    App& operator=(const App&) = delete;
+
+    int run();
+
+private:
+    void createDevices();
+    void createTransport();
+    void createWindow();
+    void createSwapchain();
+    void createFrameResources();
+    void calibrateWorkload();
+    void drawPattern(ID3D12GraphicsCommandList* list, UINT slot, uint64_t frame);
+    void produce();
+    void generate();
+    void present();
+    void harvestOut(UINT slot, size_t frame);
+    void harvestBack(UINT slot, size_t frame);
+    bool waitFence(ID3D12Fence* fence, UINT64 value, HANDLE event);
+    void waitIdle(ID3D12Device* device, ID3D12CommandQueue* queue);
+    void requestStop() {
+        stop_ = true;
+        SetEvent(stopEvent_);
+    }
+    void drainMessages();
+    void writeCsv() const;
+    void printSummary() const;
+    static LRESULT CALLBACK windowProc(HWND, UINT, WPARAM, LPARAM);
+
+    template <class F>
+    void guarded(const char* name, F&& body) {
+        try {
+            body();
+        } catch (const std::exception& e) {
+            std::printf("ERROR en %s: %s\n", name, e.what());
+            for (const Gpu* g : {&render_, &aux_}) {
+                const HRESULT reason = g->device->GetDeviceRemovedReason();
+                if (FAILED(reason)) std::printf("  dispositivo perdido: 0x%08lX\n", static_cast<unsigned long>(reason));
+            }
+            failed_ = true;
+            requestStop();
+        }
+    }
+
+    Options options_;
+    ComPtr<IDXGIFactory6> factory_;
+    ComPtr<IDXGIInfoQueue> dxgiInfo_;
+    UINT64 dxgiNext_ = 0;
+    DebugCounts debugCounts_;
+    Gpu render_, aux_;
+    ComPtr<ID3D12CommandQueue> presentQueue_;  // DIRECT aparte en la GPU principal
+    RECT windowRect_{0, 0, static_cast<LONG>(kWidth), static_cast<LONG>(kHeight)};
+    HWND window_ = nullptr;
+
+    // Un heap entre adaptadores por sentido.
+    ComPtr<ID3D12Heap> outHeapOnRender_, outHeapOnAux_, backHeapOnRender_, backHeapOnAux_;
+    std::array<ComPtr<ID3D12Resource>, kOut> outOnRender_, outOnAux_;
+    std::array<ComPtr<ID3D12Resource>, kBack> backOnRender_, backOnAux_;
+
+    // Fences en el orden del recorrido. Solo dos cruzan de GPU.
+    ComPtr<ID3D12Fence> drawFence_;                      // render: dibujo terminado
+    ComPtr<ID3D12Fence> outFence_, outFenceOnAux_;       // render -> aux: ida escrita en el heap
+    ComPtr<ID3D12Fence> auxInFence_;                     // aux: ida copiada a local; libera el slot de ida
+    ComPtr<ID3D12Fence> workFence_;                      // aux: carga terminada
+    ComPtr<ID3D12Fence> backFence_, backFenceOnRender_;  // aux -> render: vuelta escrita en el heap
+    ComPtr<ID3D12Fence> returnedFence_;                  // render: vuelta copiada a local
+    ComPtr<ID3D12Fence> blitFence_;                      // render: blit terminado; libera el slot de vuelta
+
+    Ring<kOut> outRing_;    // hilo render -> hilo generador
+    Ring<kBack> backRing_;  // hilo generador -> hilo presentador
+
+    // Por slot de ida.
+    std::array<ComPtr<ID3D12Resource>, kOut> targets_;
+    ComPtr<ID3D12DescriptorHeap> rtvHeap_;
+    UINT rtvStep_ = 0;
+    std::array<Commands, kOut> drawCommands_, outCommands_;
+    GpuTimer drawTimer_, outTimer_;
+    std::vector<D3D12_RECT> digitRects_;
+
+    // Por slot de vuelta: vive desde que el generador lo toma hasta que termina el blit.
+    std::array<ComPtr<ID3D12Resource>, kBack> auxTextures_, returnedTextures_;
+    std::array<Commands, kBack> auxInCommands_, workCommands_, backCommands_, returnCommands_, blitCommands_;
+    GpuTimer auxInTimer_, workTimer_, backTimer_, returnTimer_;
+    Workload workload_;
+
+    ComPtr<IDXGISwapChain3> swapchain_;
+    std::array<ComPtr<ID3D12Resource>, kBackbuffers> backbuffers_;
+    HANDLE latencyWaitable_ = nullptr;
+    bool tearing_ = false;
+
+    std::vector<FrameRecord> records_;      // tamaño fijo; cada entrada la escribe el dueño del frame
+    std::vector<UINT64> drawStartTicks_;    // igual que records_
+    std::atomic<size_t> frameCount_{0};
+    int64_t startQpc_ = 0;
+    FILE* csvFile_ = nullptr;
+
+    std::atomic<bool> stop_{false}, failed_{false};
+    HANDLE stopEvent_ = nullptr;
+};
+
+void App::createDevices() {
+    if (options_.debug) {
+        ComPtr<ID3D12Debug> debug;
+        HR(D3D12GetDebugInterface(IID_PPV_ARGS(&debug)));
+        debug->EnableDebugLayer();
+        HR(DXGIGetDebugInterface1(0, IID_PPV_ARGS(&dxgiInfo_)));
+        HR(dxgiInfo_->SetMessageCountLimit(DXGI_DEBUG_DXGI, ~0ull));
+    }
+    HR(CreateDXGIFactory2(options_.debug ? DXGI_CREATE_FACTORY_DEBUG : 0, IID_PPV_ARGS(&factory_)));
+    const auto adapters = listAdapters(factory_.Get());
+    const size_t r = findAdapter(adapters, options_.render);
+    const size_t x = findAdapter(adapters, options_.aux);
+    if (r == x) throw std::runtime_error("--render y --aux deben ser adaptadores distintos");
+    printAdapter("DIBUJA Y PRESENTA", r, adapters[r]);
+    printAdapter("AUXILIAR         ", x, adapters[x]);
+    if (adapters[r].outputs.empty()) {
+        std::puts("AVISO: el monitor no está en la GPU que presenta; estos tiempos de pantalla no valen como medición.");
+    } else {
+        windowRect_ = adapters[r].outputs[0].DesktopCoordinates;
+    }
+    const LONG w = windowRect_.right - windowRect_.left, h = windowRect_.bottom - windowRect_.top;
+    if (w != static_cast<LONG>(kWidth) || h != static_cast<LONG>(kHeight)) {
+        std::printf("AVISO: la salida es %ldx%ld; la imagen de %ux%u se escalará.\n", w, h, kWidth, kHeight);
+    }
+    render_ = makeGpu(adapters[r].adapter.Get(), options_.debug);
+    aux_ = makeGpu(adapters[x].adapter.Get(), options_.debug);
+    presentQueue_ = makeQueue(render_.device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
+}
+
+void App::createTransport() {
+    const auto desc = textureDesc(D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER, D3D12_TEXTURE_LAYOUT_ROW_MAJOR);
+    const auto ri = render_.device->GetResourceAllocationInfo(0, 1, &desc);
+    const auto xi = aux_.device->GetResourceAllocationInfo(0, 1, &desc);
+    if (ri.SizeInBytes == UINT64_MAX || xi.SizeInBytes == UINT64_MAX) {
+        throw std::runtime_error("un driver rechaza la textura row-major entre adaptadores");
+    }
+    const UINT64 alignment = std::max(ri.Alignment, xi.Alignment);
+    const UINT64 stride = (std::max(ri.SizeInBytes, xi.SizeInBytes) + alignment - 1) / alignment * alignment;
+
+    auto createHeap = [&](UINT slots, ComPtr<ID3D12Heap>& onRender, ComPtr<ID3D12Heap>& onAux) {
+        D3D12_HEAP_DESC hd{};
+        hd.SizeInBytes = stride * slots;
+        hd.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
+        hd.Alignment = alignment;
+        hd.Flags = D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER;
+        HR(render_.device->CreateHeap(&hd, IID_PPV_ARGS(&onRender)));
+        HANDLE handle = nullptr;
+        HR(render_.device->CreateSharedHandle(onRender.Get(), nullptr, GENERIC_ALL, nullptr, &handle));
+        const HRESULT hr = aux_.device->OpenSharedHandle(handle, IID_PPV_ARGS(&onAux));
+        CloseHandle(handle);
+        check(hr, "aux: OpenSharedHandle(heap)");
+    };
+    createHeap(kOut, outHeapOnRender_, outHeapOnAux_);
+    createHeap(kBack, backHeapOnRender_, backHeapOnAux_);
+
+    auto place = [&](const Gpu& gpu, ID3D12Heap* heap, UINT index, ComPtr<ID3D12Resource>& resource) {
+        HR(gpu.device->CreatePlacedResource(heap, stride * index, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr,
+                                            IID_PPV_ARGS(&resource)));
+    };
+    for (UINT i = 0; i < kOut; ++i) {
+        place(render_, outHeapOnRender_.Get(), i, outOnRender_[i]);
+        place(aux_, outHeapOnAux_.Get(), i, outOnAux_[i]);
+    }
+    for (UINT i = 0; i < kBack; ++i) {
+        place(render_, backHeapOnRender_.Get(), i, backOnRender_[i]);
+        place(aux_, backHeapOnAux_.Get(), i, backOnAux_[i]);
+    }
+
+    auto shareFence = [](Gpu& owner, Gpu& other, ComPtr<ID3D12Fence>& onOwner, ComPtr<ID3D12Fence>& onOther) {
+        HR(owner.device->CreateFence(0, D3D12_FENCE_FLAG_SHARED | D3D12_FENCE_FLAG_SHARED_CROSS_ADAPTER,
+                                     IID_PPV_ARGS(&onOwner)));
+        HANDLE h = nullptr;
+        HR(owner.device->CreateSharedHandle(onOwner.Get(), nullptr, GENERIC_ALL, nullptr, &h));
+        const HRESULT result = other.device->OpenSharedHandle(h, IID_PPV_ARGS(&onOther));
+        CloseHandle(h);
+        check(result, "OpenSharedHandle(fence)");
+    };
+    shareFence(render_, aux_, outFence_, outFenceOnAux_);
+    shareFence(aux_, render_, backFence_, backFenceOnRender_);
+    for (ID3D12Fence** f : {drawFence_.GetAddressOf(), returnedFence_.GetAddressOf(), blitFence_.GetAddressOf()}) {
+        HR(render_.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(f)));
+    }
+    for (ID3D12Fence** f : {auxInFence_.GetAddressOf(), workFence_.GetAddressOf()}) {
+        HR(aux_.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(f)));
+    }
+    outRing_.create(outFenceOnAux_.Get(), auxInFence_.Get());
+    backRing_.create(returnedFence_.Get(), blitFence_.Get());
+}
+
+LRESULT CALLBACK App::windowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
+    if (message == WM_NCCREATE) {
+        const auto* cs = reinterpret_cast<const CREATESTRUCTW*>(lp);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+    }
+    auto* app = reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    // Cerrar solo pide parar: la ventana debe sobrevivir a la swapchain.
+    if (app && (message == WM_CLOSE || (message == WM_KEYDOWN && wp == VK_ESCAPE))) {
+        app->requestStop();
+        return 0;
+    }
+    if (message == WM_SETCURSOR) {
+        SetCursor(nullptr);
+        return TRUE;
+    }
+    return DefWindowProcW(hwnd, message, wp, lp);
+}
+
+void App::createWindow() {
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = windowProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"vuelta002";
+    if (!RegisterClassW(&wc)) throw std::runtime_error("RegisterClass falló");
+    window_ = CreateWindowExW(0, wc.lpszClassName, L"vuelta002", WS_POPUP, windowRect_.left, windowRect_.top,
+                              windowRect_.right - windowRect_.left, windowRect_.bottom - windowRect_.top, nullptr,
+                              nullptr, wc.hInstance, this);
+    if (!window_) throw std::runtime_error("CreateWindow falló");
+}
+
+void App::createSwapchain() {
+    BOOL allowTearing = FALSE;
+    if (FAILED(factory_->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowTearing, sizeof(allowTearing)))) {
+        allowTearing = FALSE;
+    }
+    tearing_ = allowTearing && !options_.vsync;
+
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    d.Width = kWidth;
+    d.Height = kHeight;
+    d.Format = kFormat;
+    d.SampleDesc.Count = 1;
+    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    d.BufferCount = kBackbuffers;
+    d.Scaling = DXGI_SCALING_STRETCH;
+    d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    d.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+    if (tearing_) d.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+    ComPtr<IDXGISwapChain1> sc;
+    HR(factory_->CreateSwapChainForHwnd(presentQueue_.Get(), window_, &d, nullptr, nullptr, &sc));
+    HR(factory_->MakeWindowAssociation(window_, DXGI_MWA_NO_ALT_ENTER));
+    HR(sc.As(&swapchain_));
+    HR(swapchain_->SetMaximumFrameLatency(1));
+    latencyWaitable_ = swapchain_->GetFrameLatencyWaitableObject();
+    if (!latencyWaitable_) throw std::runtime_error("la swapchain no dio objeto waitable");
+    for (UINT i = 0; i < kBackbuffers; ++i) HR(swapchain_->GetBuffer(i, IID_PPV_ARGS(&backbuffers_[i])));
+}
+
+void App::createFrameResources() {
+    ID3D12Device* rd = render_.device.Get();
+    ID3D12Device* xd = aux_.device.Get();
+    D3D12_DESCRIPTOR_HEAP_DESC hd{};
+    hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+    hd.NumDescriptors = kOut;
+    HR(rd->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&rtvHeap_)));
+    rtvStep_ = rd->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+    for (UINT i = 0; i < kOut; ++i) {
+        targets_[i] = makeLocalTexture(rd, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+        D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtvHeap_->GetCPUDescriptorHandleForHeapStart();
+        rtv.ptr += static_cast<SIZE_T>(i) * rtvStep_;
+        rd->CreateRenderTargetView(targets_[i].Get(), nullptr, rtv);
+        drawCommands_[i].create(rd, D3D12_COMMAND_LIST_TYPE_DIRECT);
+        outCommands_[i].create(rd, D3D12_COMMAND_LIST_TYPE_COPY);
+    }
+    for (UINT i = 0; i < kBack; ++i) {
+        auxTextures_[i] = makeLocalTexture(xd, D3D12_RESOURCE_FLAG_NONE);
+        returnedTextures_[i] = makeLocalTexture(rd, D3D12_RESOURCE_FLAG_NONE);
+        auxInCommands_[i].create(xd, D3D12_COMMAND_LIST_TYPE_COPY);
+        workCommands_[i].create(xd, D3D12_COMMAND_LIST_TYPE_COMPUTE);
+        backCommands_[i].create(xd, D3D12_COMMAND_LIST_TYPE_COPY);
+        returnCommands_[i].create(rd, D3D12_COMMAND_LIST_TYPE_COPY);
+        blitCommands_[i].create(rd, D3D12_COMMAND_LIST_TYPE_DIRECT);
+    }
+    drawTimer_.create(rd, render_.direct.Get(), kOut);
+    outTimer_.create(rd, render_.copyOut.Get(), kOut);
+    auxInTimer_.create(xd, aux_.copyIn.Get(), kBack);
+    workTimer_.create(xd, aux_.compute.Get(), kBack);
+    backTimer_.create(xd, aux_.copyOut.Get(), kBack);
+    returnTimer_.create(rd, render_.copyIn.Get(), kBack);
+    workload_.create(aux_, options_.workMs);
+    digitRects_.reserve(20 * 7);
+
+    // Reservado antes de empezar: sin asignaciones por frame. Sin --seconds, hasta una hora.
+    const double seconds = options_.seconds > 0.0 ? options_.seconds + 5.0 : 3600.0;
+    records_.resize(static_cast<size_t>(seconds * options_.fps) + 1);
+    drawStartTicks_.resize(records_.size());
+}
+
+void App::calibrateWorkload() {
+    if (!workload_.enabled()) return;
+    double measured = 0.0;
+    for (int i = 0; i < 60; ++i) {
+        Commands& c = workCommands_[0];
+        c.begin();
+        workTimer_.start(c.list.Get(), 0);
+        workload_.record(c.list.Get());
+        workTimer_.stop(c.list.Get(), 0);
+        c.submit(aux_.compute.Get());
+        waitIdle(aux_.device.Get(), aux_.compute.Get());
+        measured = workTimer_.readMs(0);
+        workload_.adjust(measured, 1.0);
+    }
+    std::printf("carga en la auxiliar: pedida %.2f ms, última calibración %.2f ms\n", options_.workMs, measured);
+}
+
+void App::drawPattern(ID3D12GraphicsCommandList* list, UINT slot, uint64_t frame) {
+    D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtvHeap_->GetCPUDescriptorHandleForHeapStart();
+    rtv.ptr += static_cast<SIZE_T>(slot) * rtvStep_;
+    auto toTarget = transition(targets_[slot].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    list->ResourceBarrier(1, &toTarget);
+
+    constexpr float background[] = {0.05f, 0.05f, 0.08f, 1.0f};
+    constexpr float white[] = {1.0f, 1.0f, 1.0f, 1.0f};
+    constexpr float yellow[] = {1.0f, 0.8f, 0.1f, 1.0f};
+    list->ClearRenderTargetView(rtv, background, 0, nullptr);
+
+    // La posición sale del número de frame: un descarte se ve como un salto.
+    const auto travelled = static_cast<uint64_t>(static_cast<double>(frame) * kBarSpeed / options_.fps + 0.5);
+    const LONG x = static_cast<LONG>(travelled % kWidth);
+    const LONG right = x + kBarWidth;
+    const D3D12_RECT bar[2] = {{x, 0, std::min(right, static_cast<LONG>(kWidth)), static_cast<LONG>(kHeight)},
+                               {0, 0, right - static_cast<LONG>(kWidth), static_cast<LONG>(kHeight)}};
+    list->ClearRenderTargetView(rtv, white, right > static_cast<LONG>(kWidth) ? 2 : 1, bar);
+
+    digitRects_.clear();
+    uint64_t rest = frame;
+    LONG digitX = 900;
+    do {
+        addDigit(digitRects_, static_cast<int>(rest % 10), digitX, 80);
+        rest /= 10;
+        digitX -= 110;
+    } while (rest && digitX > 0);
+    list->ClearRenderTargetView(rtv, yellow, static_cast<UINT>(digitRects_.size()), digitRects_.data());
+
+    auto toCommon = transition(targets_[slot].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COMMON);
+    list->ResourceBarrier(1, &toCommon);
+}
+
+bool App::waitFence(ID3D12Fence* fence, UINT64 value, HANDLE event) {
+    while (completed(fence) < value) {
+        HR(fence->SetEventOnCompletion(value, event));
+        const HANDLE handles[] = {stopEvent_, event};
+        if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return false;
+    }
+    return true;
+}
+
+// Solo cuando outFence completó el slot.
+void App::harvestOut(UINT slot, size_t frame) {
+    records_[frame].outRenderMs = outTimer_.readMs(slot);
+    records_[frame].drawMs = drawTimer_.readMs(slot);
+    drawStartTicks_[frame] = drawTimer_.startTicks(slot);
+}
+
+// Solo cuando returnedFence completó el slot: implica todas las etapas anteriores.
+void App::harvestBack(UINT slot, size_t frame) {
+    FrameRecord& r = records_[frame];
+    r.outAuxMs = auxInTimer_.readMs(slot);
+    r.backAuxMs = backTimer_.readMs(slot);
+    r.backRenderMs = returnTimer_.readMs(slot);
+    if (workload_.enabled()) {
+        r.workMs = workTimer_.readMs(slot);
+        workload_.adjust(r.workMs, 0.1);
+    }
+}
+
+// Hilo render. Su cola DIRECT no espera ningún fence: la ida sale por otra cola.
+void App::produce() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (!timer) throw std::runtime_error("CreateWaitableTimerEx falló");
+    const double period = static_cast<double>(qpcFrequency()) / options_.fps;
+    const int64_t spin = qpcFrequency() / 1000;  // el último ms se espera activamente
+    UINT64 seq = 0;
+
+    for (size_t frame = 0; !stop_; ++frame) {
+        if (frame >= records_.size()) {
+            std::puts("registro lleno: se termina la corrida");
+            requestStop();
+            break;
+        }
+        const int64_t deadline = startQpc_ + static_cast<int64_t>(static_cast<double>(frame) * period);
+        const int64_t remaining = deadline - qpcNow();
+        if (remaining > spin) {
+            LARGE_INTEGER due;
+            due.QuadPart = -((remaining - spin) * 10'000'000 / qpcFrequency());
+            SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
+            const HANDLE handles[] = {stopEvent_, timer};
+            if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) break;
+        }
+        while (qpcNow() < deadline) YieldProcessor();
+
+        const int64_t start = qpcNow();
+        // Más de un periodo tarde: se salta el frame en vez de acumular atraso.
+        const bool late = static_cast<double>(start - deadline) > period;
+        const int acquired = late ? -1 : outRing_.acquire([this](UINT slot, size_t old) {
+            harvestOut(slot, old);
+            records_[old].status = FrameStatus::DroppedOut;
+        });
+        if (acquired < 0) {
+            records_[frame].status = FrameStatus::Skipped;
+            frameCount_ = frame + 1;
+            continue;
+        }
+        const UINT i = static_cast<UINT>(acquired);
+        ++seq;
+        records_[frame].startAtMs = ticksToMs(start - startQpc_);
+
+        Commands& draw = drawCommands_[i];
+        draw.begin();
+        drawTimer_.start(draw.list.Get(), i);
+        drawPattern(draw.list.Get(), i, frame);
+        drawTimer_.stop(draw.list.Get(), i);
+        draw.submit(render_.direct.Get());
+        HR(render_.direct->Signal(drawFence_.Get(), seq));
+
+        Commands& out = outCommands_[i];
+        out.begin();
+        outTimer_.start(out.list.Get(), i);
+        out.list->CopyResource(outOnRender_[i].Get(), targets_[i].Get());
+        outTimer_.stop(out.list.Get(), i);
+        HR(render_.copyOut->Wait(drawFence_.Get(), seq));
+        out.submit(render_.copyOut.Get());
+        HR(render_.copyOut->Signal(outFence_.Get(), seq));
+
+        frameCount_ = frame + 1;
+        outRing_.publish(i, seq, frame);
+    }
+    CloseHandle(timer);
+}
+
+// Hilo generador. Toma siempre el frame más nuevo y encadena en GPU el resto del
+// recorrido. No empieza el frame N hasta que N-1 llegó a la auxiliar y N-2 volvió a la
+// principal: como mucho dos en vuelo, para no acumular cola.
+void App::generate() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    const HANDLE fenceEvent = makeEvent(false);
+    const HANDLE progress = makeEvent(false);
+    const auto dropBack = [this](UINT slot, size_t old) {
+        harvestBack(slot, old);
+        records_[old].status = FrameStatus::DroppedBack;
+    };
+
+    for (UINT64 seq = 1; !stop_; ++seq) {
+        if (!waitFence(auxInFence_.Get(), seq - 1, fenceEvent)) return;
+        if (seq > 2 && !waitFence(returnedFence_.Get(), seq - 2, fenceEvent)) return;
+
+        // Primero el slot de vuelta; el de ida se elige al final para que sea el más nuevo.
+        int back = -1;
+        while ((back = backRing_.acquire(dropBack)) < 0) {
+            backRing_.notifyProgress(progress, true);
+            const HANDLE handles[] = {stopEvent_, progress};
+            if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return;
+        }
+        const UINT b = static_cast<UINT>(back);
+
+        UINT a = 0;
+        Slot in;
+        while (!outRing_.takeNewest(seq, a, in, [this](UINT slot, size_t old) {
+            harvestOut(slot, old);
+            records_[old].status = FrameStatus::DroppedOut;
+        })) {
+            outRing_.notifyProgress(progress, false);
+            const HANDLE handles[] = {stopEvent_, outRing_.published(), progress};
+            if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return;
+        }
+        harvestOut(a, in.frame);
+
+        // 1. Heap -> local de la auxiliar. auxInFence libera el slot de ida.
+        Commands& auxIn = auxInCommands_[b];
+        auxIn.begin();
+        auxInTimer_.start(auxIn.list.Get(), b);
+        auxIn.list->CopyResource(auxTextures_[b].Get(), outOnAux_[a].Get());
+        auxInTimer_.stop(auxIn.list.Get(), b);
+        HR(aux_.copyIn->Wait(outFenceOnAux_.Get(), in.seq));
+        auxIn.submit(aux_.copyIn.Get());
+        HR(aux_.copyIn->Signal(auxInFence_.Get(), seq));
+
+        // 2. Carga que imita a XeFG (vacía si no se pide).
+        Commands& work = workCommands_[b];
+        work.begin();
+        workTimer_.start(work.list.Get(), b);
+        workload_.record(work.list.Get());
+        workTimer_.stop(work.list.Get(), b);
+        HR(aux_.compute->Wait(auxInFence_.Get(), seq));
+        work.submit(aux_.compute.Get());
+        HR(aux_.compute->Signal(workFence_.Get(), seq));
+
+        // 3. Local -> heap de vuelta.
+        Commands& out = backCommands_[b];
+        out.begin();
+        backTimer_.start(out.list.Get(), b);
+        out.list->CopyResource(backOnAux_[b].Get(), auxTextures_[b].Get());
+        backTimer_.stop(out.list.Get(), b);
+        HR(aux_.copyOut->Wait(workFence_.Get(), seq));
+        out.submit(aux_.copyOut.Get());
+        HR(aux_.copyOut->Signal(backFence_.Get(), seq));
+
+        // 4. Heap -> local de la principal, en una cola COPY que no usa el dibujo.
+        Commands& returned = returnCommands_[b];
+        returned.begin();
+        returnTimer_.start(returned.list.Get(), b);
+        returned.list->CopyResource(returnedTextures_[b].Get(), backOnRender_[b].Get());
+        returnTimer_.stop(returned.list.Get(), b);
+        HR(render_.copyIn->Wait(backFenceOnRender_.Get(), seq));
+        returned.submit(render_.copyIn.Get());
+        HR(render_.copyIn->Signal(returnedFence_.Get(), seq));
+
+        backRing_.publish(b, seq, in.frame);
+    }
+}
+
+// Hilo presentador, en una cola DIRECT distinta de la de dibujo.
+void App::present() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    const HANDLE progress = makeEvent(false);
+    int64_t lastPresent = 0;
+    for (UINT64 count = 1; !stop_; ++count) {
+        const HANDLE latency[] = {stopEvent_, latencyWaitable_};
+        if (WaitForMultipleObjects(2, latency, FALSE, INFINITE) == WAIT_OBJECT_0) return;
+
+        UINT b = 0;
+        Slot in;
+        while (!backRing_.takeNewest(count, b, in, [this](UINT slot, size_t old) {
+            harvestBack(slot, old);
+            records_[old].status = FrameStatus::DroppedBack;
+        })) {
+            backRing_.notifyProgress(progress, false);
+            const HANDLE handles[] = {stopEvent_, backRing_.published(), progress};
+            if (WaitForMultipleObjects(3, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return;
+        }
+        harvestBack(b, in.frame);
+
+        ID3D12Resource* target = backbuffers_[swapchain_->GetCurrentBackBufferIndex()].Get();
+        Commands& blit = blitCommands_[b];
+        blit.begin();
+        auto toCopy = transition(target, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST);
+        blit.list->ResourceBarrier(1, &toCopy);
+        blit.list->CopyResource(target, returnedTextures_[b].Get());
+        auto toPresent = transition(target, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
+        blit.list->ResourceBarrier(1, &toPresent);
+        HR(presentQueue_->Wait(returnedFence_.Get(), in.seq));
+        blit.submit(presentQueue_.Get());
+        // Antes del Present: el slot se libera con el blit, no con la pantalla.
+        HR(presentQueue_->Signal(blitFence_.Get(), count));
+
+        const int64_t now = qpcNow();
+        HR(swapchain_->Present(options_.vsync ? 1 : 0, tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0));
+
+        FrameRecord& r = records_[in.frame];
+        r.status = FrameStatus::Presented;
+        r.presentAtMs = ticksToMs(now - startQpc_);
+        r.latencyMs = r.presentAtMs - r.startAtMs;
+        if (lastPresent) r.intervalMs = ticksToMs(now - lastPresent);
+        lastPresent = now;
+    }
+}
+
+void App::waitIdle(ID3D12Device* device, ID3D12CommandQueue* queue) {
+    ComPtr<ID3D12Fence> fence;
+    HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
+    HR(queue->Signal(fence.Get(), 1));
+    const HANDLE done = makeEvent(true);
+    const HRESULT hr = fence->SetEventOnCompletion(1, done);
+    const DWORD wait = SUCCEEDED(hr) ? WaitForSingleObject(done, 5000) : WAIT_FAILED;
+    CloseHandle(done);
+    if (wait != WAIT_OBJECT_0) throw std::runtime_error("una cola no terminó en 5 s");
+}
+
+void App::drainMessages() {
+    drainD3D12(render_, "principal", debugCounts_);
+    drainD3D12(aux_, "auxiliar", debugCounts_);
+    drainDxgi(dxgiInfo_.Get(), dxgiNext_, debugCounts_);
+}
+
+struct Column {
+    const char* csv;
+    const char* label;
+    double FrameRecord::*field;
+};
+constexpr Column kColumns[] = {
+    {"intervalo_dibujo_gpu_ms", "intervalo dibujo GPU", &FrameRecord::drawIntervalMs},
+    {"dibujo_gpu_ms", "dibujo GPU", &FrameRecord::drawMs},
+    {"ida_principal_ms", "ida: principal", &FrameRecord::outRenderMs},
+    {"ida_auxiliar_ms", "ida: auxiliar", &FrameRecord::outAuxMs},
+    {"trabajo_ms", "trabajo en auxiliar", &FrameRecord::workMs},
+    {"vuelta_auxiliar_ms", "vuelta: auxiliar", &FrameRecord::backAuxMs},
+    {"vuelta_principal_ms", "vuelta: principal", &FrameRecord::backRenderMs},
+    {"inicio_ms", nullptr, &FrameRecord::startAtMs},
+    {"present_ms", nullptr, &FrameRecord::presentAtMs},
+    {"latencia_hasta_present_cpu_ms", "latencia (CPU)", &FrameRecord::latencyMs},
+    {"intervalo_llamada_present_cpu_ms", "intervalo (CPU)", &FrameRecord::intervalMs},
+};
+
+void App::writeCsv() const {
+    FILE* f = csvFile_;
+    std::fputs("frame,estado", f);
+    for (const Column& c : kColumns) std::fprintf(f, ",%s", c.csv);
+    std::fputs(",descartados_acumulados,saltados_acumulados\n", f);
+    constexpr const char* names[] = {"sin_presentar", "presentado", "descartado_ida", "descartado_vuelta", "saltado"};
+    uint64_t dropped = 0, skipped = 0;
+    for (size_t i = 0; i < frameCount_; ++i) {
+        const FrameRecord& r = records_[i];
+        if (r.status == FrameStatus::DroppedOut || r.status == FrameStatus::DroppedBack) ++dropped;
+        if (r.status == FrameStatus::Skipped) ++skipped;
+        std::fprintf(f, "%zu,%s", i, names[static_cast<size_t>(r.status)]);
+        for (const Column& c : kColumns) {
+            if (r.*c.field == kNoData) std::fputc(',', f);
+            else std::fprintf(f, ",%.4f", r.*c.field);
+        }
+        std::fprintf(f, ",%llu,%llu\n", static_cast<unsigned long long>(dropped),
+                     static_cast<unsigned long long>(skipped));
+    }
+    const bool bad = std::ferror(f) != 0;
+    if (std::fclose(f) != 0 || bad) throw std::runtime_error("error al escribir el CSV");
+}
+
+void App::printSummary() const {
+    std::array<size_t, 5> counts{};
+    for (size_t i = 0; i < frameCount_; ++i) ++counts[static_cast<size_t>(records_[i].status)];
+    std::printf("\nframes %zu | presentados %zu | descartados en ida %zu, en vuelta %zu | saltados %zu | sin presentar %zu\n",
+                frameCount_.load(), counts[1], counts[2], counts[3], counts[4], counts[0]);
+    for (const Column& c : kColumns) {
+        if (!c.label) continue;
+        std::vector<double> v;
+        for (size_t i = 0; i < frameCount_; ++i) {
+            if (records_[i].*c.field != kNoData) v.push_back(records_[i].*c.field);
+        }
+        if (v.empty()) {
+            std::printf("%-22s sin datos\n", c.label);
+            continue;
+        }
+        std::sort(v.begin(), v.end());
+        double sum = 0.0;
+        for (double x : v) sum += x;
+        auto percentile = [&](double p) { return v[static_cast<size_t>(p * static_cast<double>(v.size() - 1))]; };
+        std::printf("%-22s prom %7.3f  p50 %7.3f  p99 %7.3f  p99.9 %7.3f  max %7.3f ms\n", c.label,
+                    sum / static_cast<double>(v.size()), percentile(0.5), percentile(0.99), percentile(0.999), v.back());
+    }
+    if (options_.debug) {
+        std::printf("capa de depuración: %llu errores, %llu avisos\n",
+                    static_cast<unsigned long long>(debugCounts_.errors),
+                    static_cast<unsigned long long>(debugCounts_.warnings));
+    }
+}
+
+int App::run() {
+    // Se abre antes de medir: una ruta inválida no debe costar la corrida.
+    if (_wfopen_s(&csvFile_, options_.csv.c_str(), L"w") || !csvFile_) {
+        throw std::runtime_error("no se pudo crear el CSV; revisa la ruta y que no esté abierto");
+    }
+    createDevices();
+    guarded("inicialización", [&] {
+        createTransport();
+        createWindow();
+        createSwapchain();
+        createFrameResources();
+        calibrateWorkload();
+    });
+    if (failed_) {
+        drainMessages();
+        return 1;
+    }
+    std::printf("%.3f fps, VSync %s, tearing %s. Esc para salir.\n", options_.fps, options_.vsync ? "sí" : "no",
+                tearing_ ? "sí" : "no");
+    ShowWindow(window_, SW_SHOW);
+    SetForegroundWindow(window_);
+
+    startQpc_ = qpcNow() + qpcFrequency() / 10;
+    std::thread presenter([this] { guarded("present", [this] { present(); }); });
+    std::thread generator([this] { guarded("generador", [this] { generate(); }); });
+    std::thread producer([this] { guarded("render", [this] { produce(); }); });
+
+    int64_t nextDrain = qpcNow() + qpcFrequency();
+    while (!stop_) {
+        MsgWaitForMultipleObjects(1, &stopEvent_, FALSE, 100, QS_ALLINPUT);
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        const int64_t now = qpcNow();
+        if (now >= nextDrain) {
+            drainMessages();
+            nextDrain = now + qpcFrequency();
+        }
+        if (options_.seconds > 0.0 && ticksToMs(now - startQpc_) >= options_.seconds * 1000.0) requestStop();
+    }
+    producer.join();
+    generator.join();
+    presenter.join();
+
+    // En el orden del recorrido: cada cola espera fences de la anterior.
+    guarded("cierre", [&] {
+        waitIdle(render_.device.Get(), render_.direct.Get());
+        waitIdle(render_.device.Get(), render_.copyOut.Get());
+        waitIdle(aux_.device.Get(), aux_.copyIn.Get());
+        waitIdle(aux_.device.Get(), aux_.compute.Get());
+        waitIdle(aux_.device.Get(), aux_.copyOut.Get());
+        waitIdle(render_.device.Get(), render_.copyIn.Get());
+        waitIdle(render_.device.Get(), presentQueue_.Get());
+    });
+    // Contra el último frame dibujado: así un atasco con frames saltados también se ve.
+    UINT64 lastTicks = 0;
+    for (size_t i = 0; i < frameCount_; ++i) {
+        const UINT64 ticks = drawStartTicks_[i];
+        if (!ticks) continue;
+        if (lastTicks && ticks > lastTicks) records_[i].drawIntervalMs = drawTimer_.toMs(ticks - lastTicks);
+        lastTicks = ticks;
+    }
+    drainMessages();
+    printSummary();
+    writeCsv();
+    std::printf("CSV: %ls\n", options_.csv.c_str());
+    std::fflush(stdout);
+    return failed_ || debugCounts_.errors ? 1 : 0;
+}
+
+}  // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    SetConsoleOutputCP(CP_UTF8);
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    try {
+        const Options options = parseOptions(argc, argv);
+        if (options.list) {
+            ComPtr<IDXGIFactory6> factory;
+            HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
+            const auto adapters = listAdapters(factory.Get());
+            for (size_t i = 0; i < adapters.size(); ++i) printAdapter("", i, adapters[i]);
+            return 0;
+        }
+        App app(options);
+        const int code = app.run();
+        // Prototipo: el proceso termina aquí y Windows libera ventana, handles y dispositivos.
+        std::fflush(stdout);
+        ExitProcess(static_cast<UINT>(code));
+    } catch (const std::exception& e) {
+        std::printf("ERROR: %s\n", e.what());
+        return 1;
+    }
+}
