@@ -201,7 +201,14 @@ Corridas del agente, sin juego real. `src/pruebas/juego.cpp` hace de juego en la
 
 - No viene del plugin ni de nuestros parches. Al usuario no le pasaba porque ReShade lo tapaba, y el instalador lo apaga.
 - Apagar el overlay en Steam no basta: el usuario ya lo tenía apagado y la DLL estaba cargada en el volcado.
-- Remedio: `DisableOverlays=true` en `OptiScaler.ini` impide que entre; lo pone el instalador. También quita Steam Input. Probado con `juego.exe`; falta Requiem.
+- Remedio: `DisableOverlays=true` en `OptiScaler.ini` impide que entre; lo pone el instalador. También quita Steam Input. Funcionó en Requiem (abajo).
+- Con ReShade puesto, el plugin y la DLL de Steam sin bloquear: 3 de 3 bien con `juego.exe`. Falta en Requiem.
+
+### Tercer intento (2026-12-29): funcionó
+- 5 minutos, 3440x1440 SDR 10 bits, solo frames reales. Presentó la 6600.
+- 67 a 75 fps jugando, con los del juego y los de pantalla iguales salvo redondeo; 0 rechazados.
+- El usuario reporta los mismos fps que sin el plugin, y bien el menú, alt-tab, los cambios de resolución y la salida. Los fps sin plugin no se midieron.
+- La salida se rehízo 4 veces durante la partida, siempre a 3440x1440: no quedó probada otra resolución de salida dentro del juego.
 
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
