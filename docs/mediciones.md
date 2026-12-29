@@ -340,7 +340,8 @@ Partida del usuario, ~3 minutos, con ReShade y HDR10. 3440x1440, datos de 1720x7
 - **Sin costo visible en los fps reales:** en la partida anterior, sin generar, fueron 65 a 73. La escena no era la misma; no es una comparación.
 - **Latencia:** sin generar, 18 a 20 ms con fps parecidos. Generar suma otros ~18 a 19.
 - El generado queda listo a los 28 a 30 ms del Present del juego; en `juego.exe`, a los 17. Supuesto: la diferencia es lo que la 3080 tarda en terminar el frame.
-- **Falta** lo que vio el usuario en detalle (HUD, bordes, cortes, ratón), y comparar con XeFG en la 3080 sola en la misma escena.
+- El tramo de 40 fps fue con path tracing, activado por el usuario.
+- **Visto por el usuario:** arrastre de color en los negros. Sin aislar: puede ser la generación, el HDR, la salida de la 6600 o el monitor.
 
 ## Plantilla
 - Fecha, commit y drivers:
