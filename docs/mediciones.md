@@ -341,7 +341,13 @@ Partida del usuario, ~3 minutos, con ReShade y HDR10. 3440x1440, datos de 1720x7
 - **Latencia:** sin generar, 18 a 20 ms con fps parecidos. Generar suma otros ~18 a 19.
 - El generado queda listo a los 28 a 30 ms del Present del juego; en `juego.exe`, a los 17. Supuesto: la diferencia es lo que la 3080 tarda en terminar el frame.
 - El tramo de 40 fps fue con path tracing, activado por el usuario.
-- **Visto por el usuario:** arrastre de color en los negros. Sin aislar: puede ser la generación, el HDR, la salida de la 6600 o el monitor.
+- **Visto por el usuario:** arrastre de color en los negros, en unos postes. Sigue igual sin generar, con HDR y sin él: no es la generación ni el HDR. Supuesto: el juego.
+
+### Un cierre al arrancar (13:25:27), sin causa conocida
+- `0xc0000374`, memoria dañada, 9 s después de abrir. El siguiente arranque fue normal, con los mismos archivos. Los otros cierres de Requiem en el registro de Windows (octubre) son de otro tipo.
+- **Medido en el volcado:** lo detectó un hilo de D3D12 y NVIDIA que leía el caché de shaders. Quien detecta no es necesariamente quien daña. A la vez, el plugin creaba su salida y abría las texturas compartidas en la 6600.
+- **Medido fuera del juego:** plugin y pruebas compilados con AddressSanitizer: 0 errores en el recorrido completo, cambios de tamaño, pantalla completa y 12 arranques. No prueba que el plugin sea inocente: ahí no están REFramework, ReShade, RenoDX ni Streamline.
+- El registro del plugin de ese arranque se perdió: se reescribe cada vez.
 
 ## Plantilla
 - Fecha, commit y drivers:
