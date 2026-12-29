@@ -21,7 +21,7 @@ Pasa si los datos coinciden con los de origen y el tiempo de copia cabe en el pr
 
 ## Fase 3. XeFG 2x en la 6600
 Antes de programar, responder leyendo headers y código:
-- ¿El Present de XeSS-FG bloquea? ¿Se puede calcular el frame por separado y presentarlo con pacer propio? dlssg-to-xefg es la referencia para esto.
+- ¿El Present de XeSS-FG bloquea? ¿Se puede calcular el frame por separado y presentarlo con pacer propio? dlssg-to-xefg es la base para esto: calcula sin la swapchain de XeSS, con una API interna no exportada de `libxess_fg.dll` (`src/XeFG.h`). Falta comprobarlo en la 6600.
 - ¿Cómo se comporta XeLL con render y present en GPUs distintas?
 
 Pasa si genera frames correctos en 2x con una escena simple y cámara en movimiento.
@@ -32,7 +32,7 @@ Hilo de presentación en la 6600, swapchain waitable, intervalo base suavizado. 
 Pasa si el p99 y p99.9 de `MsBetweenDisplayChange` igualan o mejoran a XeFG en la 3080 sola y a Lossless Scaling en dual, misma escena.
 
 ## Fase 5. Integración con OptiScaler
-Entrar como plugin. Por definir quién es dueño de la swapchain; la vía candidata es su interfaz de framegen (`ffx_fg`). Validar con un prototipo.
+Entrar como plugin. Por definir quién es dueño de la swapchain; la vía candidata es su interfaz de framegen (`ffx_fg`). Validar con un prototipo. Ver la decisión 005.
 
 ## Cuándo parar
 - La copia o el present no son estables en la fase 1.
