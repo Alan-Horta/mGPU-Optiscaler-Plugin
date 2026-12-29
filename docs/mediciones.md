@@ -415,3 +415,6 @@ Fuera del juego, `juego.exe`, 3440x1440 de 10 bits, 144 Hz, tramos de 10 s. Tabl
 - VSync en 2x con el juego a 90: antes 44 descartados, ahora 0 (71.7 → 143.4 fps).
 - Salida limitada a 138 en 4x con el juego a 60: antes 246 descartados, ahora 0 (34.5 → 137.8 fps).
 - Cruce con datos: de 6.35 a 5.53 ms. Latencia media en 2x a 60 fps: de 25.5 y 26.2 a 24.1 y 24.4 ms.
+
+### En Requiem con VSync y limitador (2026-12-29)
+4x a 34.5 → 138 fps y 6x a 23 → 138, 0 perdidos y desviación menor de 0.25 ms en los tramos estables. El limitador de OptiScaler quita ~18 ms en 4x frente a VSync solo. Tabla y capturas interpretadas en `docs/limitadores.md`.

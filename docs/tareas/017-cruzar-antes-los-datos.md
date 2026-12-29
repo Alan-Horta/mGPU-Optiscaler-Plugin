@@ -1,6 +1,6 @@
 # Tarea 017: cruzar antes los datos
 
-**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. Falta verla en Requiem.
+**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. **Funciona en Requiem**, probada por el usuario. La ganancia dentro del juego no se midió por separado.
 
 ## Qué hace
 El frame cruza en dos partes: primero profundidad y vectores, luego el color. La 6600 lee los datos mientras el color todavía sale de la 3080.

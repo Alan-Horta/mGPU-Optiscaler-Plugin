@@ -1,6 +1,6 @@
 # Tarea 016: VSync y limitadores de fps
 
-**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. Falta verla en Requiem.
+**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. **Funciona en Requiem**, probada por el usuario en 4x y 6x: 0 perdidos con VSync, con y sin limitador. Números en `docs/limitadores.md`.
 
 ## Qué pasaba
 Si la pantalla acepta menos imágenes de las que salen (VSync, RTSS, límite del driver), el juego seguía a su ritmo. Los frames que no cabían se descartaban, y cada uno es un salto.
