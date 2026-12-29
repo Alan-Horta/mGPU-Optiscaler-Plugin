@@ -22,6 +22,20 @@ Reportado de memoria: de 80-90 fps sin FG a 110 fps generados. Si es 2x, son 55 
 ### Enlace
 RX 6600 en PCIe 4.0 x4, confirmado por el usuario.
 
+### Ida y vuelta, 60 fps sin carga (2026-12-28)
+Prototipo 002, commit 833b1dc. 3440x1440, 144 Hz, VRR activo, VSync de la app sí, monitor en la 3080. Drivers: NVIDIA 32.0.16.2140, AMD 32.0.21045.35002. RivaTuner abierto. CSV: `pm60.csv` (local, sin subir).
+
+**No pasa:** la app se cayó a los 8 min (frame 28888) dentro del driver de NVIDIA, por dibujar 33 rectángulos en un solo clear. Corregido después; la prueba de 10 minutos sigue pendiente.
+
+| `MsBetweenDisplayChange`, 479 s | |
+|---|---|
+| Promedio / p50 | 16.67 / 16.65 ms |
+| p99 / p99.9 | 20.83 / 27.57 ms |
+| Máximo | 48.74 ms |
+
+- **Observado por el usuario:** stutter ocasional que atribuye al LFC.
+- **Visto en los datos:** cuando un present tarda más de 20.8 ms (48 Hz), la pantalla salta a 27.7 ms en 51 de 51 casos con VRR.
+- **Visto en los datos:** entre los segundos 130 y 144 el VRR deja de actuar casi todo el tiempo, y hay cuatro paradas de 41 a 47 ms. Causa desconocida.
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 

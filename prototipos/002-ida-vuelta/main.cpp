@@ -951,7 +951,12 @@ void App::drawPattern(ID3D12GraphicsCommandList* list, UINT slot, uint64_t frame
         rest /= 10;
         digitX -= 110;
     } while (rest && digitX > 0);
-    list->ClearRenderTargetView(rtv, yellow, static_cast<UINT>(digitRects_.size()), digitRects_.data());
+    // Por tandas: con 33 rectángulos (frame 28888) el driver de NVIDIA 32.0.16.2140 termina el proceso.
+    constexpr size_t kBatch = 16;
+    for (size_t i = 0; i < digitRects_.size(); i += kBatch) {
+        const size_t n = std::min(kBatch, digitRects_.size() - i);
+        list->ClearRenderTargetView(rtv, yellow, static_cast<UINT>(n), digitRects_.data() + i);
+    }
 
     auto toCommon = transition(targets_[slot].Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COMMON);
     list->ResourceBarrier(1, &toCommon);
