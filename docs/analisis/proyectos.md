@@ -34,6 +34,12 @@ Tiene dos puertas para un plugin de frame generation:
 - `FGOverlap` deja que el juego empiece el siguiente frame mientras se genera. Viene apagado.
 - Un plugin `dlssg` que escribe su salida más tarde solo se admite si se detecta la DLL de ANR. Otro plugin necesita un cambio en OptiScaler o sus propios enganches. (`framegen/nvngx/Nvngx_Custom.cpp`)
 
+### NvngxFFX
+Leído el 2026-12-29. Es el frame generation FSR de OptiScaler con la interfaz de DLSS-G, como el mod de Nukem. (`framegen/nvngx/Nvngx_FFX.cpp`)
+- Existe desde agosto de 2026. El nightly del 29 de diciembre mejoró distorsión, formatos y barras negras; nuestra base ya lo incluye.
+- Genera en la tarjeta del juego y solo 2x: **no reemplaza al plugin**.
+- Sirve de referencia para convertir formatos y para HDR (PQ y scRGB).
+
 ## dlssg-to-xefg
 - La clase `FrameGenerator` se crea con un dispositivo D3D12 y hace copias propias de las entradas. Es la pieza a reutilizar en la 6600.
 - Lee la GPU real aunque OptiScaler la disfrace de NVIDIA (`RealVendor`).

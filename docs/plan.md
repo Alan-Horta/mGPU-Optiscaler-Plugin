@@ -2,6 +2,8 @@
 
 **Fase activa: 3**
 
+Lo hablado que aún no es tarea está en `docs/pendientes.md`. La latencia, en `docs/analisis/latencia.md`.
+
 La 3080 renderiza. La 6600 recibe los datos, calcula los frames generados y presenta todo. El monitor va conectado a la 6600 (decisiones 001 y 005).
 
 Cada fase se cierra solo con mediciones del usuario. Los umbrales son metas propias, no límites oficiales; se ajustan con datos.
