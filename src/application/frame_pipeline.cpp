@@ -3,6 +3,8 @@
 #include "common/errors.h"
 #include "common/log.h"
 
+#include <algorithm>
+
 FramePipeline::FramePipeline(PipelineParts parts, std::function<void(unsigned)> onConsumed)
     : parts_(std::move(parts)), onConsumed_(std::move(onConsumed)), stats_(parts_.everySecond) {}
 
@@ -122,14 +124,12 @@ bool FramePipeline::waitArrived() {
     }
 }
 
-// Apunta cuándo terminó cada generado. Lo hace este hilo porque el que presenta puede estar ocupado
+// Apunta cuándo terminó cada imagen generada. Lo hace este hilo porque el que presenta puede estar ocupado
 // con el anterior, y mirarlo tarde escondería cuánta espera sobra.
 void FramePipeline::stampReady() {
-    const UINT64 ready = parts_.generator->ready();
     for (std::size_t i = 0; i < kFrames; ++i) {
-        if (!generating_[i] || generating_[i] > ready) continue;
-        readyAt_[i] = nowMs();
-        generating_[i] = 0;
+        Generating& g = generating_[i];
+        for (; g.next <= g.last && parts_.generator->isReady(g.value, g.next); ++g.next) readyAt_[i][g.next - 1] = nowMs();
     }
 }
 
@@ -138,7 +138,7 @@ std::optional<std::size_t> FramePipeline::waitFreeFrame() {
     for (;;) {
         stampReady();
         unsigned lost = 0;
-        const auto acquired = prepared_.acquire(parts_.generator->ready(), parts_.presenter->released(), [&](const Prepared& p) { lost += owed(p); });
+        const auto acquired = prepared_.acquire(parts_.generator->finished(), parts_.presenter->released(), [&](const Prepared& p) { lost += owed(p); });
         stats_.dropped(acquired.dropped);
         if (lost) onConsumed_(lost);
         if (acquired.slot) return acquired.slot;
@@ -154,11 +154,12 @@ void FramePipeline::prepare(const SentRing::Taken& taken, std::size_t frame) {
     // Los vectores van del frame anterior del juego a este: si se perdió uno, no hay par.
     const bool follows = withInputs && lastWithInputs_ && taken.seq == lastWithInputs_ + 1;
     lastWithInputs_ = withInputs ? taken.seq : 0;
-    const bool generated = parts_.generator->prepare(frame, withInputs ? &*sent.inputs : nullptr, follows, value);
-    generatingNow_ = generated;
-    readyAt_[frame] = 0;
-    generating_[frame] = generated ? value : 0;
-    if (generated) parts_.generator->notifyWhenReady(value, readyToStamp_.get());
+    const unsigned wanted = parts_.wanted ? std::clamp(parts_.wanted(), 1u, kMaxGenerated) : 1;
+    const unsigned generated = parts_.generator->prepare(frame, withInputs ? &*sent.inputs : nullptr, follows, wanted, value);
+    generatingNow_ = generated > 0;
+    for (auto& at : readyAt_[frame]) at = 0;
+    generating_[frame] = {value, 1, generated};
+    for (unsigned image = 1; image <= generated; ++image) parts_.generator->notifyWhenReady(value, image, readyToStamp_.get());
     prepared_.publish(frame, value, {sent.mode, sent.submittedAt, taken.seq, generated});
     SetEvent(readyToShow_.get());
     // Al generar, el frame tarda más en salir. Si el juego esperara a verlo, bajaría sus fps.
@@ -184,7 +185,7 @@ std::optional<FramePipeline::ToShow> FramePipeline::waitPrepared() {
             ++releases_;
             return ToShow{*taken, lost};
         }
-        if (const UINT64 next = prepared_.nextPending()) parts_.generator->notifyWhenReady(next, readyToShow_.get());
+        if (const UINT64 next = prepared_.nextPending()) parts_.generator->notifyWhenReady(next, 1, readyToShow_.get());
         const HANDLE handles[] = {stop_.get(), readyToShow_.get()};
         if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return std::nullopt;
     }
@@ -201,19 +202,52 @@ void FramePipeline::show(const ToShow& next) {
     bool goOn = true;
     if (frame.generated) goOn = showGenerated(taken);
     else pacing_.restart();
-    if (goOn) stats_.presented(frame.submittedAt, false, parts_.presenter->present(taken.slot, FrameImage::Real, frame.mode));
+    // También sin generados: el generador pudo leer el frame y no sacar nada.
+    if (goOn && waitImage(taken.seq, kRealImage)) stats_.presented(frame.submittedAt, false, parts_.presenter->present(taken.slot, kRealImage, frame.mode));
+    waitFinished(taken.seq);  // si llegó stop puede quedar trabajo, y soltarlo permite reescribirlo
+    if (frame.generated) observeTail(taken.slot, frame.generated);
     parts_.presenter->release(releases_);
     if (const unsigned consumed = next.owed + owed(frame)) onConsumed_(consumed);
 }
 
 // Vuelve cuando toca el real. false si llegó stop.
 bool FramePipeline::showGenerated(const PreparedRing::Taken& taken) {
-    const double stamp = readyAt_[taken.slot];
+    const Prepared& frame = taken.payload;
+    const double stamp = readyAt_[taken.slot][0];
     const double ready = stamp > 0 ? stamp : nowMs();
-    const auto plan = pacing_.next(ready);
+    const auto plan = pacing_.next(ready, frame.generated, tailOf_ == frame.generated ? tail_ : 0);
     if (!plan) return true;
-    stats_.generatedReady(ready - taken.payload.submittedAt);
-    if (!timer_.waitUntil(plan->generatedAt, stop_.get())) return false;
-    stats_.presented(taken.payload.submittedAt, true, parts_.presenter->present(taken.slot, FrameImage::Generated, taken.payload.mode));
+    stats_.generatedReady(ready - frame.submittedAt);
+    for (unsigned image = 1; image <= frame.generated; ++image) {
+        if (image > 1 && !parts_.presenter->waitTurn(stop_.get())) return false;
+        if (!timer_.waitUntil(plan->generatedAt + plan->step * (image - 1), stop_.get()) || !waitImage(taken.seq, image)) return false;
+        stats_.presented(frame.submittedAt, true, parts_.presenter->present(taken.slot, image, frame.mode));
+    }
     return parts_.presenter->waitTurn(stop_.get()) && timer_.waitUntil(plan->realAt, stop_.get());
+}
+
+// La GPU que presenta no puede leer una imagen antes de que esté lista. false si llegó stop.
+bool FramePipeline::waitImage(UINT64 value, unsigned image) {
+    while (!parts_.generator->isReady(value, image)) {
+        parts_.generator->notifyWhenReady(value, image, imageReady_.get());
+        const HANDLE handles[] = {stop_.get(), imageReady_.get()};
+        if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return false;
+    }
+    return true;
+}
+
+// Sin hacer caso a stop: son milisegundos.
+void FramePipeline::waitFinished(UINT64 value) {
+    while (!parts_.generator->isReady(value, kRealImage)) {
+        parts_.generator->notifyWhenReady(value, kRealImage, imageReady_.get());
+        if (WaitForSingleObject(imageReady_.get(), 5000) != WAIT_OBJECT_0) throw HrError(HRESULT_FROM_WIN32(ERROR_TIMEOUT), "la GPU que genera no termina");
+    }
+}
+
+void FramePipeline::observeTail(std::size_t frame, unsigned generated) {
+    const double first = readyAt_[frame][0], last = readyAt_[frame][generated - 1];
+    if (first <= 0 || last < first) return;
+    const double tail = last - first;
+    tail_ = tailOf_ == generated ? tail_ + 0.1 * (tail - tail_) : tail;
+    tailOf_ = generated;
 }

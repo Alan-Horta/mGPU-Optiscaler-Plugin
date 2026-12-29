@@ -57,7 +57,7 @@ PipelineSummary PipelineStats::Period::close(double now, const Totals& totals) {
     s.screenFps = (real + generated) * perSecond;
     s.generatedFps = generated * perSecond;
     s.failed = failed;
-    s.readyMs = readySum / std::max(1u, generated);
+    s.readyMs = readySum / std::max(1u, ready);
     s.latencyMs = latencySum / std::max(1u, real + failed);
     s.latencyMaxMs = latencyMax;
     s.gapMs = gapSum / std::max(1u, gaps);
@@ -79,8 +79,10 @@ void PipelineStats::restart() {
 }
 
 void PipelineStats::generatedReady(double afterMs) {
-    second_.readySum += afterMs;
-    log_.readySum += afterMs;
+    for (Period* p : {&second_, &log_}) {
+        p->readySum += afterMs;
+        ++p->ready;
+    }
 }
 
 void PipelineStats::presented(double submittedAt, bool generated, bool ok) {

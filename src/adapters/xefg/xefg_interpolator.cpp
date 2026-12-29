@@ -51,15 +51,19 @@ public:
         WaveMatrix::DropReleased();
     }
 
-    bool record(ID3D12GraphicsCommandList* list, const FrameImages& i, const FrameInputs& in, bool follows) override {
+    void record(ID3D12GraphicsCommandList* list, const FrameImages& i, const FrameInputs& in, bool follows, unsigned index, unsigned count) override {
+        ID3D12Resource* const output = i.generated[index].Get();
         setParameters(i, in, follows);
+        parameters_.Set("DLSSG.OutputInterpolated", output);
+        parameters_.Set("DLSSG.MultiFrameCount", count);
+        parameters_.Set("DLSSG.MultiFrameIndex", index + 1);
         // Los estados que dlssg-to-xefg espera (FrameGenerator.cpp).
         constexpr auto kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         constexpr auto kInput = D3D12_RESOURCE_STATE_COPY_DEST;
         constexpr auto kOutput = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         constexpr auto kRest = D3D12_RESOURCE_STATE_COMMON;
         const D3D12_RESOURCE_BARRIER before[] = {transition(i.real.Get(), kRest, kRead), transition(i.depth.Get(), kRest, kInput),
-                                                 transition(i.motion.Get(), kRest, kInput), transition(i.generated.Get(), kRest, kOutput)};
+                                                 transition(i.motion.Get(), kRest, kInput), transition(output, kRest, kOutput)};
         list->ResourceBarrier(4, before);
         {
             const std::shared_lock evaluating(DeferredDestroy::destroying);
@@ -67,17 +71,17 @@ public:
             generator_->Evaluate(list, parameters_);
         }
         const D3D12_RESOURCE_BARRIER after[] = {transition(i.real.Get(), kRead, kRest), transition(i.depth.Get(), kInput, kRest),
-                                                transition(i.motion.Get(), kInput, kRest), transition(i.generated.Get(), kOutput, kRest)};
+                                                transition(i.motion.Get(), kInput, kRest), transition(output, kOutput, kRest)};
         list->ResourceBarrier(4, after);
-        // Un fallo puede ser del ajuste que eligió el usuario: no es definitivo, dlssg-to-xefg reintenta al cambiarlo.
-        return !lastWasRepeated();
     }
+    // Un fallo puede ser del ajuste que eligió el usuario: no es definitivo, dlssg-to-xefg reintenta al cambiarlo.
+    // Evaluate informa del frame completo en la última imagen; antes, lo que cuenta es del frame anterior.
+    bool succeeded() const override { return !lastWasRepeated(); }
 
 private:
     void setParameters(const FrameImages& i, const FrameInputs& in, bool follows) {
         NgxParameters& p = parameters_;
         p.Set("DLSSG.Backbuffer", i.real.Get());
-        p.Set("DLSSG.OutputInterpolated", i.generated.Get());
         p.Set("DLSSG.Depth", i.depth.Get());
         p.Set("DLSSG.MVecs", i.motion.Get());
         // Los datos ocupan la esquina de sus texturas.
@@ -99,8 +103,6 @@ private:
         setVector("DLSSG.CameraRightX", "DLSSG.CameraRightY", "DLSSG.CameraRightZ", in.right);
         setVector("DLSSG.CameraFwdX", "DLSSG.CameraFwdY", "DLSSG.CameraFwdZ", in.forward);  // en cero no busca cortes de escena
         p.Set("DLSSG.Reset", follows ? 0u : 1u);
-        p.Set("DLSSG.MultiFrameCount", 1u);
-        p.Set("DLSSG.MultiFrameIndex", 1u);
     }
     void setVector(const char* x, const char* y, const char* z, const Vector3& v) {
         parameters_.Set(x, v.x);

@@ -13,23 +13,32 @@
 
 class GenerationStage final : public Generator {
 public:
-    GenerationStage(std::shared_ptr<const OutputFrames> frames, std::size_t count, InterpolatorFactory factory);
+    GenerationStage(std::shared_ptr<OutputFrames> frames, std::size_t count, InterpolatorFactory factory);
     ~GenerationStage() override;
 
-    bool prepare(std::size_t frame, const FrameInputs* inputs, bool follows, std::uint64_t value) override;
-    std::uint64_t ready() const override { return completed(frames_->ready()); }
-    void notifyWhenReady(std::uint64_t value, HANDLE event) override { HR(frames_->ready()->SetEventOnCompletion(value, event)); }
+    unsigned prepare(std::size_t frame, const FrameInputs* inputs, bool follows, unsigned wanted, std::uint64_t value) override;
+    std::uint64_t ready() const override { return (completed(frames_->ready()) + kMaxGenerated - 1) / kMaxGenerated; }
+    std::uint64_t finished() const override { return completed(frames_->ready()) / kMaxGenerated; }
+    bool isReady(std::uint64_t value, unsigned image) const override { return completed(frames_->ready()) >= signalOf(value, image); }
+    void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) override {
+        HR(frames_->ready()->SetEventOnCompletion(signalOf(value, image), event));
+    }
     void drain() override;
 
 private:
     enum class State { Idle, Creating, Ready, Failed };
+    // Cada frame tiene kMaxGenerated valores del fence ready, uno por imagen. Al terminar se señala siempre el
+    // último: si se generaron menos, cubre los que sobran.
+    static std::uint64_t signalOf(std::uint64_t value, unsigned image) {
+        return image == kRealImage ? value * kMaxGenerated : (value - 1) * kMaxGenerated + image;
+    }
     bool canRecord(const FrameInputs& inputs);
     void create(FrameInputs inputs);
 
-    const std::shared_ptr<const OutputFrames> frames_;
+    const std::shared_ptr<OutputFrames> frames_;
     const InterpolatorFactory factory_;
     ComPtr<ID3D12CommandQueue> queue_;
-    std::vector<Commands> lists_;  // una por frame, del mismo dueño
+    std::vector<std::array<Commands, kMaxGenerated>> lists_;  // una por imagen, del dueño del frame
     std::atomic<State> state_ = State::Idle;
     // Del hilo que lo crea hasta que state_ pasa a Ready; después, del que genera.
     std::unique_ptr<Interpolator> interpolator_;

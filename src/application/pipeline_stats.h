@@ -9,7 +9,7 @@
 struct PipelineSummary {
     double gameFps = 0, inputsFps = 0, screenFps = 0, generatedFps = 0;
     unsigned dropped = 0, skipped = 0, failed = 0;
-    double readyMs = 0;                       // del Present del juego a tener listo el generado
+    double readyMs = 0;                       // del Present del juego a tener listo el primer generado
     double latencyMs = 0, latencyMaxMs = 0;  // del Present del juego a presentar su frame
     double gapMs = 0, gapDeviationMs = 0, gapMaxMs = 0;
     double suggestedCap = 0;  // fps a los que limitar el juego; 0 si la salida alcanza
@@ -37,7 +37,7 @@ private:
     };
     struct Period {
         double since = 0, lastPresent = 0, latencySum = 0, readySum = 0, latencyMax = 0, gapMax = 0, gapSum = 0, gapSquares = 0;
-        unsigned real = 0, generated = 0, failed = 0, gaps = 0;
+        unsigned real = 0, generated = 0, ready = 0, failed = 0, gaps = 0;
         unsigned submitted = 0, withInputs = 0, skipped = 0, dropped = 0;  // los totales al empezar
 
         void add(double now, double submittedAt, bool wasGenerated, bool ok);

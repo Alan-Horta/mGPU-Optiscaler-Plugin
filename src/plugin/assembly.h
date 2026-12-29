@@ -9,3 +9,5 @@
 ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request);
 // Lo que muestra el menú; de la última salida creada.
 StatusBoard& statusBoard();
+// Cuántos frames generar por cada real: 1 es 2x. Lo cambia el menú y lo lee el hilo que genera.
+std::atomic<unsigned>& generatedPerFrame();

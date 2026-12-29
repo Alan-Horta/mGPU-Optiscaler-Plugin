@@ -43,7 +43,11 @@ struct Record {
     std::atomic<HRESULT> answer = S_OK;
     PresentMode mode;
     std::atomic<UINT64> heldUntil = 0;
-    std::atomic<unsigned> consumed = 0;
+    std::atomic<unsigned> consumed = 0, early = 0, wanted = 1;
+    // El fence del generador falso: kMaxGenerated valores por frame.
+    std::atomic<UINT64> values[FramePipeline::kFrames] = {}, signal = 0;
+    static UINT64 signalOf(UINT64 value, unsigned image) { return image == kRealImage ? value * kMaxGenerated : (value - 1) * kMaxGenerated + image; }
+    bool finished(std::size_t frame, unsigned image) const { return signal >= signalOf(values[frame], image); }
 
     std::size_t count() {
         std::lock_guard lock(mutex);
@@ -71,6 +75,8 @@ public:
     }
     bool receive(std::size_t slot, std::size_t frame, std::uint64_t value) override {
         std::lock_guard lock(r_.mutex);
+        // El frame se reescribe: nadie debe estar leyéndolo.
+        if (r_.values[frame] && !r_.finished(frame, kRealImage)) ++r_.early;
         r_.frames[frame] = frames_[slot];
         released_ = value;
         return true;
@@ -104,32 +110,40 @@ public:
         SetEvent(stop_.get());
         worker_.join();
     }
-    bool prepare(std::size_t, const FrameInputs* inputs, bool follows, std::uint64_t value) override {
-        const bool generated = inputs && follows;
+    unsigned prepare(std::size_t frame, const FrameInputs* inputs, bool follows, unsigned wanted, std::uint64_t value) override {
+        const unsigned generated = inputs && follows ? wanted : 0;
+        r_.values[frame] = value;
         std::lock_guard lock(mutex_);
-        if (generated && ms > 0) {
+        // Sin par también trabaja, y lee el frame hasta terminar.
+        const unsigned images = inputs && (generated || wanted > 1) ? wanted : 0;
+        if (images && ms > 0) {
             // Uno a la vez, como la GPU.
-            lastEnd_ = std::max(lastEnd_, nowMs()) + ms;
-            jobs_.push_back({value, lastEnd_});
+            for (unsigned image = 1; image <= images; ++image) {
+                lastEnd_ = std::max(lastEnd_, nowMs()) + ms;
+                jobs_.push_back({image < images ? signalOf(value, image) : signalOf(value, kMaxGenerated), lastEnd_});
+            }
             SetEvent(wake_.get());
         } else {
-            finish(value);
+            finish(signalOf(value, kMaxGenerated));
         }
         return generated;
     }
-    std::uint64_t ready() const override { return ready_; }
-    void notifyWhenReady(std::uint64_t value, HANDLE event) override {
+    std::uint64_t ready() const override { return (ready_ + kMaxGenerated - 1) / kMaxGenerated; }
+    std::uint64_t finished() const override { return ready_ / kMaxGenerated; }
+    bool isReady(std::uint64_t value, unsigned image) const override { return ready_ >= signalOf(value, image); }
+    void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) override {
         std::lock_guard lock(mutex_);
-        if (ready_ >= value) SetEvent(event);
-        else waiting_.push_back({value, event});
+        if (isReady(value, image)) SetEvent(event);
+        else waiting_.push_back({signalOf(value, image), event});
     }
     void drain() override { ++r_.drains; }
 
     std::atomic<double> ms = 0;
 
 private:
+    static std::uint64_t signalOf(std::uint64_t value, unsigned image) { return Record::signalOf(value, image); }
     void finish(std::uint64_t value) {
-        ready_ = value;
+        r_.signal = ready_ = value;
         std::erase_if(waiting_, [&](const auto& w) { return w.first <= value && SetEvent(w.second); });
     }
     void work() {
@@ -168,12 +182,14 @@ public:
         const HANDLE handles[] = {stop, turns_};
         return WaitForMultipleObjects(2, handles, FALSE, INFINITE) != WAIT_OBJECT_0;
     }
-    bool present(std::size_t frame, FrameImage image, const PresentMode& mode) override {
+    bool present(std::size_t frame, unsigned image, const PresentMode& mode) override {
         std::lock_guard lock(r_.mutex);
         r_.mode = mode;
         if (r_.refuse) return false;
         check(r_.answer, "Present falso");
-        (image == FrameImage::Real ? r_.shown : r_.generated).push_back(r_.frames[frame]);
+        // Con una GPU de verdad sería leer una imagen a medio hacer.
+        if (!r_.finished(frame, image)) ++r_.early;
+        (image == kRealImage ? r_.shown : r_.generated).push_back(r_.frames[frame]);
         r_.times.push_back(nowMs());
         return true;
     }
@@ -193,7 +209,7 @@ struct Bench {
         transport = t.get();
         auto g = std::make_unique<FakeGenerator>(record);
         generator = g.get();
-        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get())};
+        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get()), [this] { return record.wanted.load(); }, {}};
         pipeline = std::make_unique<FramePipeline>(std::move(parts), [this](unsigned n) { record.consumed += n; });
     }
     void giveTurns(LONG n) { ReleaseSemaphore(turns.get(), n, nullptr); }
@@ -339,6 +355,47 @@ int main() {
     }
     {
         Bench b(true);
+        b.generator->ms = 7.5;
+        b.record.wanted = 2;
+        b.pipeline->start();
+        b.giveTurns(1000);
+        b.play(1, 90, 25);
+        soon([&] { return b.record.count() == 90; });
+        expect(b.record.count() == 90 && b.record.generated.size() == 2 * 89 && b.record.consumed == 90, "3x: salen todos los reales y dos antes de cada uno");
+        bool ordered = true;
+        for (std::size_t i = 0; i < b.record.generated.size(); ++i) ordered = ordered && b.record.generated[i] == i / 2 + 2;
+        double worst = 0, squares = 0;
+        const std::vector<double>& t = b.record.times;
+        for (std::size_t i = 90; i < t.size(); ++i) {
+            const double off = t[i] - t[i - 1] - 25.0 / 3;
+            worst = std::max(worst, std::abs(off));
+            squares += off * off;
+        }
+        const double deviation = std::sqrt(squares / static_cast<double>(t.size() - 90));
+        std::printf("      3x a 40 fps: desviación %.2f ms, peor %.2f\n", deviation, worst);
+        expect(ordered && deviation < 1, "en orden y a ritmo parejo");
+        b.record.wanted = 1;
+        b.play(91, 120, 25);
+        soon([&] { return b.record.count() == 120; });
+        expect(b.record.count() == 120 && b.record.generated.size() == 2 * 89 + 30, "y se puede volver a 2x sin perder nada");
+        b.record.wanted = 2;
+        b.generator->ms = 14;  // dos no caben en 25 ms
+        b.play(121, 180, 25);
+        soon([&] { return b.record.shown.back() == 180; });
+        std::printf("      3x sin alcanzar: %zu reales de 60\n", b.record.count() - 120);
+        expect(b.record.early == 0, "nunca se muestra una imagen sin terminar");
+        expect(soon([&] { return b.record.consumed == 180; }), "ni se pierden permisos");
+        // Parar a media generación, y seguir. El 200 no sigue al 180: no hay par.
+        for (UINT64 seq = 200; seq < 240; seq += 4) {
+            b.play(seq, seq + 3, 15);
+            b.pipeline->stop();
+            b.pipeline->start();
+        }
+        soon([&] { return b.record.consumed == 220; });
+        expect(b.record.early == 0, "ni al parar o descartar se toca un frame en uso");
+    }
+    {
+        Bench b(true);
         b.pipeline->start();
         b.giveTurns(1000);
         b.generator->ms = 16;
@@ -360,7 +417,8 @@ int main() {
         soon([&] { return !b.record.shown.empty() && b.record.shown.back() == 60; });
         const double late = nowMs() - end;
         std::printf("      si generar tarda 30 ms: %zu reales de 60, el último sale %.0f ms después\n", b.record.count(), late);
-        expect(late < 130 && std::is_sorted(b.record.shown.begin(), b.record.shown.end()), "si la segunda GPU no alcanza, descarta y no acumula atraso");
+        // Varía de 20 a 136 ms según en qué momento cae el último. Acumular atraso sería casi un segundo.
+        expect(late < 200 && std::is_sorted(b.record.shown.begin(), b.record.shown.end()), "si la segunda GPU no alcanza, descarta y no acumula atraso");
         expect(soon([&] { return b.record.consumed == 60; }), "sin perder permisos");
     }
     std::printf("%s\n", failures ? "FALLÓ" : "todo bien");

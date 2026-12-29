@@ -81,7 +81,7 @@ public:
     ~Bench() { stage_->drain(); }
 
     // El frame t, por el mismo camino que en el plugin. Devuelve si hay generado y cuánto tardó.
-    bool step(float t, float speed, ImageSize in, bool follows, double* ms = nullptr) {
+    bool step(float t, float speed, ImageSize in, bool follows, unsigned wanted = 1, double* ms = nullptr) {
         const std::size_t f = ++value_ % 3;
         if (!frames_->prepareGeneration(f, in, in)) throw std::runtime_error("sin imágenes para generar");
         const FrameImages& to = (*frames_)[f];
@@ -100,23 +100,25 @@ public:
         inputs.cameraFov = 1;
         inputs.depthInverted = true;
         const double start = nowMs();
-        const bool generated = stage_->prepare(f, &inputs, follows, value_);
-        HR(frames_->ready()->SetEventOnCompletion(value_, nullptr));
-        if (ms) *ms = nowMs() - start;
-        return generated;
+        const unsigned generated = stage_->prepare(f, &inputs, follows, wanted, value_);
+        for (unsigned image = 1; image <= wanted; ++image) {
+            stage_->notifyWhenReady(value_, image, nullptr);
+            if (ms) ms[image - 1] = nowMs() - start;
+        }
+        return generated == wanted;
     }
     // Espera a que el generador esté listo, con frames de verdad que mientras tanto pasan sin generar.
     void warmUp(ImageSize in) {
         const double limit = nowMs() + 20'000;
         double longest = 0, ms = 0;
-        while (!step(0, 1, in, true, &ms)) {
+        while (!step(0, 1, in, true, 1, &ms)) {
             longest = std::max(longest, ms);
             if (nowMs() > limit) throw std::runtime_error("el generador no quedó listo: ver mgpu-xefg.log");
         }
         std::printf("mientras se preparaba, el frame más lento tardó %.1f ms\n", longest);
     }
     Image real() { return read((*frames_)[value_ % 3].real.Get(), D3D12_RESOURCE_STATE_COMMON); }
-    Image generated() { return read((*frames_)[value_ % 3].generated.Get(), D3D12_RESOURCE_STATE_COMMON); }
+    Image generated(unsigned image = 1) { return read((*frames_)[value_ % 3].generated[image - 1].Get(), D3D12_RESOURCE_STATE_COMMON); }
     Image truth(float t, float speed, ImageSize in) {
         paint(t, speed, in);
         return read(color_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -268,19 +270,23 @@ Point object(const Image& i) {
 }
 
 // first: resolución del primer frame, si el juego la cambia sin cortar.
-bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize first = {}) {
-    b.step(0, speed, first.width ? first : in, false);
+bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize first = {}, unsigned wanted = 1) {
+    b.step(0, speed, first.width ? first : in, false, wanted);
     Image before = b.real();
     double worstGood = 99, bestRepeat = 0, worstError = 0;
     bool all = true;
     for (int n = 1; n <= 5; ++n) {
         const float t = static_cast<float>(n);
-        all = b.step(t, speed, in, true) && all;
-        const Image now = b.real(), generated = b.generated(), truth = b.truth(t - 0.5f, speed, in);
-        const Point g = object(generated), c = object(truth);
-        worstGood = std::min(worstGood, psnr(generated, truth));
-        bestRepeat = std::max(bestRepeat, psnr(before, truth));
-        worstError = std::max(worstError, std::hypot(g.x - c.x, g.y - c.y));
+        all = b.step(t, speed, in, true, wanted) && all;
+        const Image now = b.real();
+        for (unsigned image = 1; image <= wanted; ++image) {
+            const float when = t - 1 + static_cast<float>(image) / static_cast<float>(wanted + 1);
+            const Image generated = b.generated(image), truth = b.truth(when, speed, in);
+            const Point g = object(generated), c = object(truth);
+            worstGood = std::min(worstGood, psnr(generated, truth));
+            bestRepeat = std::max(bestRepeat, psnr(before, truth));
+            worstError = std::max(worstError, std::hypot(g.x - c.x, g.y - c.y));
+        }
         before = now;
     }
     const bool ok = all && worstGood > bestRepeat + 6 && worstError < 2 * speed;
@@ -290,10 +296,20 @@ bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize fi
 }
 
 void measure(Bench& b) {
-    std::vector<double> times(100);
-    for (std::size_t i = 0; i < times.size(); ++i) b.step(static_cast<float>(i) / 10, 1, {1720, 720}, i > 0, &times[i]);
-    std::sort(times.begin(), times.end());
-    std::printf("      generar tarda %.2f ms, el más lento de cada diez %.2f\n", times[50], times[90]);
+    for (unsigned wanted = 1; wanted <= kMaxGenerated; ++wanted) {
+        std::vector<double> times[kMaxGenerated];
+        for (int i = 0; i < 100; ++i) {
+            double ms[kMaxGenerated]{};
+            b.step(static_cast<float>(i) / 10, 1, {1720, 720}, i > 0, wanted, ms);
+            for (unsigned k = 0; k < wanted; ++k) times[k].push_back(ms[k]);
+        }
+        std::printf("      %ux:", wanted + 1);
+        for (unsigned k = 0; k < wanted; ++k) {
+            std::sort(times[k].begin(), times[k].end());
+            std::printf(" imagen %u lista a los %.2f ms (la más lenta de cada diez %.2f)", k + 1, times[k][50], times[k][90]);
+        }
+        std::printf("\n");
+    }
 }
 
 }  // namespace
@@ -311,6 +327,8 @@ int main() {
             ok = compare(b, "de 1720x720 a 1146x480 sin cortar", {1146, 480}, 1, {1720, 720}) && ok;
             ok = compare(b, "de 1146x480 a 1720x720 sin cortar", {1720, 720}, 1, {1146, 480}) && ok;
             ok = compare(b, "movimiento rápido", {1720, 720}, 2.5f) && ok;
+            ok = compare(b, "3x", {1720, 720}, 1, {}, 2) && ok;
+            ok = compare(b, "3x, movimiento rápido", {1720, 720}, 2.5f, {}, 2) && ok;
             measure(b);
         }
         std::printf(ok ? "todo bien\n" : "FALLÓ\n");

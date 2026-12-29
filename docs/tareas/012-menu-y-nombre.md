@@ -1,6 +1,6 @@
 # Tarea 012: menú propio y nombre correcto
 
-**Estado:** el usuario usó las dos pestañas en Requiem (2026-12-29). Después se juntaron en una, a petición suya; eso falta verlo en Requiem, igual que el nombre y "Save Settings".
+**Estado:** el usuario usó las dos pestañas en Requiem (2026-12-29). Después se juntaron en una, a petición suya; eso falta verlo en Requiem, igual que "Save Settings". El nombre ya salió bien: "mgpu-xefg x2".
 
 ## Qué hace
 - **Una pestaña, `mgpu-xefg`.** Arriba, lo nuestro: si genera y por qué no, las dos GPUs, fps reales y en pantalla, latencia, ritmo y frames perdidos del último segundo.

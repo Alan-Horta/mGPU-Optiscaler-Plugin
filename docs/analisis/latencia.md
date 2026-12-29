@@ -34,7 +34,7 @@ Registro del plugin a ~67 fps reales. Cuenta del Present del juego al Present en
 
 | Tramo | ms | Origen |
 |---|---|---|
-| Que la 3080 termine el frame ya entregado | ~15 | por diferencia: 28.5 hasta el generado listo, menos cruce y generación. Sin generar da lo mismo: 19.1 - 4.3 |
+| Que la 3080 termine el frame ya entregado | ~15 | confirmado por el usuario: `GpuRender` 15.2 ms en los tiempos de Reflex, que empieza justo tras el Present. Por diferencia daba lo mismo: 28.5 hasta el generado listo, menos cruce y generación. Sin generar da lo mismo: 19.1 - 4.3 |
 | Cruce con datos | 6.15 | medido fuera del juego |
 | Generar | 7.4 | medido en Requiem |
 | Retener el real, media distancia entre frames | 7.5 | calculado a 67 fps |
@@ -42,7 +42,7 @@ Registro del plugin a ~67 fps reales. Cuenta del Present del juego al Present en
 | **Total** | **~38** | medido: 37 a 41 |
 
 Ideas, sin probar. Las ganancias son estimadas:
-1. **Dejarle aire a la 3080:** límite de fps algo por debajo de lo que da, o Reflex. Ataca los ~15 ms. No pide código. **Reflex ya estaba activo en Requiem** (lo dijo el usuario), así que la cola ya debería ser corta y los ~15 ms serían sobre todo lo que tarda la 3080 en dibujar el frame. Se espera ganar menos de lo pensado.
+1. **Dejarle aire a la 3080:** límite de fps algo por debajo de lo que da, o Reflex. Ataca los ~15 ms. No pide código. **Reflex ya estaba activo en Requiem** (lo dijo el usuario), así que la cola ya debería ser corta y los ~15 ms serían sobre todo lo que tarda la 3080 en dibujar el frame. Se espera ganar menos de lo pensado. **Confirmado con los tiempos de Reflex:** es la 3080 dibujando, no una cola. Antes del Present van otros ~13 ms (simulación 4.9 y envío 7.7), así que del inicio del frame a la 6600 son unos 51 ms, sin contar el monitor.
 2. **Cruzar antes:** mandar profundidad y vectores apenas estén, sin esperar al color. Hasta ~2 ms. Toca fences.
 3. **Margen más corto:** ~1 ms, a cambio de más riesgo de tirones.
 4. Retener el real no se puede quitar: es lo que deja parejos los frames en 2x.

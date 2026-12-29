@@ -12,9 +12,18 @@ OutputFrames::OutputFrames(ID3D12Device* device, DXGI_FORMAT format, ImageSize s
     HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&shown_)));
 }
 
+template <class F>
+bool OutputFrames::attempt(F&& create) {
+    try {
+        create();
+        return true;
+    } catch (const std::exception& e) {
+        logLine("ERROR, falta memoria para generar: %s", e.what());
+        return false;
+    }
+}
+
 bool OutputFrames::prepareGeneration(std::size_t frame, ImageSize depth, ImageSize motion) {
-    if (failed_) return false;
-    FrameImages& f = frames_[frame];
     const auto fit = [&](ComPtr<ID3D12Resource>& texture, DXGI_FORMAT format, ImageSize size) {
         if (texture) {
             const auto d = texture->GetDesc();
@@ -23,15 +32,19 @@ bool OutputFrames::prepareGeneration(std::size_t frame, ImageSize depth, ImageSi
         }
         texture = createTexture(device_.Get(), format, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
     };
-    try {
-        if (!f.generated)
-            f.generated = createTexture(device_.Get(), format_, size_.width, size_.height, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-        fit(f.depth, GameInputs::kDepthFormat, depth);
-        fit(f.motion, GameInputs::kMotionFormat, motion);
-        return true;
-    } catch (const std::exception& e) {
-        failed_ = true;
-        logLine("ERROR, no se puede generar: %s", e.what());
-        return false;
+    if (failed_) return false;
+    failed_ = !attempt([&] {
+        fit(frames_[frame].depth, GameInputs::kDepthFormat, depth);
+        fit(frames_[frame].motion, GameInputs::kMotionFormat, motion);
+    });
+    return !failed_;
+}
+
+unsigned OutputFrames::prepareGenerated(std::size_t frame, unsigned count) {
+    for (unsigned i = 0; i < std::min(count, fits_); ++i) {
+        auto& image = frames_[frame].generated[i];
+        if (image) continue;
+        if (!attempt([&] { image = createTexture(device_.Get(), format_, size_.width, size_.height, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS); })) fits_ = i;
     }
+    return std::min(count, fits_);
 }

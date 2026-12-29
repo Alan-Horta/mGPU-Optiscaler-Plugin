@@ -1,11 +1,12 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--prueba-velocidad] [--por-optiscaler] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--3x] [--prueba-velocidad] [--por-optiscaler] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
 // ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
 // Con --datos entrega profundidad y vectores como OptiScaler, y cambia su tamaño cada segundo.
 // Con --menu hace del menú de OptiScaler y cambia ajustes en marcha; con --prueba-velocidad corre la de dlssg-to-xefg.
+// Con --3x genera dos por cada real.
 // Con --por-optiscaler la salida la crea OptiScaler y al plugin solo se le entregan los datos.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
@@ -32,7 +33,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false, triple = false;
     double fps = 60.0, seconds = 10.0;
 };
 
@@ -232,7 +233,7 @@ private:
                                   wc.hInstance, nullptr);
         if (!window_) throw std::runtime_error("CreateWindow falló");
         if (!o_.plugin.empty()) plugin_.load(o_.plugin);
-        if (o_.menu) menu_.load(plugin_.dll, o_.speedTest);
+        if (o_.menu || o_.triple) menu_.load(plugin_.dll, o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.triple ? 3 : 2);
         createSwapChain();
     }
 
@@ -476,6 +477,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--sonda") o.probe = true;
         else if (a == L"--datos") o.inputs = true;
         else if (a == L"--menu") o.menu = true;
+        else if (a == L"--3x") o.triple = true;
         else if (a == L"--prueba-velocidad") o.menu = o.speedTest = true;
         else if (a == L"--por-optiscaler") o.viaOptiScaler = true;
         else if (a == L"--plugin" && i + 1 < argc) o.plugin = argv[++i];

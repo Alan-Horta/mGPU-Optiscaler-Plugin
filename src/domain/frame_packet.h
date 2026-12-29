@@ -5,6 +5,11 @@
 #include <cstdint>
 #include <optional>
 
+// Frames generados entre dos reales, como mucho: 3x.
+constexpr unsigned kMaxGenerated = 2;
+// Qué imagen de un frame: el real o, de 1 en adelante, las generadas que van antes de él, en orden.
+constexpr unsigned kRealImage = 0;
+
 struct ImageSize {
     std::uint32_t width = 0, height = 0;
 };

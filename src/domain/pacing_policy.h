@@ -1,8 +1,8 @@
-// Cuándo mostrar el frame generado y el real para que todos queden a la misma distancia.
+// Cuándo mostrar los frames generados y el real para que todos queden a la misma distancia.
 // C++ puro: los tiempos entran y salen en milisegundos.
 //
-// El generado va media distancia entre frames del juego después del último real, y el real, media
-// después del generado. Se deja un margen para que un frame que tarda un poco más no llegue tarde;
+// La distancia entre frames del juego se reparte en pasos iguales: dos en 2x, tres en 3x. El primer generado
+// va un paso después del último real, y así hasta el real siguiente. Se deja un margen para que un frame que tarda un poco más no llegue tarde;
 // el margen crece con la variación que se mida y se corrige despacio, sin saltos.
 #pragma once
 
@@ -14,7 +14,8 @@
 class PacingPolicy {
 public:
     struct Plan {
-        double generatedAt = 0, realAt = 0;
+        double generatedAt = 0;  // el primero; los demás, cada step
+        double step = 0, realAt = 0;
     };
 
     // Con cada frame, se genere o no: cuándo lo entregó el juego y qué número le toca. Los que se
@@ -30,24 +31,26 @@ public:
         seq_ = seq;
     }
 
-    // Vacío si todavía no se sabe a qué ritmo va el juego. ready: cuándo quedó
-    // listo el generado de verdad, aunque se mire después: de ahí sale cuánta espera sobra.
-    std::optional<Plan> next(double ready) {
+    // Vacío si todavía no se sabe a qué ritmo va el juego. ready: cuándo quedó listo de verdad el primer
+    // generado, aunque se mire después: de ahí sale cuánta espera sobra. generated: cuántos hay. tail: cuánto
+    // tarda el último en estar listo después del primero; si no cabe en sus pasos, se empieza más tarde.
+    std::optional<Plan> next(double ready, unsigned generated = 1, double tail = 0) {
         if (!interval_ || *interval_ > kSlowest) return std::nullopt;
-        const double half = *interval_ / 2;
-        double at = ready + margin(half);
+        const double step = *interval_ / (generated + 1);
+        ready += std::max(0.0, tail - step * (generated - 1));
+        double at = ready + margin(step);
         if (real_ && ready - *real_ < *interval_ * 2) {
-            const double due = *real_ + half;
+            const double due = *real_ + step;
             const double slack = due - ready;
             variation_ += kFollow * (std::abs(slack - slack_.value_or(slack)) - variation_);
             slack_ = slack;
-            const double step = std::clamp((slack - margin(half)) * kFollow, -half * kMaxStep, half * (slack > half ? kCatchUp : kMaxStep));
-            at = std::max(ready, due - step);
+            const double change = std::clamp((slack - margin(step)) * kFollow, -step * kMaxChange, step * (slack > step ? kCatchUp : kMaxChange));
+            at = std::max(ready, due - change);
         } else {
             slack_.reset();
         }
-        real_ = at + half;
-        return Plan{at, *real_};
+        real_ = at + step * generated;
+        return Plan{at, step, *real_};
     }
 
     // El frame anterior no llevó generado: no hay ritmo que continuar.
@@ -55,11 +58,11 @@ public:
 
 private:
     static constexpr double kFollow = 0.1;    // qué tan rápido sigue los cambios
-    static constexpr double kMaxStep = 0.05;  // corrección máxima por frame, en parte de la distancia
-    static constexpr double kCatchUp = 0.35;  // la misma, si sobra más de media distancia: el juego aceleró
+    static constexpr double kMaxChange = 0.05;  // corrección máxima por frame, en parte del paso
+    static constexpr double kCatchUp = 0.35;  // la misma, si sobra más de un paso: el juego aceleró
     static constexpr double kSlowest = 100;   // por debajo de 10 fps no se genera
 
-    double margin(double half) const { return std::clamp(variation_ * 2, 0.5, std::max(0.5, half / 2)); }
+    double margin(double step) const { return std::clamp(variation_ * 2, 0.5, std::max(0.5, step / 2)); }
 
     std::optional<double> submitted_, interval_, real_, slack_;
     std::uint64_t seq_ = 0;

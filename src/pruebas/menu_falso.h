@@ -1,5 +1,5 @@
 // Hace del menú de OptiScaler: dibuja las pestañas del plugin en cada Present y va pulsando controles.
-// Con prueba=false recorre los ajustes; con true lanza la prueba de velocidad de dlssg-to-xefg y la deja correr.
+// Recorre los ajustes, lanza la prueba de velocidad de dlssg-to-xefg o solo lo dibuja, según Mode.
 #pragma once
 
 #include "pruebas/comun.h"
@@ -16,10 +16,12 @@ struct OptiPlugin {};
 
 class FakeMenu {
 public:
-    void load(HMODULE dll, bool speedTest) {
+    enum class Mode { Settings, SpeedTest, Still };
+    void load(HMODULE dll, Mode mode, int multiplier) {
+        saved_["Multiplier"] = multiplier;
         const auto init = reinterpret_cast<PFN_OptiPluginInit>(reinterpret_cast<void*>(GetProcAddress(dll, OPTI_PLUGIN_INIT_NAME)));
         if (!init) throw std::runtime_error("el plugin no exporta " OPTI_PLUGIN_INIT_NAME);
-        actions_ = speedTest ? std::vector<Action>{{"Run test", 0}} : settings();
+        if (mode != Mode::Still) actions_ = mode == Mode::SpeedTest ? std::vector<Action>{{"Run test", 0}} : settings();
         api_ = makeApi();
         if (!init(&api_, &plugin_)) throw std::runtime_error("el plugin no quiso el menú");
         std::printf("pestañas:");
@@ -61,7 +63,7 @@ private:
         int value;
     };
     static std::vector<Action> settings() {
-        return {{"Variant", 0},      {"Variant", 2},           {"Variant", 1},          {"Quality tweaks", 0},   {"Quality tweaks", 1}, {"Performance tweaks", 0},
+        return {{"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Variant", 0},      {"Variant", 2},           {"Variant", 1},          {"Quality tweaks", 0},   {"Quality tweaks", 1}, {"Performance tweaks", 0},
                 {"Performance tweaks", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100}, {"Show", 1}, {"Show", 0},           {"Debug lines", 1},
                 {"Debug lines", 0}};
     }
@@ -105,7 +107,7 @@ private:
         };
         a.IsMenuOpen = [] { return true; };
         a.GetBool = [](OptiPlugin*, const char*, bool byDefault) { return byDefault; };
-        a.GetInt = [](OptiPlugin*, const char*, int32_t byDefault) { return byDefault; };
+        a.GetInt = [](OptiPlugin*, const char* key, int32_t byDefault) { return saved_.contains(key) ? saved_[key] : byDefault; };
         a.SetBool = [](OptiPlugin*, const char* key, bool v) { saved_[key] = v; };
         a.SetInt = [](OptiPlugin*, const char* key, int32_t v) { saved_[key] = v; };
         return a;

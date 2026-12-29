@@ -1,7 +1,8 @@
 // Los frames que ya están en la GPU que presenta. Cada uno tiene sus imágenes; quién es su dueño lo
 // decide el segundo LatestFrameRing de FramePipeline, con estos fences:
 //   received   lo señala la cola de copia al terminar de traerlo. Desde ahí es de la cola de cómputo.
-//   ready      lo señala la cola de cómputo al terminar de generar. Desde ahí es de la cola que presenta.
+//   ready      lo señala la cola de cómputo al terminar cada imagen generada (los valores, en GenerationStage).
+//              Con cada señal, esa imagen es de la cola que presenta; con la última del frame, también el real.
 //   shown      lo señala la cola que presenta cuando ya no lo lee. Desde ahí está libre.
 // Las imágenes pasan de una cola a otra en COMMON.
 #pragma once
@@ -9,21 +10,26 @@
 #include "adapters/d3d12/game_inputs.h"
 #include "adapters/d3d12/gpu_work.h"
 
+#include <array>
 #include <vector>
 
 struct FrameImages {
-    ComPtr<ID3D12Resource> real, generated, depth, motion;
+    ComPtr<ID3D12Resource> real, depth, motion;
+    std::array<ComPtr<ID3D12Resource>, kMaxGenerated> generated;  // en el orden en que se muestran
 };
 
 class OutputFrames {
 public:
     OutputFrames(ID3D12Device* device, DXGI_FORMAT format, ImageSize size, std::size_t count);
 
-    // Crea lo que falte para generar un frame con datos de esos tamaños. Solo el hilo que genera, con el
+    // Crea lo que falte para recibir datos de esos tamaños. Solo el hilo que genera, con el
     // frame libre. false si no se pudo: se sigue sin generar.
     // Los datos ocupan la esquina de una textura que solo crece: así no se crea otra en cada cambio de
     // resolución, ni XeFG, que copia la textura entera, mueve de más (0.3 ms si midiera lo que la pantalla).
     bool prepareGeneration(std::size_t frame, ImageSize depth, ImageSize motion);
+    // Igual, para dejar en él hasta `count` imágenes generadas. Devuelve cuántas caben: sin memoria para 3x
+    // sigue habiendo 2x.
+    unsigned prepareGenerated(std::size_t frame, unsigned count);
 
     const FrameImages& operator[](std::size_t i) const { return frames_[i]; }
     ID3D12Device* device() const { return device_.Get(); }
@@ -40,5 +46,9 @@ private:
     const ImageSize size_;
     std::vector<FrameImages> frames_;
     ComPtr<ID3D12Fence> received_, ready_, shown_;
+    template <class F>
+    static bool attempt(F&& create);
+    // Lo que falla una vez no se intenta en cada frame.
     bool failed_ = false;
+    unsigned fits_ = kMaxGenerated;
 };

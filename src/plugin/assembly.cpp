@@ -17,6 +17,7 @@ std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const GameBuffe
     parts.transport = std::make_unique<FrameTransport>(game, frames, buffers.images(), inputs, FramePipeline::kSlots);
     parts.generator = std::make_unique<GenerationStage>(frames, FramePipeline::kFrames, createXefg);
     parts.presenter = std::make_unique<FramePresenter>(output, frames, FramePipeline::kFrames);
+    parts.wanted = [] { return generatedPerFrame().load(); };
     parts.everySecond = [](const PipelineSummary& s) { statusBoard().update(s, nowMs()); };
     return std::make_unique<FramePipeline>(std::move(parts), std::move(onConsumed));
 }
@@ -37,6 +38,11 @@ std::string gpuName(IDXGIFactory* factory, LUID gpu) {
 StatusBoard& statusBoard() {
     static StatusBoard board;
     return board;
+}
+
+std::atomic<unsigned>& generatedPerFrame() {
+    static std::atomic<unsigned> count = 1;
+    return count;
 }
 
 ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request) {

@@ -17,6 +17,8 @@ extern "C" bool xefgPluginInit(const OptiPluginApi* api, OptiPlugin* plugin);
 namespace {
 
 const OptiPluginApi* menu = nullptr;
+OptiPlugin* self = nullptr;
+constexpr char kMultiplierKey[] = "Multiplier";  // 2 o 3, en [Plugin.mgpu-xefg]
 
 // dlssg-to-xefg pide su propia pestaña; en vez de dársela, la nuestra dibuja lo suyo al final.
 struct {
@@ -37,7 +39,9 @@ void yellow(const char* text) { menu->TextColored(1.0f, 0.8f, 0.3f, 1.0f, text);
 
 void drawState(const PipelineSummary& s) {
     if (s.generatedFps > 0) {
-        green("Generating 2x with XeFG");
+        // Lo que sale de verdad, no lo elegido.
+        const double real = std::max(1.0, s.screenFps - s.generatedFps);
+        green(std::format("Generating {:.0f}x with XeFG", 1 + s.generatedFps / real).c_str());
     } else if (s.inputsFps > 0) {
         yellow("Real frames only: XeFG isn't generating");
         menu->ItemTooltip("The reason is below, in Status, or in mgpu-xefg.log.");
@@ -73,6 +77,18 @@ void drawNumbers(const PipelineSummary& s) {
     else menu->Text(text.c_str());
 }
 
+void drawMultiplier() {
+    static const char* const kNames[] = {"2x", "3x"};
+    static_assert(std::size(kNames) == kMaxGenerated);
+    int32_t current = static_cast<int32_t>(generatedPerFrame()) - 1;
+    if (menu->Combo("Multiplier", &current, kNames, static_cast<int32_t>(std::size(kNames)), nullptr)) {
+        generatedPerFrame() = static_cast<unsigned>(current) + 1;
+        menu->SetInt(self, kMultiplierKey, current + 2);
+    }
+    menu->ItemTooltip("3x is for heavy games: keep the real fps below a third of the monitor's refresh rate.\n"
+                      "It doesn't make the game respond faster. OptiScaler's own counter keeps saying x2.");
+}
+
 void drawTab(void*) {
     const OutputStatus status = statusBoard().read();
     menu->Section("Dual GPU");
@@ -87,6 +103,7 @@ void drawTab(void*) {
         menu->Text(std::format("Game: {}", status.gameGpu).c_str());
         menu->Text(std::format("Generates and presents: {}", status.outputGpu).c_str());
     }
+    drawMultiplier();
     menu->TextDisabled(std::format("mgpu-xefg {}", kVersion).c_str());
     if (fresh) drawNumbers(status.summary);
     if (generatorTab.draw) generatorTab.draw(generatorTab.userData);
@@ -97,6 +114,8 @@ void drawTab(void*) {
 extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, OptiPlugin* plugin) {
     if (!api || !plugin) return false;
     menu = api;
+    self = plugin;
+    generatedPerFrame() = std::clamp(api->GetInt(plugin, kMultiplierKey, 2), 2, 1 + static_cast<int>(kMaxGenerated)) - 1;
     const bool own = api->RegisterTab(plugin, "mgpu-xefg", "Frame generation on the second GPU", drawTab, nullptr);
     static OptiPluginApi forGenerator;  // la guarda y la usa siempre
     forGenerator = {};

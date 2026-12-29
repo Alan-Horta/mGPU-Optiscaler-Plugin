@@ -133,6 +133,27 @@ int main() {
         expect(during(2, 100, 0) && !during(1, 100, 0) && d.suggestedCap() == 0, "se quita tras 3 segundos sin perder");
         expect(!during(10, 0, 50), "sin generar no avisa");
     }
+    {
+        // 3x a 40 fps; el segundo generado tarda más de lo que dura un paso.
+        PacingPolicy p;
+        const double interval = 25, tail = 10;
+        double shown = 0, worst = 0;
+        bool inTime = true;
+        for (int n = 0; n < 400; ++n) {
+            const double submitted = n * interval, ready = submitted + 14 + normal(random) * 0.3;
+            p.observe(submitted, static_cast<std::uint64_t>(n));
+            const auto plan = p.next(ready, 2, tail);
+            if (!plan) continue;
+            if (n > 100) {
+                worst = std::max({worst, std::abs(plan->generatedAt - shown - interval / 3), std::abs(plan->realAt - plan->generatedAt - 2 * plan->step)});
+                inTime = inTime && plan->generatedAt + plan->step >= ready + tail;
+            }
+            shown = plan->realAt;
+        }
+        std::printf("      3x a 40 fps: peor diferencia %.2f ms\n", worst);
+        expect(worst < 0.5, "3x sale en tres pasos iguales");
+        expect(inTime, "y ningún generado se planea antes de estar listo");
+    }
     std::printf("%s\n", failures ? "FALLÓ" : "todo bien");
     return failures ? 1 : 0;
 }
