@@ -5,8 +5,6 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 ## Sigue
 **Requiem.** Ya funcionó en SDR, con ReShade y sin él, sin bloquear el overlay. Con el código ordenado (tarea 008), el HDR sin ReShade se vio bien. Con ReShade y RenoDX también se vio bien. Falta una partida larga.
 
-**Datos de generación.** En las dos sesiones con HDR no llegó ninguno: `FrameGeneration=Off` en el juego. Falta una sesión corta con el DLSS Frame Generation del juego encendido, para ver en el registro la línea `datos:`. XeFG los necesita.
-
 ## Propuesto, sin aprobar
 ### Otros generadores de frames
 Más ligeros que XeFG, como FSR 3 o Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md`.

@@ -252,6 +252,20 @@ Sesiones cortas del usuario, 3440x1440, 10 bits, salida HDR10 por la 6600. Datos
 
 Fps del último tramo de 10 s. Sin errores en el registro. Falta una sesión larga. El frame generation del juego estaba apagado (`FrameGeneration=Off`): no llegaron datos de generación al plugin.
 
+## Requiem con su frame generation encendido (2026-12-29)
+Sesión corta del usuario con HDR10, `DLSS 2x` en el juego y ReShade instalado. **Los datos para generar sí llegan al plugin.**
+
+| Dato | Valor |
+|---|---|
+| Render | 1720x720, salida 3440x1440 |
+| Profundidad | 1720x720, R32_FLOAT, invertida |
+| Vectores | 1720x720, R16G16_FLOAT, escala 1720 x 720 |
+| Fps jugando | 62.8 a 66.2, sin frames descartados |
+
+- Calculado: a 4 bytes por pixel cada uno, profundidad y vectores suman 9.9 MB, y con el color 29.7 MB. Al ritmo de ~6.6 GB/s ya medido, serían ~4.5 ms de cruce.
+- El plugin muestra solo los frames reales; no genera nada todavía.
+- El registro solo anota cuando los datos cambian: no prueba que lleguen en todos los frames.
+
 ## Plantilla
 - Fecha, commit y drivers:
 - GPU que renderiza / presenta, monitor en:
