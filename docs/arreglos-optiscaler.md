@@ -68,7 +68,9 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 **Probado** con `juego.exe --fg-del-juego`: pide 3x y salen 48 -> 142 fps.
 
-**Falta:** la ruta de Streamline (DLSS FG del juego) y verlo en pantalla. Un proveedor registrado por un plugin ASI también puede usarlo; no se probó.
+**En Requiem:** el menú del juego y el de OptiScaler cambian entre 2x y 3x (2026-12-29).
+
+**Falta:** un proveedor registrado por un plugin ASI también puede usarlo; no se probó.
 
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.

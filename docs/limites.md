@@ -38,7 +38,7 @@ Con PCIe más lento que el 4.0 x4 actual, el cruce pesaría más. Sin medir.
 4x no está hecho. Calculado: ~17 ms por frame real, y 36 fps reales como máximo por el monitor.
 
 ## Medirlo en el juego
-El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem no se ha usado todavía.
+El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem dio 127 y 77.
 
 ## Contra Lossless Scaling
 | RX 6600 en PCIe 4.0 x4, 3440x1440, 2x | fps en pantalla | ms por generado | Origen |

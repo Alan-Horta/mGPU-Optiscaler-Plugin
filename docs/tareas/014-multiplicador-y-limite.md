@@ -1,6 +1,6 @@
 # Tarea 014: multiplicador desde OptiScaler y prueba de límite
 
-**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. Falta verla en Requiem.
+**Estado:** hecha y probada en Requiem (2026-12-29). El usuario: "todo bien".
 
 ## Qué hace
 - **El multiplicador lo manda OptiScaler.** Su control "Frame Gen", en "FSR FG Settings", ofrece Off, Default, 2X y 3X. "Default" sigue lo que se elija en el menú del juego, que ahora puede ofrecer 3x.
@@ -26,9 +26,13 @@
 - `prueba_flujo` cubre que la prueba termine, se pueda detener y vuelva a lo elegido.
 
 ## Sin probar
-- Que el menú de Requiem ofrezca 3x y que "Default" lo siga: esa ruta pasa por Streamline y solo existe en el juego.
-- El contador y el control en pantalla.
-- La prueba de límite con la carga de un juego real.
+- La prueba de límite en otro juego o con otra gráfica.
+
+## En Requiem (2026-12-29)
+Partida de 15:21 a 15:24, según los registros:
+- El juego pidió 2 generados por su menú (`numFramesToGenerate: 2`) y el plugin pasó a 3x. También cambió en marcha entre 2x y 3x.
+- Prueba de límite: **127 fps reales en 2x (7.27 ms) y 77 en 3x (11.88 ms)**. Fuera del juego daba 126 y 79.
+- 3x: 36 a 39 fps reales, 108 a 118 en pantalla, desviación 0.33 a 0.37 ms, sin perder frames en los tramos revisados.
 
 ## Límites
 - La prueba no cuenta el cruce entre las GPUs ni lo que pueda dibujar el juego. El límite que sugiere supone el 8 % medido en esta 6600.
