@@ -34,4 +34,5 @@ foreach ($k in $valores.Keys) {
     $lineas = $lineas -replace "^\s*$k\s*=.*", "$k = $($valores[$k])"
 }
 [IO.File]::WriteAllLines($ini, [string[]]$lineas)
+Write-Warning "Apaga el overlay de Steam para este juego: sin ReShade choca con OptiScaler y REFramework"
 "Listo. Para volver a como estaba: quitar.ps1"

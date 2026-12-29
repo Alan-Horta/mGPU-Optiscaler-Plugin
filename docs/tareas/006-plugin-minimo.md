@@ -1,6 +1,6 @@
 # 006. Plugin mínimo dentro de un juego
 
-**Estado:** hecha y probada sin juego (2026-12-29). El primer intento en Requiem se cerró al arrancar; la detección del monitor está corregida (`docs/mediciones.md`) y falta repetirlo.
+**Estado:** hecha y probada sin juego (2026-12-29). Dos intentos en Requiem se cerraron al arrancar, con causa encontrada (`docs/mediciones.md`). Falta repetir con el overlay de Steam apagado.
 
 ## Objetivo
 Que OptiScaler, con el cambio de la 007, cargue nuestro proveedor `ffx_fg` y el juego se vea por la 6600. Solo frames reales, sin generar.

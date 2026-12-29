@@ -185,7 +185,22 @@ Corridas del agente, sin juego real. `src/pruebas/juego.cpp` hace de juego en la
 - El juego usó la 3080 y el plugin rechazó la salida: "el monitor está conectado a la misma GPU que usa el juego". El monitor estaba en la 6600.
 - **Causa, reproducida fuera del juego:** si un programa pide alto rendimiento (`NvOptimusEnablement`), `EnumOutputs` de DXGI atribuye el monitor a la 3080. `QueryDisplayConfig` responde bien, la 6600, y es lo que se usa ahora. `juego.exe` ya pide alto rendimiento, para que la prueba cubra este caso.
 - **Con el arreglo**, 3440x1440 sin carga: 60 fps, 16.67 ms, desviación 0.14; 110 fps, 9.09 ms, desviación 0.43 y p99 10.57. Independent Flip, 0 descartados. 0 errores de la capa de depuración en los mismos casos de antes, salvo minimizar, que no se repitió.
-- **Sin explicar:** por qué se cerró el juego. Tras el rechazo, OptiScaler creó la salida normal y el juego llegó a su primer frame. Con el programa de prueba, el mismo rechazo no cierra nada. No quedó volcado.
+
+### Segundo intento (2026-12-29): presentó por la 6600 y se cerró
+- El volcado muestra `Present` de dxgi recibiendo el envoltorio de OptiScaler en vez de su propia swapchain, llamado desde el overlay de Steam.
+- **Causa, reproducida:** el overlay de Steam engancha el `Present` del envoltorio de OptiScaler; después REFramework crea su swapchain de prueba y Steam engancha también el de dxgi. Desde ahí llama al de dxgi con el objeto del otro. Explica también el primer cierre, aunque de ese no quedó volcado.
+
+| Prueba (`juego.exe --sonda`, imita a REFramework) | Resultado |
+|---|---|
+| OptiScaler y el plugin, con Steam | se cierra |
+| OptiScaler y el plugin, sin Steam | bien |
+| Steam cargado antes que OptiScaler | bien |
+| OptiScaler original del usuario, sin FG, con Steam | se cierra, 2 de 2 |
+| El mismo, sin Steam | bien, 2 de 2 |
+| El mismo, con ReShade y Steam | bien, 2 de 2 |
+
+- No viene del plugin ni de nuestros parches. Al usuario no le pasaba porque ReShade lo tapaba, y el instalador lo apaga.
+- Remedio: apagar el overlay de Steam en ese juego. Falta comprobarlo en Requiem.
 
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.

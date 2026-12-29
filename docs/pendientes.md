@@ -17,12 +17,14 @@ Fase corta entre la 3 y la 4: después de que Requiem funcione y antes de meter 
 - La prueba usa un archivo de un prototipo desechable.
 
 ### Proponer los cambios a OptiScaler
-Nada se publica sin que el usuario lo pida. Dos propuestas separadas:
+Nada se publica sin que el usuario lo pida. Tres propuestas separadas:
 
 1. **La 3080 que desaparece** (`0002`). Afecta a todos. En agosto, el commit "Rework spoof skipping" dejó global la mayoría de esos avisos porque no era claro cuáles se podían separar por hilo: hay que mencionarlo.
 2. **Dos tarjetas** (`0001`), cuando el plugin funcione en juegos.
 
 Antes faltan: juegos reales con una sola tarjeta (salidas FSR, XeFG y DLSSG), DX11, Vulkan y DXVK.
+
+3. **Choque con el overlay de Steam.** Ocurre con OptiScaler sin modificar cuando otro programa crea una swapchain después. Reproducido con `juego.exe --sonda`. Falta una corrección; por ahora, overlay apagado.
 
 ## Sin probar
 **HDR.** El plugin copia el formato del juego y pasa el espacio de color a la 6600. 10 bits funcionó con imagen SDR. Dudas:

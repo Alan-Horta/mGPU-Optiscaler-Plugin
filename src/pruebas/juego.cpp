@@ -1,8 +1,10 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--fps <n>] [--seconds <s>]
+// Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
-// ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos. Sin límite de fps si --fps es 0.
+// ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
+// Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
 #include "../../prototipos/005-optiscaler-dos-gpus/comun.h"
 
@@ -25,7 +27,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false;
     double fps = 60.0, seconds = 10.0;
 };
 
@@ -149,7 +151,7 @@ private:
             HR(swapchain_->Present(o_.vsync ? 1 : 0, o_.vsync || full_ ? 0 : DXGI_PRESENT_ALLOW_TEARING));
             expected_ = (expected_ + 1) % 2;
             HR(device_->GetDeviceRemovedReason());
-            ++frames;
+            if (++frames == 60 && o_.probe) probe();
             if (o_.fps > 0.0) waitUntil(start + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(frames / o_.fps)));
             const auto now = Clock::now();
             if (frames > 60) worst_ = std::max(worst_, std::chrono::duration<double, std::milli>(now - last).count());
@@ -159,6 +161,26 @@ private:
         release();
         const size_t bad = reportErrors(device_.Get(), "GPU del juego") + reportErrors(other_.Get(), "GPU que presenta");
         return bad || timeouts_ ? 1 : 0;
+    }
+
+    // Como REFramework: crea y suelta una swapchain de composición propia con el juego ya presentando.
+    void probe() {
+        ComPtr<IDXGIFactory4> factory;
+        HR(CreateDXGIFactory(IID_PPV_ARGS(&factory)));
+        ComPtr<ID3D12CommandQueue> queue;
+        D3D12_COMMAND_QUEUE_DESC qd{};
+        HR(device_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue)));
+        DXGI_SWAP_CHAIN_DESC1 d{};
+        d.Width = d.Height = 1;
+        d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        d.BufferCount = 2;
+        d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+        d.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+        ComPtr<IDXGISwapChain1> sc;
+        HR(factory->CreateSwapChainForComposition(queue.Get(), &d, nullptr, &sc));
+        std::printf("sonda creada\n");
     }
 
     void create() {
@@ -325,7 +347,14 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--pantalla") o.fullscreen = true;
         else if (a == L"--10bits") o.tenBits = true;
         else if (a == L"--hilo") o.thread = true;
+        else if (a == L"--sonda") o.probe = true;
         else if (a == L"--plugin" && i + 1 < argc) o.plugin = argv[++i];
+        else if (a == L"--dll" && i + 1 < argc) {
+            const std::wstring path = argv[++i];
+            const HMODULE dll = LoadLibraryW(path.c_str());
+            std::printf("%ls: %s\n", path.c_str(), dll ? "cargada" : "NO se pudo cargar");
+            if (!dll) return 2;
+        }
         else if (a == L"--fps" && i + 1 < argc) o.fps = std::wcstod(argv[++i], nullptr);
         else if (a == L"--seconds" && i + 1 < argc) o.seconds = std::wcstod(argv[++i], nullptr);
         else {
