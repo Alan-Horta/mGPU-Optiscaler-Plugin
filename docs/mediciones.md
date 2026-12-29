@@ -35,7 +35,38 @@ Prototipo 002, commit 833b1dc. 3440x1440, 144 Hz, VRR activo, VSync de la app s�
 
 - **Observado por el usuario:** stutter ocasional que atribuye al LFC.
 - **Visto en los datos:** cuando un present tarda más de 20.8 ms (48 Hz), la pantalla salta a 27.7 ms en 51 de 51 casos con VRR.
-- **Visto en los datos:** entre los segundos 130 y 144 el VRR deja de actuar casi todo el tiempo, y hay cuatro paradas de 41 a 47 ms. Causa desconocida.
+- **Visto en los datos:** entre los segundos 130 y 144 el VRR deja de actuar casi todo el tiempo, y hay cuatro paradas de 41 a 47 ms. El usuario cambió de ventana durante la prueba.
+### Ida y vuelta con carga de 6.4 ms, 10 minutos (2026-12-28)
+Prototipo 002, commit 2848f00. Mismos drivers, resolución, monitor y VRR que la anterior. La 3080 casi no trabaja: solo dibuja el patrón. CSV locales: `app60w`, `pm60w`, `app80w`, `pm80w`.
+
+| | 60 fps | 80 fps |
+|---|---|---|
+| Descartados / saltados | 0 / 0 | 0 / 0 |
+| `MsBetweenDisplayChange` promedio | 16.67 ms | 12.50 ms |
+| p50 / p99 / p99.9 | 16.66 / 18.36 / 19.23 ms | 12.52 / 17.23 / 18.25 ms |
+| Máximo | 27.58 ms | 20.44 ms |
+| Intervalo de dibujo en la 3080, p50 / p99 | 16.67 / 17.03 ms | 12.50 / 13.49 ms |
+| Ida en la 6600, p50 | 2.99 ms | 3.01 ms |
+| Vuelta en la 6600, p50 | 2.89 ms | 2.90 ms |
+| Latencia hasta present, p50 / p99 | 23.2 / 23.5 ms | 16.2 / 22.6 ms |
+
+- **Observado por el usuario:** a 80 fps el VRR saltaba mucho los primeros minutos y luego se estabilizó. A 60 fps también, pero antes.
+- **Visto en los datos, 80 fps:** la desviación media de pantalla es de ~2 ms hasta los ~146 s y baja a ~0.3-0.6 ms. En ese tramo, ida + carga + vuelta en la 6600 suman 12.74 ms, más que los 12.50 ms del periodo; después, 12.28 ms.
+- **Visto en los datos, 60 fps:** estable desde el inicio de la captura.
+
+Corridas del agente de 10 s para comprobarlo:
+
+| fps | Suma en la 6600 | Periodo | Intervalos de present desviados más de 1.5 ms |
+|---|---|---|---|
+| 80 | 13.19 ms | 12.50 ms | 49.6 % |
+| 80 | 12.33 ms | 12.50 ms | 6.7 % |
+| 80 | 11.32 ms | 12.50 ms | 3.7 % |
+| 75 | 12.29 ms | 13.33 ms | 1.1 % |
+
+**Conclusión:** la regularidad se pierde cuando ida + carga + vuelta en la 6600 no caben en un periodo. No se sabe por qué sus copias van más lentas al principio.
+
+**Supuesto:** con profundidad y vectores, la ida en la 6600 subiría a ~5.7 ms y la suma a ~15 ms: cabe a 60 fps base, no a 80.
+
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 
