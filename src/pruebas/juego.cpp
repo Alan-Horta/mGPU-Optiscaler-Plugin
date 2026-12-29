@@ -6,7 +6,7 @@
 // ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
-#include "../../prototipos/005-optiscaler-dos-gpus/comun.h"
+#include "pruebas/comun.h"
 
 #include <ffx_api.h>
 #include <dx12/ffx_api_dx12.h>

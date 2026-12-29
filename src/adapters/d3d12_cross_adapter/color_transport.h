@@ -2,37 +2,47 @@
 //
 // Cada slot tiene una textura row-major vista desde las dos GPUs y una lista de comandos por
 // lado. El dueño del slot lo decide LatestFrameRing con dos fences:
-//   ready()    lo señala la cola de copia de la GPU del juego, con el número de frame.
-//   released() lo señala la cola que presenta, al terminar de leer la textura.
+//   ready      lo señala la cola de copia de la GPU del juego, con el número de frame.
+//   released   lo señala la cola que presenta, al terminar de leer la textura.
 // Las listas del slot son de su dueño: no se graban mientras una GPU las ejecuta.
 #pragma once
 
-#include "../support.h"
+#include "adapters/d3d12/game_queue.h"
+#include "adapters/d3d12/gpu_work.h"
+#include "adapters/dxgi/second_gpu_output.h"
+#include "ports/transport.h"
 
-#include <array>
+#include <vector>
 
-class ColorTransport {
+class ColorTransport final : public Transport {
 public:
-    static constexpr UINT kSlots = 3;
+    // Los buffers del juego son iguales entre sí. Ellos, game y output tienen que vivir más que el transporte.
+    ColorTransport(GameQueue& game, SecondGpuOutput& output, std::vector<ID3D12Resource*> buffers, std::size_t slots);
 
-    ColorTransport(ID3D12Device* game, ID3D12Device* output, UINT64 width, UINT height, DXGI_FORMAT format);
+    // El buffer está en COMMON y no cambia hasta que sent() llega a seq; la copia no empieza antes
+    // de que el juego termine de dibujarlo.
+    void send(std::size_t slot, std::size_t buffer, std::uint64_t seq) override;
+    std::uint64_t sent() const override { return completed(readyOnGame_.Get()); }
+    std::uint64_t released() const override { return completed(released_.Get()); }
+    void holdGameUntilSent(std::uint64_t seq) override { game_.waitFor(readyOnGame_.Get(), seq); }
 
-    // Hilo del juego, con el slot en Filling. image está en COMMON y no cambia hasta que ready()
-    // llega a seq; la copia no empieza antes de que drawn llegue a seq.
-    void send(UINT slot, ID3D12Resource* image, ID3D12Fence* drawn, UINT64 seq);
-    // Hilo que presenta, con el slot en Reading. target entra y sale en PRESENT.
-    void receive(UINT slot, ID3D12CommandQueue* queue, ID3D12Resource* target, UINT64 releaseValue);
+    std::uint64_t arrived() const override { return completed(readyOnOutput_.Get()); }
+    void notifyWhenArrived(std::uint64_t seq, HANDLE event) override { HR(readyOnOutput_->SetEventOnCompletion(seq, event)); }
+    // El backbuffer entra y sale en PRESENT.
+    void receive(std::size_t slot, std::uint64_t releaseValue) override;
 
-    ID3D12Fence* readyOnGame() const { return readyOnGame_.Get(); }
-    ID3D12Fence* readyOnOutput() const { return readyOnOutput_.Get(); }
-    ID3D12Fence* released() const { return released_.Get(); }
-    void drainCopies() { drain(game_.Get(), copyQueue_.Get(), "copia de la GPU del juego"); }
+    void drain() override { drainQueue(game_.device(), copyQueue_.Get(), "copia de la GPU del juego"); }
 
 private:
-    ComPtr<ID3D12Device> game_, output_;
+    struct Slot {
+        ComPtr<ID3D12Resource> onGame, onOutput;
+        Commands send, receive;
+    };
+    GameQueue& game_;
+    SecondGpuOutput& output_;
+    const std::vector<ID3D12Resource*> buffers_;
     ComPtr<ID3D12CommandQueue> copyQueue_;
     ComPtr<ID3D12Heap> heapOnGame_, heapOnOutput_;
-    std::array<ComPtr<ID3D12Resource>, kSlots> onGame_, onOutput_;
-    std::array<Commands, kSlots> sendCommands_, receiveCommands_;
+    std::vector<Slot> slots_;
     ComPtr<ID3D12Fence> readyOnGame_, readyOnOutput_, released_;
 };

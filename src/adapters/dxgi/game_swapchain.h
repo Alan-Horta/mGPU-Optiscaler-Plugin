@@ -1,50 +1,38 @@
-// La swapchain que ve el juego: buffers en su GPU, salida por la otra.
+// La swapchain que ve el juego: traduce lo que pide DXGI al recorrido de los frames.
 //
 // Dueños: el contexto de ffx y el juego la comparten por conteo de referencias. Ella es dueña
 // de los buffers del juego, de la salida real y del recorrido entre las dos. shutdown() cierra
 // la salida aunque alguien conserve una referencia, para poder crear otra en la misma ventana.
-//
-// Un buffer es del juego hasta su Present; desde ahí, de la copia, hasta que copied() llega a
-// busyUntil. La cola del juego espera ese fence antes de volver a escribirlo.
 #pragma once
 
-#include "../../application/frame_pipeline.h"
-#include "second_gpu_output.h"
+#include "adapters/d3d12/game_queue.h"
+#include "adapters/dxgi/game_buffers.h"
+#include "adapters/dxgi/latency_credits.h"
+#include "adapters/dxgi/second_gpu_output.h"
+#include "application/frame_pipeline.h"
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
-#include <vector>
 
-// Lo que el juego espera en GetFrameLatencyWaitableObject: un permiso por frame pendiente.
-class LatencyCredits {
-public:
-    explicit LatencyCredits(UINT frames);
-    void setLimit(UINT frames);
-    // Nunca deja más permisos que el límite, aunque el juego no espere el objeto.
-    void release(unsigned frames);
-    void refill() { release(DXGI_MAX_SWAP_CHAIN_BUFFERS); }
-    HANDLE duplicate() const;
-
-private:
-    Handle semaphore_;
-    std::mutex mutex_;
-    UINT limit_;
-};
+// Arma el recorrido para los buffers actuales. Lo decide quien arma el plugin, no la swapchain.
+using PipelineFactory = std::function<std::unique_ptr<FramePipeline>(GameQueue& game, const GameBuffers& buffers, SecondGpuOutput& output,
+                                                                     std::function<void(unsigned)> onConsumed)>;
 
 class GameSwapChain final : public IDXGISwapChain4 {
 public:
-    GameSwapChain(IDXGIFactory* factory, ID3D12CommandQueue* gameQueue, HWND window, const DXGI_SWAP_CHAIN_DESC1& desc,
-                  const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen);
+    GameSwapChain(std::unique_ptr<GameQueue> game, std::unique_ptr<SecondGpuOutput> output, const DXGI_SWAP_CHAIN_DESC1& desc,
+                  PipelineFactory makePipeline);
     void shutdown();
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override;
     ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs_)); }
     ULONG STDMETHODCALLTYPE Release() override;
 
-    HRESULT STDMETHODCALLTYPE GetDevice(REFIID id, void** out) override { return gameDevice_->QueryInterface(id, out); }
+    HRESULT STDMETHODCALLTYPE GetDevice(REFIID id, void** out) override { return game_->device()->QueryInterface(id, out); }
     HRESULT STDMETHODCALLTYPE GetBuffer(UINT i, REFIID id, void** out) override;
-    UINT STDMETHODCALLTYPE GetCurrentBackBufferIndex() override { return index_; }
+    UINT STDMETHODCALLTYPE GetCurrentBackBufferIndex() override { return buffers_.current(); }
     HRESULT STDMETHODCALLTYPE Present(UINT sync, UINT flags) override { return show(sync, flags); }
     HRESULT STDMETHODCALLTYPE Present1(UINT sync, UINT flags, const DXGI_PRESENT_PARAMETERS*) override { return show(sync, flags); }
     HRESULT STDMETHODCALLTYPE ResizeBuffers(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT flags) override;
@@ -86,10 +74,6 @@ public:
     HRESULT STDMETHODCALLTYPE SetHDRMetaData(DXGI_HDR_METADATA_TYPE t, UINT n, void* d) override { return forward([&](auto* s) { return s->SetHDRMetaData(t, n, d); }); }
 
 private:
-    struct Buffer {
-        ComPtr<ID3D12Resource> image;
-        UINT64 busyUntil = 0;
-    };
     ~GameSwapChain();
 
     template <class F>
@@ -102,29 +86,24 @@ private:
         return real ? call(real.Get()) : DXGI_ERROR_INVALID_CALL;
     }
     HRESULT show(UINT sync, UINT flags);
-    void waitDrawn(UINT64 seq);
     template <class F>
     HRESULT changeMode(const char* name, F&& call);
     void build();
-    ComPtr<ID3D12Resource> createBuffer(const D3D12_RESOURCE_DESC& desc);
 
     LONG refs_ = 1;
-    const ComPtr<ID3D12CommandQueue> gameQueue_;
-    ComPtr<ID3D12Device> gameDevice_;
-    ComPtr<ID3D12Fence> drawn_;  // lo señala la cola del juego en cada Present, con el número de frame
-    const Handle drawnEvent_ = makeEvent(false);
+    const std::unique_ptr<GameQueue> game_;
+    const PipelineFactory makePipeline_;
 
     std::recursive_mutex mutex_;  // Present, cambios de tamaño y cierre no se cruzan
     DXGI_SWAP_CHAIN_DESC1 desc_;  // como lo pidió el juego
-    std::vector<Buffer> buffers_;
-    std::atomic<UINT> index_ = 0;
+    GameBuffers buffers_;
     UINT64 frame_ = 0;
     UINT64 lastSent_ = 0;  // último que aceptó el recorrido actual
     unsigned modeChanges_ = 0;  // en curso: mientras, no se presenta
     std::atomic<UINT> maxLatency_;
     LatencyCredits credits_;
     std::unique_ptr<SecondGpuOutput> output_;
-    std::unique_ptr<FramePipeline> pipeline_;  // se destruye antes que output_
+    std::unique_ptr<FramePipeline> pipeline_;  // se destruye antes que output_ y que los buffers
 
     std::mutex realMutex_;
     ComPtr<IDXGISwapChain4> real_;  // la misma de output_, para las llamadas que pasan directo

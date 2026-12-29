@@ -236,3 +236,18 @@ Tampoco se sabe cuántos de esos 6 a 7 ms recupera la 3080 al mover XeFG.
 - `MsBetweenDisplayChange` promedio / p99 / p99.9:
 - Copia, promedio / máximo:
 - CSV:
+
+## Tarea 008: código ordenado (2026-12-29)
+Corridas del agente, sin juego real. 3440x1440, sin carga, OptiScaler y el plugin, PresentMon. Entre frames en pantalla; todo en Independent Flip.
+
+| Versión | fps | Media | Desviación | p99 |
+|---|---|---|---|---|
+| Anterior | 60 (2 corridas) | 16.67 ms | 0.13 y 0.23 | 16.98 y 17.03 |
+| Final | 60 (2 corridas) | 16.67 ms | 0.36 y 0.23 | 18.40 y 16.89 |
+| Anterior | 110 (3 corridas) | 9.09 ms | 0.38 a 0.58 | 9.52 a 10.92 |
+| Final | 110 (1 corrida) | 9.09 ms | 0.37 | 9.98 |
+
+- Una versión intermedia, antes de las correcciones de la revisión, dio 0.41 a 60 fps, y 0.36 y 0.43 a 110.
+- La diferencia a 60 fps no es concluyente con tan pocas corridas: una igualó a la anterior y la otra varió más. A 110 no se distinguen.
+- Capa de depuración: 0 errores en las dos GPUs al cambiar tamaño, pantalla completa (uno y dos hilos), VSync y 1440p de 10 bits. También con OptiScaler y la DLL de Steam.
+- `prueba_flujo` y `prueba_ring`: todo bien.

@@ -3,26 +3,30 @@
 // tamaño ese hilo debe estar parado y la cola vacía.
 #pragma once
 
-#include "../support.h"
+#include "adapters/d3d12/gpu_work.h"
+#include "common/handle.h"
+#include "ports/presenter.h"
+
+#include <dxgi1_6.h>
 
 #include <vector>
 
-class SecondGpuOutput {
+class SecondGpuOutput final : public Presenter {
 public:
     // Falla si el monitor de la ventana no está en una GPU distinta a la del juego.
     SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND window, const DXGI_SWAP_CHAIN_DESC1& wanted,
                     const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen);
 
-    // Espera a que la pantalla acepte otro frame. false si llegó stop.
-    bool waitTurn(HANDLE stop);
+    bool waitTurn(HANDLE stop) override;
+    bool present(const PresentMode& mode) override;
+    void drain() override { drainQueue(device_.Get(), queue_.Get(), "GPU que presenta"); }
+
     ID3D12Resource* backbuffer() const { return backbuffers_[swapchain_->GetCurrentBackBufferIndex()].Get(); }
-    HRESULT present(UINT sync, UINT flags);
     HRESULT resize(UINT width, UINT height, DXGI_FORMAT format, UINT gameFlags);
 
     ID3D12Device* device() const { return device_.Get(); }
     ID3D12CommandQueue* queue() const { return queue_.Get(); }
     IDXGISwapChain4* swapchain() const { return swapchain_.Get(); }
-    void drainQueue() { drain(device_.Get(), queue_.Get(), "GPU que presenta"); }
 
 private:
     static constexpr UINT kBuffers = 3;

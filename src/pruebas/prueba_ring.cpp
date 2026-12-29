@@ -1,5 +1,5 @@
 // Reglas del reparto de frames, sin GPU.
-#include "../domain/latest_frame_ring.h"
+#include "domain/latest_frame_ring.h"
 
 #include <cstdio>
 

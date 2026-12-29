@@ -1,6 +1,7 @@
-#include "game_swapchain.h"
+#include "adapters/dxgi/game_swapchain.h"
 
-#include <algorithm>
+#include "common/errors.h"
+#include "common/log.h"
 
 namespace {
 
@@ -10,60 +11,25 @@ HRESULT guarded(const char* where, F&& body) {
         return body();
     } catch (const std::exception& e) {
         logLine("ERROR en %s: %s", where, e.what());
-        const auto* hr = dynamic_cast<const HrError*>(&e);
-        return hr ? hr->code() : E_FAIL;
+        return codeOf(e);
     }
 }
 
 bool isWaitable(UINT flags) { return (flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) != 0; }
 
-// Una swapchain normal deja ver sus buffers con y sin sRGB.
-std::vector<DXGI_FORMAT> viewFormats(DXGI_FORMAT format) {
-    if (format == DXGI_FORMAT_R8G8B8A8_UNORM) return {format, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB};
-    if (format == DXGI_FORMAT_B8G8R8A8_UNORM) return {format, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB};
-    return {};
-}
-
 }  // namespace
-
-// ---------------------------------------------------------- permisos
-
-LatencyCredits::LatencyCredits(UINT frames) : semaphore_(CreateSemaphoreW(nullptr, static_cast<LONG>(frames), DXGI_MAX_SWAP_CHAIN_BUFFERS, nullptr)), limit_(frames) {
-    if (!semaphore_) throw HrError(HRESULT_FROM_WIN32(GetLastError()), "CreateSemaphore");
-}
-
-void LatencyCredits::setLimit(UINT frames) {
-    unsigned added = 0;
-    {
-        std::lock_guard lock(mutex_);
-        if (frames > limit_) added = frames - limit_;
-        limit_ = frames;
-    }
-    release(added);
-}
-
-void LatencyCredits::release(unsigned frames) {
-    std::lock_guard lock(mutex_);
-    unsigned free = 0;
-    while (WaitForSingleObject(semaphore_.get(), 0) == WAIT_OBJECT_0) ++free;
-    if (const unsigned total = std::min(free + frames, limit_)) ReleaseSemaphore(semaphore_.get(), static_cast<LONG>(total), nullptr);
-}
-
-HANDLE LatencyCredits::duplicate() const {
-    HANDLE copy = nullptr;
-    const HANDLE self = GetCurrentProcess();
-    return DuplicateHandle(self, semaphore_.get(), self, &copy, 0, FALSE, DUPLICATE_SAME_ACCESS) ? copy : nullptr;
-}
 
 // ---------------------------------------------------------- vida
 
-GameSwapChain::GameSwapChain(IDXGIFactory* factory, ID3D12CommandQueue* gameQueue, HWND window, const DXGI_SWAP_CHAIN_DESC1& desc,
-                             const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen)
-    : gameQueue_(gameQueue), desc_(desc), maxLatency_(isWaitable(desc.Flags) ? 1u : 3u), credits_(maxLatency_) {
-    HR(gameQueue->GetDevice(IID_PPV_ARGS(&gameDevice_)));
-    HR(gameDevice_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&drawn_)));
-    output_ = std::make_unique<SecondGpuOutput>(factory, gameDevice_->GetAdapterLuid(), window, desc, fullscreen);
-    real_ = output_->swapchain();
+GameSwapChain::GameSwapChain(std::unique_ptr<GameQueue> game, std::unique_ptr<SecondGpuOutput> output, const DXGI_SWAP_CHAIN_DESC1& desc,
+                             PipelineFactory makePipeline)
+    : game_(std::move(game)),
+      makePipeline_(std::move(makePipeline)),
+      desc_(desc),
+      maxLatency_(isWaitable(desc.Flags) ? 1u : 3u),
+      credits_(maxLatency_),
+      output_(std::move(output)),
+      real_(output_->swapchain()) {
     build();
 }
 
@@ -102,35 +68,6 @@ ULONG GameSwapChain::Release() {
 
 // ---------------------------------------------------------- buffers
 
-ComPtr<ID3D12Resource> GameSwapChain::createBuffer(const D3D12_RESOURCE_DESC& desc) {
-    D3D12_HEAP_PROPERTIES heap{};
-    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-    ComPtr<ID3D12Resource> image;
-    const auto formats = viewFormats(desc.Format);
-    D3D12_FEATURE_DATA_D3D12_OPTIONS12 options{};
-    ComPtr<ID3D12Device10> device;
-    if (!formats.empty() && SUCCEEDED(gameDevice_.As(&device)) &&
-        SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS12, &options, sizeof(options))) &&
-        options.RelaxedFormatCastingSupported) {
-        D3D12_RESOURCE_DESC1 d{};
-        d.Dimension = desc.Dimension;
-        d.Width = desc.Width;
-        d.Height = desc.Height;
-        d.DepthOrArraySize = desc.DepthOrArraySize;
-        d.MipLevels = desc.MipLevels;
-        d.Format = desc.Format;
-        d.SampleDesc = desc.SampleDesc;
-        d.Flags = desc.Flags;
-        if (SUCCEEDED(device->CreateCommittedResource3(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_BARRIER_LAYOUT_COMMON, nullptr, nullptr,
-                                                       static_cast<UINT32>(formats.size()), formats.data(), IID_PPV_ARGS(&image)))) {
-            return image;
-        }
-    }
-    if (!formats.empty()) logLine("AVISO: los buffers del juego no admiten vistas sRGB en este sistema");
-    HR(gameDevice_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_PRESENT, nullptr, IID_PPV_ARGS(&image)));
-    return image;
-}
-
 // Buffers y recorrido para el tamaño actual de la salida real.
 void GameSwapChain::build() {
     DXGI_SWAP_CHAIN_DESC1 real{};
@@ -139,25 +76,13 @@ void GameSwapChain::build() {
     desc_.Height = real.Height;
     desc_.Format = real.Format;
 
-    D3D12_RESOURCE_DESC rd{};
-    rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    rd.Width = desc_.Width;
-    rd.Height = desc_.Height;
-    rd.DepthOrArraySize = 1;
-    rd.MipLevels = 1;
-    rd.Format = desc_.Format;
-    rd.SampleDesc.Count = 1;
-    rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-    if (desc_.BufferUsage & DXGI_USAGE_UNORDERED_ACCESS) rd.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-    std::vector<Buffer> buffers(desc_.BufferCount);
-    for (Buffer& b : buffers) {
-        b.image = createBuffer(rd);
-        b.image->SetName(L"mgpu-xefg buffer del juego");
+    buffers_.create(game_->device(), desc_);
+    try {
+        pipeline_ = makePipeline_(*game_, buffers_, *output_, [this](unsigned frames) { credits_.release(frames); });
+    } catch (...) {
+        buffers_.clear();
+        throw;
     }
-    pipeline_ = std::make_unique<FramePipeline>(gameDevice_.Get(), *output_, rd.Width, rd.Height, rd.Format,
-                                                [this](unsigned frames) { credits_.release(frames); });
-    buffers_ = std::move(buffers);
-    index_ = 0;
     lastSent_ = 0;
     if (!modeChanges_) pipeline_->start();
     logLine("juego: %u buffers de %ux%u, formato %d, opciones 0x%X", desc_.BufferCount, desc_.Width, desc_.Height, desc_.Format, desc_.Flags);
@@ -165,7 +90,8 @@ void GameSwapChain::build() {
 
 HRESULT GameSwapChain::GetBuffer(UINT i, REFIID id, void** out) {
     std::lock_guard lock(mutex_);
-    return i < buffers_.size() ? buffers_[i].image->QueryInterface(id, out) : DXGI_ERROR_INVALID_CALL;
+    ID3D12Resource* const image = buffers_.image(i);
+    return image ? image->QueryInterface(id, out) : DXGI_ERROR_INVALID_CALL;
 }
 
 HRESULT GameSwapChain::ResizeBuffers(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT flags) {
@@ -198,31 +124,25 @@ HRESULT GameSwapChain::show(UINT sync, UINT flags) {
     }
     const HRESULT result = guarded("Present", [&] {
         const UINT64 seq = ++frame_;
-        HR(gameQueue_->Signal(drawn_.Get(), seq));
+        game_->markDrawn(seq);
         // Con VSync el juego va al ritmo de la pantalla, como con una swapchain normal: no se envía
         // un frame hasta que tomen el anterior. Este ya se está dibujando mientras tanto.
         const bool changing = modeChanges_ != 0;  // otro hilo está cambiando la pantalla: este frame se pierde
         if (sync && !changing) pipeline_->waitTaken(lastSent_, 100);
-        Buffer& current = buffers_[index_];
-        const bool sent = !changing && pipeline_->submit(current.image.Get(), drawn_.Get(), seq, sync, flags);
         if (changing) credits_.release(1);
-        if (sent) current.busyUntil = lastSent_ = seq;
-        const UINT next = (index_ + 1) % static_cast<UINT>(buffers_.size());
-        if (buffers_[next].busyUntil) HR(gameQueue_->Wait(pipeline_->copied(), buffers_[next].busyUntil));
-        index_ = next;
+        else if (pipeline_->submit(buffers_.current(), seq, {sync, flags})) {
+            buffers_.markSent(seq);
+            lastSent_ = seq;
+        }
+        if (const UINT64 busyUntil = buffers_.nextBusyUntil()) pipeline_->holdGameUntilSent(busyUntil);
+        buffers_.advance();
         // El juego nunca se adelanta a su propia GPU más de lo que permitiría DXGI.
         const UINT64 ahead = maxLatency_;
-        if (seq > ahead) waitDrawn(seq - ahead);
+        if (seq > ahead) game_->waitDrawn(seq - ahead);
         return S_OK;
     });
     if (FAILED(result)) credits_.release(1);
     return result;
-}
-
-void GameSwapChain::waitDrawn(UINT64 seq) {
-    if (completed(drawn_.Get()) >= seq) return;
-    HR(drawn_->SetEventOnCompletion(seq, drawnEvent_.get()));
-    WaitForSingleObject(drawnEvent_.get(), 1000);
 }
 
 // ---------------------------------------------------------- lo que ve el juego

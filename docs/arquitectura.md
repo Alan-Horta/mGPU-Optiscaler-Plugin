@@ -1,47 +1,46 @@
 # Arquitectura del código
 
-**Estado:** propuesta del 2026-12-29, sin aprobar como fase. Nada de esto está hecho todavía.
+**Estado:** hecha en la tarea 008 (2026-12-29). Probada fuera del juego; falta Requiem.
 
-Lo que pidió el usuario: código legible y bonito, con facades, clean y SOLID. La estructura base está en `CLAUDE.md`.
+El usuario la pidió con dos fines: código legible, con facades, clean y SOLID; y poder agregar otros generadores de frames además de XeFG.
 
-## Cómo está hoy
-A medias: las piezas están separadas y son legibles, pero hay dependencias que apuntan al lado equivocado.
+## Capas
+```
+domain/       LatestFrameRing: qué frame se muestra o se pierde. C++ puro
+application/  FramePipeline: el recorrido de un frame. PipelineStats: el resumen del registro
+ports/        Transport (cruzar a la otra GPU), Presenter (la pantalla)
+adapters/
+  d3d12/                 cola del juego, fences, listas de comandos
+  d3d12_cross_adapter/   ColorTransport: heap compartido entre GPUs
+  dxgi/                  GameSwapChain, GameBuffers, LatencyCredits, SecondGpuOutput
+plugin/       exports (facade), swapchain_request, generation_inputs, assembly
+common/       errores, registro y handles de Windows
+pruebas/      prueba_ring y prueba_flujo, sin GPU; juego.exe, con las dos
+```
+- Las dependencias van hacia adentro: `plugin` → `adapters` → `application` → `ports` y `domain`.
+- `application` y `ports` usan Windows, pero no D3D12 ni DXGI. `prueba_flujo` no compila si se cuelan.
+- `assembly` es el único lugar que decide qué pieza va en cada puerto.
+- `GameSwapChain` solo traduce lo que pide DXGI. No sabe cómo se arma el recorrido.
 
-**Lo que va bien**
-- **Dominio puro:** `latest_frame_ring.h` decide qué frame se muestra o se descarta. No conoce D3D12 y se prueba sin GPU.
-- **Piezas con una tarea clara:** `ColorTransport` cruza la imagen y `SecondGpuOutput` presenta por la 6600.
-- **Facade:** OptiScaler solo ve las cinco funciones de `exports.cpp`.
+## Dónde entran los generadores (fase 4)
+Falta el puerto `Interpolator`. Se escribe con XeFG delante y no antes: hacerlo ahora sería adivinar su forma.
 
-**Lo que no cumple**
+Lo que ya se sabe que debe cumplir:
+- Recibe en la 6600 el frame anterior y el actual, con profundidad, vectores y datos de cámara, y deja el frame generado en una textura.
+- No presenta ni decide tiempos. El ritmo va en `domain/PacingPolicy`, igual para todos los generadores.
+- Dice qué datos necesita, para no cruzar por el bus los que no use.
+- Vive en `adapters/<nombre>/` y se elige en `assembly`.
 
-| Problema | Principio |
+Lo que cambiará al agregarlo:
+- `ColorTransport` hoy escribe directo en el backbuffer. Tendrá que dejar el frame en una textura, para que lo lea el generador.
+- `Transport` llevará también profundidad y vectores, ya medidos en la tarea 003.
+
+## Otros generadores (fase posterior, idea del usuario)
+Más ligeros que XeFG. No son parte de la fase 4, pero el puerto debe permitirlos.
+
+| Candidato | Qué se sabe |
 |---|---|
-| `FramePipeline` (application) usa directo las clases de D3D12 y DXGI; falta `ports/` | Inversión de dependencias |
-| `GameSwapChain` (adapter) crea y maneja a `FramePipeline`: las capas se conocen en ambos sentidos | Clean |
-| `GameSwapChain` hace demasiado: atiende al juego, crea buffers, lleva el VSync y cambia de modo | Responsabilidad única |
-| `exports.cpp` también convierte datos y escribe registros | Facade delgada |
-| `support.h` junta errores, registro, eventos y comandos | Cohesión |
-| La prueba usa un archivo de un prototipo que era desechable | Orden |
+| FSR 3 | Código abierto de AMD. Por revisar: usar solo su interpolación, sin su swapchain |
+| Apex | Aparece en comentarios de OptiScaler, al parecer como reemplazo de Nvngx. Por revisar: qué es, licencia y si corre en la 6600 |
 
-## Cómo quedaría
-```
-domain/       LatestFrameRing, PacingPolicy
-application/  FramePipeline, solo conoce los puertos
-ports/        Transport, Presenter, Interpolator
-adapters/     D3D12, DXGI, XeFG
-plugin/       facade y armado de piezas
-```
-- `GameSwapChain` queda como traductor entre el juego y el pipeline. Los buffers y el control de ritmo pasan a clases aparte.
-- El flujo completo se podrá probar sin GPU, con piezas falsas.
-- Interfaces solo donde haya algo que cambiar o simular. Una por clase haría el código más difícil de leer.
-- XeFG entra por el puerto `Interpolator`.
-
-## Cuándo
-En una fase corta propia, entre la 3 y la 4: después de que Requiem funcione y antes de meter XeFG. Antes sería ordenar algo que quizá cambie; después costaría más.
-
-Requiem ya funcionó en SDR, con ReShade y sin él.
-
-## Reglas de esa fase
-- No cambia el comportamiento.
-- Se repiten las mismas pruebas y mediciones, antes y después.
-- Lo que toque fences, ring o swapchain explica dueño y fence, y pasa por revisión aparte.
+Lo modular tiene límite: un puerto y una elección en `assembly`. Sin sistema de plugins propio mientras haya un solo generador.

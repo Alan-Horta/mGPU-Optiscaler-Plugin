@@ -1,8 +1,8 @@
 # Plan
 
-**Fase activa: 3**
+**Fase activa: 3b**
 
-Lo hablado que aún no es tarea está en `docs/pendientes.md`. La latencia, en `docs/analisis/latencia.md`. La arquitectura propuesta, en `docs/arquitectura.md`.
+Lo hablado que aún no es tarea está en `docs/pendientes.md`. La latencia, en `docs/analisis/latencia.md`. La arquitectura, en `docs/arquitectura.md`.
 
 La 3080 renderiza. La 6600 recibe los datos, calcula los frames generados y presenta todo. El monitor va conectado a la 6600 (decisiones 001 y 005).
 
@@ -29,7 +29,7 @@ Pasa si, a 60 fps base:
 
 Tareas: `docs/tareas/003-profundidad-y-vectores.md` y `docs/tareas/004-salida-por-la-6600.md`.
 
-## Fase 3. Plugin mínimo dentro de un juego, todavía sin XeFG
+## Fase 3. Plugin mínimo dentro de un juego, todavía sin XeFG (cerrada por el usuario, 2026-12-29)
 Un proveedor `ffx_fg` de OptiScaler con swapchain propia, que muestra los frames reales por la 6600.
 
 Pasa si un juego sin anticheat corre 10 minutos, con menú de OptiScaler, alt-tab y cambio de resolución.
@@ -37,6 +37,13 @@ Pasa si un juego sin anticheat corre 10 minutos, con menú de OptiScaler, alt-ta
 Lo que exige OptiScaler, y el bloqueo encontrado al leerlo, está en `docs/analisis/interfaz-ffx-fg.md`.
 
 Tareas: `docs/tareas/007-optiscaler-dos-gpus.md` y `docs/tareas/006-plugin-minimo.md`. De respaldo: `docs/tareas/005-salida-por-composicion.md`.
+
+## Fase 3b. Ordenar el código
+Separar por capas, sin cambiar el comportamiento, para que XeFG entre como una pieza más.
+
+Pasa si las pruebas y mediciones salen igual que antes, y Requiem también.
+
+Tarea: `docs/tareas/008-ordenar-el-codigo.md`.
 
 ## Fase 4. XeFG 2x en la 6600
 Se crea el fork de dlssg-to-xefg y su `FrameGenerator` corre en la 6600.

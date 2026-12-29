@@ -1,6 +1,10 @@
-#include "second_gpu_output.h"
+#include "adapters/dxgi/second_gpu_output.h"
+
+#include "common/log.h"
 
 namespace {
+
+bool sameLuid(LUID a, LUID b) { return a.LowPart == b.LowPart && a.HighPart == b.HighPart; }
 
 // La GPU que tiene conectado el monitor donde está la ventana. Se le pregunta a Windows y no a DXGI: en un
 // juego que pide alto rendimiento, DXGI dice que las pantallas están en esa GPU aunque no sea así.
@@ -111,11 +115,14 @@ bool SecondGpuOutput::waitTurn(HANDLE stop) {
     return WaitForSingleObject(stop, 0) != WAIT_OBJECT_0;
 }
 
-HRESULT SecondGpuOutput::present(UINT sync, UINT flags) {
-    const bool tear = tearing_ && sync == 0 && (flags & DXGI_PRESENT_ALLOW_TEARING);
-    const HRESULT hr = swapchain_->Present(sync, tear ? DXGI_PRESENT_ALLOW_TEARING : 0);
-    if (SUCCEEDED(hr)) turnHeld_ = false;
-    return hr;
+bool SecondGpuOutput::present(const PresentMode& mode) {
+    const bool tear = tearing_ && mode.sync == 0 && (mode.flags & DXGI_PRESENT_ALLOW_TEARING);
+    const HRESULT hr = swapchain_->Present(mode.sync, tear ? DXGI_PRESENT_ALLOW_TEARING : 0);
+    // Mientras el juego no ajuste los buffers tras un cambio de pantalla, Present se niega.
+    if (hr == DXGI_ERROR_INVALID_CALL) return false;
+    check(hr, "Present en la segunda GPU");
+    turnHeld_ = false;
+    return true;
 }
 
 HRESULT SecondGpuOutput::resize(UINT width, UINT height, DXGI_FORMAT format, UINT gameFlags) {
