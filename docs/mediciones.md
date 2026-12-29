@@ -328,6 +328,20 @@ Corridas del agente, sin juego real y sin carga en la 3080. 3440x1440, 10 bits, 
 - **Sin límite de fps con VSync:** juego 78, pantalla 142, 69 frames perdidos en 10 s. A 110 fps, 217 presentados, más de lo que muestra el monitor. Conviene limitar por debajo de 72.
 - **Con OptiScaler y objeto de espera:** 11 a 15 frames perdidos en los primeros 10 s, al arrancar. No se aisló cuándo exactamente en la versión final.
 
+## Tarea 011 en Requiem (2026-12-29): genera
+Partida del usuario, ~3 minutos, con ReShade y HDR10. 3440x1440, datos de 1720x720. Del registro del plugin: hora de `Present`, no de la pantalla.
+
+| Tramos de 10 s generando sin interrupción | Juego | Pantalla | Desviación | Mayor hueco | Del juego a mostrar el real |
+|---|---|---|---|---|---|
+| 7 tramos | 62 a 69 fps | 124 a 137 fps | 0.23 a 0.73 ms | 9.0 a 21.3 ms | 37 a 39 ms |
+| 1 tramo | 40.6 fps | 81.3 fps | 0.61 ms | 15.4 ms | 52 ms |
+
+- **Perdidos:** 0 en toda la partida.
+- **Sin costo visible en los fps reales:** en la partida anterior, sin generar, fueron 65 a 73. La escena no era la misma; no es una comparación.
+- **Latencia:** sin generar, 18 a 20 ms con fps parecidos. Generar suma otros ~18 a 19.
+- El generado queda listo a los 28 a 30 ms del Present del juego; en `juego.exe`, a los 17. Supuesto: la diferencia es lo que la 3080 tarda en terminar el frame.
+- **Falta** lo que vio el usuario en detalle (HUD, bordes, cortes, ratón), y comparar con XeFG en la 3080 sola en la misma escena.
+
 ## Plantilla
 - Fecha, commit y drivers:
 - GPU que renderiza / presenta, monitor en:

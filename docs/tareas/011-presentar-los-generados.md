@@ -1,6 +1,6 @@
 # 011. Generar con XeFG y presentar
 
-**Estado:** hecha fuera del juego (2026-12-29), aprobada por el usuario. Falta probarla en Requiem.
+**Estado:** genera en Requiem (2026-12-29): 62 a 69 fps pasan a 124 a 137, sin perder frames. Falta el detalle de la imagen y la latencia, visto por el usuario.
 
 ## Objetivo
 La 6600 genera un frame entre cada dos del juego y muestra los dos a la misma distancia.
@@ -50,7 +50,7 @@ Sin fallos graves. Corregido:
 - El registro: `formato de profundidad no soportado`. Se vieron solo los frames reales, de 65 a 73 fps.
 - **Causa:** la profundidad de Requiem trae stencil. OptiScaler la anuncia como formato 28, que FidelityFX usa tanto para R32 como para D32 con stencil. En la 010 se dio por hecho que era R32, sin comprobarlo.
 - **Arreglo:** se copia solo el plano de la profundidad. Idéntico bit a bit y sin errores de D3D12. `juego.exe` ahora la entrega igual que Requiem.
-- **Falta:** repetirlo en Requiem.
+- Repetido en Requiem: ya genera. Números en `docs/mediciones.md`.
 
 ## Límites
 - **Cortes de escena:** el aviso de corte del juego no llega, porque OptiScaler lo da por `ffxConfigure` y no por Prepare. Queda la detección propia de XeFG, que necesita los datos de cámara. Puede salir un frame mezclado en un corte.
