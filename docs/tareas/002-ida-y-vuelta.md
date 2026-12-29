@@ -12,6 +12,7 @@ Solo `prototipos/002-ida-vuelta/`.
 - La 3080 dibuja, copia al heap compartido, la 6600 copia a memoria local y de vuelta a otro heap compartido, y la 3080 copia a memoria local y presenta.
 - La cola de dibujo de la 3080 nunca espera a la 6600.
 - `--trabajo <ms>`: carga de cómputo opcional en la 6600 que imita el costo de XeFG.
+- `--carga <ms>`: carga tipo juego en la 3080; `--alternar <s>` compara tramos con y sin ida y vuelta (ampliación pedida por el usuario).
 - CSV por frame: las cuatro copias, latencia total desde el dibujo hasta el present, y descartes.
 - Se mantienen las opciones y reglas de atraso del 001.
 

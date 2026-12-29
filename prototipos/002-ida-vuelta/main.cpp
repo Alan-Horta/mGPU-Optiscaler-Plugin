@@ -94,6 +94,10 @@ struct Options {
     std::wstring render = L"3080";
     std::wstring aux = L"6600";
     double workMs = 0.0;
+    double loadMs = 0.0;
+    double alternateSeconds = 0.0;
+    UINT loadParts = 64;
+    bool presentOnGameQueue = false;
     double fps = 60.0;
     double seconds = 0.0;  // 0 = hasta cerrar la ventana
     bool vsync = true;
@@ -109,6 +113,10 @@ void printUsage() {
         "  --render <x>       dibuja y presenta: índice o parte del nombre (3080)\n"
         "  --aux <x>          recibe y devuelve: índice o parte del nombre (6600)\n"
         "  --trabajo <ms>     carga de cómputo por frame en la auxiliar (0)\n"
+        "  --carga <ms>       carga de dibujo por frame en la principal, con lecturas de VRAM (0)\n"
+        "  --alternar <s>     alterna tramos con y sin ida, vuelta y present, para comparar (0 = nunca)\n"
+        "  --partes <n>       en cuántos dispatch se reparte --carga (64)\n"
+        "  --present-en <x>   propia = cola DIRECT aparte (por defecto); juego = la cola del dibujo\n"
         "  --fps <n>          ritmo base (60)\n"
         "  --vsync <0|1>      1 = VSync (por defecto); 0 = tearing permitido, para VRR\n"
         "  --seconds <n>      duración; 0 = hasta Esc o cerrar (0)\n"
@@ -134,6 +142,14 @@ Options parseOptions(int argc, wchar_t** argv) {
         if (a == L"--render") o.render = next();
         else if (a == L"--aux") o.aux = next();
         else if (a == L"--trabajo") o.workMs = parseNumber(next());
+        else if (a == L"--carga") o.loadMs = parseNumber(next());
+        else if (a == L"--partes") o.loadParts = static_cast<UINT>(std::clamp(parseNumber(next()), 1.0, 4096.0));
+        else if (a == L"--present-en") {
+            const std::wstring where = next();
+            if (where != L"propia" && where != L"juego") throw std::runtime_error("--present-en: propia o juego");
+            o.presentOnGameQueue = where == L"juego";
+        }
+        else if (a == L"--alternar") o.alternateSeconds = parseNumber(next());
         else if (a == L"--fps") o.fps = parseNumber(next());
         else if (a == L"--seconds") o.seconds = parseNumber(next());
         else if (a == L"--vsync") o.vsync = parseNumber(next()) != 0.0;
@@ -148,6 +164,8 @@ Options parseOptions(int argc, wchar_t** argv) {
     if (!(o.fps >= 1.0 && o.fps <= 1000.0)) throw std::runtime_error("--fps debe estar entre 1 y 1000");
     if (!(o.seconds >= 0.0 && o.seconds <= 86400.0)) throw std::runtime_error("--seconds fuera de rango");
     if (!(o.workMs >= 0.0 && o.workMs <= 100.0)) throw std::runtime_error("--trabajo debe estar entre 0 y 100");
+    if (!(o.loadMs >= 0.0 && o.loadMs <= 100.0)) throw std::runtime_error("--carga debe estar entre 0 y 100");
+    if (!(o.alternateSeconds >= 0.0 && o.alternateSeconds <= 3600.0)) throw std::runtime_error("--alternar fuera de rango");
     return o;
 }
 
@@ -219,10 +237,11 @@ struct Gpu {
     UINT64 nextMessage = 0;
 };
 
-ComPtr<ID3D12CommandQueue> makeQueue(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type) {
+ComPtr<ID3D12CommandQueue> makeQueue(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type,
+                                     D3D12_COMMAND_QUEUE_PRIORITY priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH) {
     D3D12_COMMAND_QUEUE_DESC desc{};
     desc.Type = type;
-    desc.Priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH;
+    desc.Priority = priority;
     ComPtr<ID3D12CommandQueue> queue;
     HR(device->CreateCommandQueue(&desc, IID_PPV_ARGS(&queue)));
     return queue;
@@ -231,7 +250,8 @@ ComPtr<ID3D12CommandQueue> makeQueue(ID3D12Device* device, D3D12_COMMAND_LIST_TY
 Gpu makeGpu(IDXGIAdapter1* adapter, bool debug) {
     Gpu g;
     HR(D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&g.device)));
-    g.direct = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
+    // El dibujo hace de juego: prioridad normal. El resto, alta.
+    g.direct = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12_COMMAND_QUEUE_PRIORITY_NORMAL);
     g.compute = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_COMPUTE);
     g.copyOut = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_COPY);
     g.copyIn = makeQueue(g.device.Get(), D3D12_COMMAND_LIST_TYPE_COPY);
@@ -243,6 +263,10 @@ Gpu makeGpu(IDXGIAdapter1* adapter, bool debug) {
         D3D12_INFO_QUEUE_FILTER filter{};
         filter.DenyList.NumIDs = 1;
         filter.DenyList.pIDList = deny;
+        // Sin informativos: acumulados, leerlos atascaba la app cada segundo.
+        D3D12_MESSAGE_SEVERITY severities[] = {D3D12_MESSAGE_SEVERITY_INFO, D3D12_MESSAGE_SEVERITY_MESSAGE};
+        filter.DenyList.NumSeverities = 2;
+        filter.DenyList.pSeverityList = severities;
         HR(g.info->PushStorageFilter(&filter));
     }
     return g;
@@ -387,6 +411,7 @@ public:
     }
     // Las lecturas, solo cuando el fence de esa entrada ya señaló.
     UINT64 startTicks(UINT i) const { return data_ ? data_[i * 2] : 0; }
+    UINT64 endTicks(UINT i) const { return data_ ? data_[i * 2 + 1] : 0; }
     double toMs(UINT64 ticks) const { return 1000.0 * static_cast<double>(ticks) / static_cast<double>(frequency_); }
     double readMs(UINT i) const {
         if (!data_ || data_[i * 2 + 1] < data_[i * 2]) return kNoData;
@@ -435,6 +460,7 @@ struct Slot {
     UINT64 seq = 0;           // valor del fence "ready" que lo completa
     UINT64 releaseValue = 0;  // valor del fence "released" que lo libera
     size_t frame = 0;
+    bool skipConsumer = false;  // no se entrega: lo recupera acquire cuando la GPU termina
 };
 
 // Un productor y un consumidor. Solo se descarta un slot ya terminado por la GPU.
@@ -459,6 +485,10 @@ public:
         for (UINT i = 0; i < N; ++i) {
             Slot& s = slots_[i];
             if (s.state == SlotState::Reading && released >= s.releaseValue) s.state = SlotState::Free;
+            if (s.state == SlotState::Pending && s.skipConsumer && s.seq <= ready) {
+                onDrop(i, s.frame);
+                s.state = SlotState::Free;
+            }
             if (s.state == SlotState::Free && chosen < 0) chosen = static_cast<int>(i);
         }
         if (chosen < 0) {
@@ -474,10 +504,10 @@ public:
         return chosen;
     }
 
-    void publish(UINT i, UINT64 seq, size_t frame) {
+    void publish(UINT i, UINT64 seq, size_t frame, bool skipConsumer = false) {
         {
             std::lock_guard lock(mutex_);
-            slots_[i] = {SlotState::Pending, seq, 0, frame};
+            slots_[i] = {SlotState::Pending, seq, 0, frame, skipConsumer};
         }
         SetEvent(published_);
     }
@@ -490,7 +520,7 @@ public:
         const UINT64 ready = completed(ready_);
         int newest = -1;
         for (UINT i = 0; i < N; ++i) {
-            if (slots_[i].state != SlotState::Pending || slots_[i].seq > ready) continue;
+            if (slots_[i].state != SlotState::Pending || slots_[i].skipConsumer || slots_[i].seq > ready) continue;
             int older = static_cast<int>(i);
             if (newest < 0 || slots_[i].seq > slots_[static_cast<UINT>(newest)].seq) std::swap(older, newest);
             if (older < 0) continue;
@@ -511,7 +541,7 @@ public:
         std::lock_guard lock(mutex_);
         UINT64 pending = UINT64_MAX, release = UINT64_MAX;
         for (const Slot& s : slots_) {
-            if (s.state == SlotState::Pending) pending = std::min(pending, s.seq);
+            if (s.state == SlotState::Pending && !s.skipConsumer) pending = std::min(pending, s.seq);
             if (s.state == SlotState::Reading) release = std::min(release, s.releaseValue);
         }
         if (pending != UINT64_MAX) HR(ready_->SetEventOnCompletion(pending, event));
@@ -528,22 +558,32 @@ private:
 
 // ---------------------------------------------------------- carga de cómputo
 
-// Ocupa la GPU un tiempo parecido al pedido. No toca la imagen.
+// Ocupa la GPU un tiempo parecido al pedido. No toca la imagen. Con memory, además
+// lee VRAM sin parar, como haría un juego.
 class Workload {
 public:
-    void create(const Gpu& gpu, double targetMs) {
+    void create(const Gpu& gpu, double targetMs, bool memory, UINT parts) {
         targetMs_ = targetMs;
+        parts_ = parts;
         if (!enabled()) return;
         static constexpr char source[] =
             "cbuffer C : register(b0) { uint iterations; };\n"
             "RWByteAddressBuffer result : register(u0);\n"
             "[numthreads(64, 1, 1)] void main(uint3 id : SV_DispatchThreadID) {\n"
             "  float4 v = float4(id.x, 1, 2, 3) * 0.001;\n"
-            "  [loop] for (uint i = 0; i < iterations; ++i) v = mad(v, 0.999, v.yzwx * 0.0005 + 0.25);\n"
+            "  uint at = id.x * 4099;\n"
+            "  [loop] for (uint i = 0; i < iterations; ++i) {\n"
+            "    v = mad(v, 0.999, v.yzwx * 0.0005 + 0.25);\n"
+            "#if MEMORY\n"
+            "    v += asfloat(result.Load4((at & 0xFFFFFF) * 16) & 0x3FFFFFFF);\n"
+            "    at = at * 1664525 + 1013904223;\n"
+            "#endif\n"
+            "  }\n"
             "  result.Store((id.x & 1023) * 4, asuint(dot(v, 1)));\n"
             "}\n";
         ComPtr<ID3DBlob> code, errors;
-        HR(D3DCompile(source, sizeof(source) - 1, nullptr, nullptr, nullptr, "main", "cs_5_0",
+        const D3D_SHADER_MACRO macros[] = {{"MEMORY", memory ? "1" : "0"}, {nullptr, nullptr}};
+        HR(D3DCompile(source, sizeof(source) - 1, nullptr, macros, nullptr, "main", "cs_5_0",
                       D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors));
         D3D12_ROOT_PARAMETER params[2]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
@@ -563,7 +603,7 @@ public:
         hp.Type = D3D12_HEAP_TYPE_DEFAULT;
         D3D12_RESOURCE_DESC rd{};
         rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-        rd.Width = 4096;
+        rd.Width = memory ? 256ull << 20 : 4096;
         rd.Height = 1;
         rd.DepthOrArraySize = 1;
         rd.MipLevels = 1;
@@ -574,13 +614,20 @@ public:
                                                IID_PPV_ARGS(&result_)));
     }
     bool enabled() const { return targetMs_ > 0.0; }
+    UINT iterationsPerDispatch() const { return std::max(1u, iterations_ / parts_); }
     void record(ID3D12GraphicsCommandList* list) const {
         if (!enabled()) return;
         list->SetComputeRootSignature(root_.Get());
         list->SetPipelineState(pipeline_.Get());
-        list->SetComputeRoot32BitConstant(0, iterations_, 0);
+        list->SetComputeRoot32BitConstant(0, iterationsPerDispatch(), 0);
         list->SetComputeRootUnorderedAccessView(1, result_->GetGPUVirtualAddress());
-        list->Dispatch(1024, 1, 1);
+        D3D12_RESOURCE_BARRIER uav{};
+        uav.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        uav.UAV.pResource = result_.Get();
+        for (UINT i = 0; i < parts_; ++i) {
+            if (i) list->ResourceBarrier(1, &uav);
+            list->Dispatch(1024, 1, 1);
+        }
     }
     // Corrige la carga con lo medido: los relojes de la GPU cambian durante la corrida.
     // La medida llega con uno o dos frames de retraso: en marcha, gain debe ser pequeño.
@@ -592,6 +639,7 @@ public:
 
 private:
     double targetMs_ = 0.0;
+    UINT parts_ = 1;
     std::atomic<UINT> iterations_{500};
     ComPtr<ID3D12RootSignature> root_;
     ComPtr<ID3D12PipelineState> pipeline_;
@@ -600,7 +648,7 @@ private:
 
 // --------------------------------------------------------------------- app
 
-enum class FrameStatus : uint8_t { NotPresented, Presented, DroppedOut, DroppedBack, Skipped };
+enum class FrameStatus : uint8_t { NotPresented, Presented, DroppedOut, DroppedBack, Skipped, DrawOnly };
 
 struct FrameRecord {
     FrameStatus status = FrameStatus::NotPresented;
@@ -614,6 +662,7 @@ struct FrameRecord {
     double startAtMs = kNoData;
     double presentAtMs = kNoData;
     double latencyMs = kNoData;
+    double blitLatencyMs = kNoData;
     double intervalMs = kNoData;
 };
 
@@ -631,19 +680,26 @@ private:
     void createWindow();
     void createSwapchain();
     void createFrameResources();
-    void calibrateWorkload();
+    void calibrateWorkloads();
     void drawPattern(ID3D12GraphicsCommandList* list, UINT slot, uint64_t frame);
     void produce();
     void generate();
     void present();
     void harvestOut(UINT slot, size_t frame);
     void harvestBack(UINT slot, size_t frame);
+    void harvestBlit(UINT slot);
     bool waitFence(ID3D12Fence* fence, UINT64 value, HANDLE event);
     void waitIdle(ID3D12Device* device, ID3D12CommandQueue* queue);
     void requestStop() {
         stop_ = true;
         SetEvent(stopEvent_);
     }
+    // Tramo de --alternar al que pertenece un frame, según su hora prevista.
+    uint64_t segmentOf(size_t frame) const {
+        if (options_.alternateSeconds <= 0.0) return 0;
+        return static_cast<uint64_t>(static_cast<double>(frame) / options_.fps / options_.alternateSeconds);
+    }
+    bool isDrawOnly(size_t frame) const { return segmentOf(frame) % 2 == 1; }
     void drainMessages();
     void writeCsv() const;
     void printSummary() const;
@@ -670,7 +726,7 @@ private:
     UINT64 dxgiNext_ = 0;
     DebugCounts debugCounts_;
     Gpu render_, aux_;
-    ComPtr<ID3D12CommandQueue> presentQueue_;  // DIRECT aparte en la GPU principal
+    ComPtr<ID3D12CommandQueue> presentQueue_;  // en la GPU principal: DIRECT aparte o la del dibujo
     RECT windowRect_{0, 0, static_cast<LONG>(kWidth), static_cast<LONG>(kHeight)};
     HWND window_ = nullptr;
 
@@ -702,8 +758,9 @@ private:
     // Por slot de vuelta: vive desde que el generador lo toma hasta que termina el blit.
     std::array<ComPtr<ID3D12Resource>, kBack> auxTextures_, returnedTextures_;
     std::array<Commands, kBack> auxInCommands_, workCommands_, backCommands_, returnCommands_, blitCommands_;
-    GpuTimer auxInTimer_, workTimer_, backTimer_, returnTimer_;
-    Workload workload_;
+    GpuTimer auxInTimer_, workTimer_, backTimer_, returnTimer_, blitTimer_;
+    Workload workload_;  // en la auxiliar, sigue el tiempo pedido
+    Workload gameLoad_;  // en la principal, fija tras calibrar: así se ve si las copias la alargan
 
     ComPtr<IDXGISwapChain3> swapchain_;
     std::array<ComPtr<ID3D12Resource>, kBackbuffers> backbuffers_;
@@ -712,6 +769,13 @@ private:
 
     std::vector<FrameRecord> records_;      // tamaño fijo; cada entrada la escribe el dueño del frame
     std::vector<UINT64> drawStartTicks_;    // igual que records_
+    std::vector<UINT64> blitEndTicks_;      // la escribe harvestBlit
+    static constexpr size_t kNoFrame = ~size_t{0};
+    std::array<std::atomic<size_t>, kBack> blitFrames_;  // frame cuyo blit usó el slot; lo pone el presentador
+    struct Clock {
+        UINT64 gpu = 0, cpu = 0;
+    };
+    Clock clockStart_, clockEnd_;  // reloj de la cola de present frente a QPC
     std::atomic<size_t> frameCount_{0};
     int64_t startQpc_ = 0;
     FILE* csvFile_ = nullptr;
@@ -727,6 +791,12 @@ void App::createDevices() {
         debug->EnableDebugLayer();
         HR(DXGIGetDebugInterface1(0, IID_PPV_ARGS(&dxgiInfo_)));
         HR(dxgiInfo_->SetMessageCountLimit(DXGI_DEBUG_DXGI, ~0ull));
+        DXGI_INFO_QUEUE_MESSAGE_SEVERITY severities[] = {DXGI_INFO_QUEUE_MESSAGE_SEVERITY_INFO,
+                                                         DXGI_INFO_QUEUE_MESSAGE_SEVERITY_MESSAGE};
+        DXGI_INFO_QUEUE_FILTER filter{};
+        filter.DenyList.NumSeverities = 2;
+        filter.DenyList.pSeverityList = severities;
+        HR(dxgiInfo_->PushStorageFilter(DXGI_DEBUG_DXGI, &filter));
     }
     HR(CreateDXGIFactory2(options_.debug ? DXGI_CREATE_FACTORY_DEBUG : 0, IID_PPV_ARGS(&factory_)));
     const auto adapters = listAdapters(factory_.Get());
@@ -746,7 +816,8 @@ void App::createDevices() {
     }
     render_ = makeGpu(adapters[r].adapter.Get(), options_.debug);
     aux_ = makeGpu(adapters[x].adapter.Get(), options_.debug);
-    presentQueue_ = makeQueue(render_.device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
+    presentQueue_ = options_.presentOnGameQueue ? render_.direct
+                                                : makeQueue(render_.device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
 }
 
 void App::createTransport() {
@@ -898,30 +969,45 @@ void App::createFrameResources() {
     workTimer_.create(xd, aux_.compute.Get(), kBack);
     backTimer_.create(xd, aux_.copyOut.Get(), kBack);
     returnTimer_.create(rd, render_.copyIn.Get(), kBack);
-    workload_.create(aux_, options_.workMs);
+    workload_.create(aux_, options_.workMs, false, 1);
+    gameLoad_.create(render_, options_.loadMs, true, options_.loadParts);
+    blitTimer_.create(rd, presentQueue_.Get(), kBack);
+    for (auto& f : blitFrames_) f = kNoFrame;
     digitRects_.reserve(20 * 7);
 
     // Reservado antes de empezar: sin asignaciones por frame. Sin --seconds, hasta una hora.
     const double seconds = options_.seconds > 0.0 ? options_.seconds + 5.0 : 3600.0;
     records_.resize(static_cast<size_t>(seconds * options_.fps) + 1);
     drawStartTicks_.resize(records_.size());
+    blitEndTicks_.resize(records_.size());
 }
 
-void App::calibrateWorkload() {
-    if (!workload_.enabled()) return;
-    double measured = 0.0;
-    for (int i = 0; i < 60; ++i) {
-        Commands& c = workCommands_[0];
-        c.begin();
-        workTimer_.start(c.list.Get(), 0);
-        workload_.record(c.list.Get());
-        workTimer_.stop(c.list.Get(), 0);
-        c.submit(aux_.compute.Get());
-        waitIdle(aux_.device.Get(), aux_.compute.Get());
-        measured = workTimer_.readMs(0);
-        workload_.adjust(measured, 1.0);
-    }
-    std::printf("carga en la auxiliar: pedida %.2f ms, última calibración %.2f ms\n", options_.workMs, measured);
+void App::calibrateWorkloads() {
+    auto calibrate = [this](Workload& load, ID3D12Device* device, ID3D12CommandQueue* queue, Commands& commands,
+                            GpuTimer& timer, double target, const char* name) {
+        if (!load.enabled()) return;
+        // Al menos un segundo, para que suban los relojes de la GPU.
+        double measured = 0.0;
+        bool done = false;
+        const int64_t end = qpcNow() + qpcFrequency();
+        for (int i = 0; !done; ++i) {
+            done = i >= 60 && qpcNow() >= end;
+            commands.begin();
+            timer.start(commands.list.Get(), 0);
+            load.record(commands.list.Get());
+            timer.stop(commands.list.Get(), 0);
+            commands.submit(queue);
+            waitIdle(device, queue);
+            measured = timer.readMs(0);
+            if (!done) load.adjust(measured, 1.0);  // lo impreso es la carga que queda
+        }
+        std::printf("carga en la %s: pedida %.2f ms, queda en %.2f ms (%u iteraciones por dispatch)\n", name, target, measured,
+                    load.iterationsPerDispatch());
+    };
+    calibrate(gameLoad_, render_.device.Get(), render_.direct.Get(), drawCommands_[0], drawTimer_, options_.loadMs,
+              "principal");
+    calibrate(workload_, aux_.device.Get(), aux_.compute.Get(), workCommands_[0], workTimer_, options_.workMs,
+              "auxiliar");
 }
 
 void App::drawPattern(ID3D12GraphicsCommandList* list, UINT slot, uint64_t frame) {
@@ -973,7 +1059,7 @@ bool App::waitFence(ID3D12Fence* fence, UINT64 value, HANDLE event) {
 
 // Solo cuando outFence completó el slot.
 void App::harvestOut(UINT slot, size_t frame) {
-    records_[frame].outRenderMs = outTimer_.readMs(slot);
+    if (!isDrawOnly(frame)) records_[frame].outRenderMs = outTimer_.readMs(slot);
     records_[frame].drawMs = drawTimer_.readMs(slot);
     drawStartTicks_[frame] = drawTimer_.startTicks(slot);
 }
@@ -988,6 +1074,12 @@ void App::harvestBack(UINT slot, size_t frame) {
         r.workMs = workTimer_.readMs(slot);
         workload_.adjust(r.workMs, 0.1);
     }
+}
+
+// Solo cuando blitFence liberó el slot (o con las colas vacías).
+void App::harvestBlit(UINT slot) {
+    const size_t frame = blitFrames_[slot].exchange(kNoFrame);
+    if (frame != kNoFrame) blitEndTicks_[frame] = blitTimer_.endTicks(slot);
 }
 
 // Hilo render. Su cola DIRECT no espera ningún fence: la ida sale por otra cola.
@@ -1021,7 +1113,7 @@ void App::produce() {
         const bool late = static_cast<double>(start - deadline) > period;
         const int acquired = late ? -1 : outRing_.acquire([this](UINT slot, size_t old) {
             harvestOut(slot, old);
-            records_[old].status = FrameStatus::DroppedOut;
+            records_[old].status = isDrawOnly(old) ? FrameStatus::DrawOnly : FrameStatus::DroppedOut;
         });
         if (acquired < 0) {
             records_[frame].status = FrameStatus::Skipped;
@@ -1035,22 +1127,27 @@ void App::produce() {
         Commands& draw = drawCommands_[i];
         draw.begin();
         drawTimer_.start(draw.list.Get(), i);
+        gameLoad_.record(draw.list.Get());
         drawPattern(draw.list.Get(), i, frame);
         drawTimer_.stop(draw.list.Get(), i);
         draw.submit(render_.direct.Get());
         HR(render_.direct->Signal(drawFence_.Get(), seq));
 
-        Commands& out = outCommands_[i];
-        out.begin();
-        outTimer_.start(out.list.Get(), i);
-        out.list->CopyResource(outOnRender_[i].Get(), targets_[i].Get());
-        outTimer_.stop(out.list.Get(), i);
+        // En los tramos sin copias el frame solo se dibuja; outFence avanza igual y libera el slot.
+        const bool drawOnly = isDrawOnly(frame);
         HR(render_.copyOut->Wait(drawFence_.Get(), seq));
-        out.submit(render_.copyOut.Get());
+        if (!drawOnly) {
+            Commands& out = outCommands_[i];
+            out.begin();
+            outTimer_.start(out.list.Get(), i);
+            out.list->CopyResource(outOnRender_[i].Get(), targets_[i].Get());
+            outTimer_.stop(out.list.Get(), i);
+            out.submit(render_.copyOut.Get());
+        }
         HR(render_.copyOut->Signal(outFence_.Get(), seq));
 
         frameCount_ = frame + 1;
-        outRing_.publish(i, seq, frame);
+        outRing_.publish(i, seq, frame, drawOnly);
     }
     CloseHandle(timer);
 }
@@ -1079,6 +1176,7 @@ void App::generate() {
             if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return;
         }
         const UINT b = static_cast<UINT>(back);
+        harvestBlit(b);
 
         UINT a = 0;
         Slot in;
@@ -1136,11 +1234,13 @@ void App::generate() {
     }
 }
 
-// Hilo presentador, en una cola DIRECT distinta de la de dibujo.
+// Hilo presentador. Su Wait es sobre un fence ya completado en CPU: aunque comparta cola
+// con el dibujo, no la detiene.
 void App::present() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     const HANDLE progress = makeEvent(false);
     int64_t lastPresent = 0;
+    uint64_t lastSegment = 0;
     for (UINT64 count = 1; !stop_; ++count) {
         const HANDLE latency[] = {stopEvent_, latencyWaitable_};
         if (WaitForMultipleObjects(2, latency, FALSE, INFINITE) == WAIT_OBJECT_0) return;
@@ -1160,11 +1260,14 @@ void App::present() {
         ID3D12Resource* target = backbuffers_[swapchain_->GetCurrentBackBufferIndex()].Get();
         Commands& blit = blitCommands_[b];
         blit.begin();
+        blitTimer_.start(blit.list.Get(), b);
         auto toCopy = transition(target, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST);
         blit.list->ResourceBarrier(1, &toCopy);
         blit.list->CopyResource(target, returnedTextures_[b].Get());
         auto toPresent = transition(target, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
         blit.list->ResourceBarrier(1, &toPresent);
+        blitTimer_.stop(blit.list.Get(), b);
+        blitFrames_[b] = in.frame;  // antes del Signal que libera el slot
         HR(presentQueue_->Wait(returnedFence_.Get(), in.seq));
         blit.submit(presentQueue_.Get());
         // Antes del Present: el slot se libera con el blit, no con la pantalla.
@@ -1177,8 +1280,11 @@ void App::present() {
         r.status = FrameStatus::Presented;
         r.presentAtMs = ticksToMs(now - startQpc_);
         r.latencyMs = r.presentAtMs - r.startAtMs;
-        if (lastPresent) r.intervalMs = ticksToMs(now - lastPresent);
+        // Entre dos tramos hay una pausa a propósito: no es un intervalo.
+        const uint64_t segment = segmentOf(in.frame);
+        if (lastPresent && segment == lastSegment) r.intervalMs = ticksToMs(now - lastPresent);
         lastPresent = now;
+        lastSegment = segment;
     }
 }
 
@@ -1215,6 +1321,7 @@ constexpr Column kColumns[] = {
     {"inicio_ms", nullptr, &FrameRecord::startAtMs},
     {"present_ms", nullptr, &FrameRecord::presentAtMs},
     {"latencia_hasta_present_cpu_ms", "latencia (CPU)", &FrameRecord::latencyMs},
+    {"latencia_hasta_blit_gpu_ms", "latencia (blit GPU)", &FrameRecord::blitLatencyMs},
     {"intervalo_llamada_present_cpu_ms", "intervalo (CPU)", &FrameRecord::intervalMs},
 };
 
@@ -1223,7 +1330,7 @@ void App::writeCsv() const {
     std::fputs("frame,estado", f);
     for (const Column& c : kColumns) std::fprintf(f, ",%s", c.csv);
     std::fputs(",descartados_acumulados,saltados_acumulados\n", f);
-    constexpr const char* names[] = {"sin_presentar", "presentado", "descartado_ida", "descartado_vuelta", "saltado"};
+    constexpr const char* names[] = {"sin_presentar", "presentado", "descartado_ida", "descartado_vuelta", "saltado", "solo_dibujo"};
     uint64_t dropped = 0, skipped = 0;
     for (size_t i = 0; i < frameCount_; ++i) {
         const FrameRecord& r = records_[i];
@@ -1242,7 +1349,7 @@ void App::writeCsv() const {
 }
 
 void App::printSummary() const {
-    std::array<size_t, 5> counts{};
+    std::array<size_t, 6> counts{};
     for (size_t i = 0; i < frameCount_; ++i) ++counts[static_cast<size_t>(records_[i].status)];
     std::printf("\nframes %zu | presentados %zu | descartados en ida %zu, en vuelta %zu | saltados %zu | sin presentar %zu\n",
                 frameCount_.load(), counts[1], counts[2], counts[3], counts[4], counts[0]);
@@ -1263,6 +1370,24 @@ void App::printSummary() const {
         std::printf("%-22s prom %7.3f  p50 %7.3f  p99 %7.3f  p99.9 %7.3f  max %7.3f ms\n", c.label,
                     sum / static_cast<double>(v.size()), percentile(0.5), percentile(0.99), percentile(0.999), v.back());
     }
+    if (options_.alternateSeconds > 0.0) {
+        // Sin el primer medio segundo de cada tramo: aún hay trabajo del anterior.
+        const auto settling = static_cast<size_t>(0.5 * options_.fps);
+        for (const bool alone : {true, false}) {
+            std::vector<double> v;
+            size_t skipped = 0;
+            for (size_t i = settling; i < frameCount_; ++i) {
+                if (isDrawOnly(i) != alone || segmentOf(i - settling) != segmentOf(i)) continue;
+                if (records_[i].status == FrameStatus::Skipped) ++skipped;
+                if (records_[i].drawMs != kNoData) v.push_back(records_[i].drawMs);
+            }
+            if (v.empty()) continue;
+            std::sort(v.begin(), v.end());
+            std::printf("dibujo GPU %s ida y vuelta + present: p50 %.3f  p99 %.3f ms (%zu dibujados, %zu saltados)\n",
+                        alone ? "SIN" : "CON", v[v.size() / 2],
+                        v[static_cast<size_t>(0.99 * static_cast<double>(v.size() - 1))], v.size(), skipped);
+        }
+    }
     if (options_.debug) {
         std::printf("capa de depuración: %llu errores, %llu avisos\n",
                     static_cast<unsigned long long>(debugCounts_.errors),
@@ -1281,7 +1406,7 @@ int App::run() {
         createWindow();
         createSwapchain();
         createFrameResources();
-        calibrateWorkload();
+        calibrateWorkloads();
     });
     if (failed_) {
         drainMessages();
@@ -1292,6 +1417,7 @@ int App::run() {
     ShowWindow(window_, SW_SHOW);
     SetForegroundWindow(window_);
 
+    HR(presentQueue_->GetClockCalibration(&clockStart_.gpu, &clockStart_.cpu));
     startQpc_ = qpcNow() + qpcFrequency() / 10;
     std::thread presenter([this] { guarded("present", [this] { present(); }); });
     std::thread generator([this] { guarded("generador", [this] { generate(); }); });
@@ -1325,7 +1451,20 @@ int App::run() {
         waitIdle(aux_.device.Get(), aux_.copyOut.Get());
         waitIdle(render_.device.Get(), render_.copyIn.Get());
         waitIdle(render_.device.Get(), presentQueue_.Get());
+        for (UINT i = 0; i < kBack; ++i) harvestBlit(i);
+        HR(presentQueue_->GetClockCalibration(&clockEnd_.gpu, &clockEnd_.cpu));
     });
+    // Dos calibraciones, al inicio y al final, corrigen la deriva entre relojes.
+    if (clockEnd_.gpu > clockStart_.gpu) {
+        const double scale = static_cast<double>(clockEnd_.cpu - clockStart_.cpu) /
+                             static_cast<double>(clockEnd_.gpu - clockStart_.gpu);
+        for (size_t i = 0; i < frameCount_; ++i) {
+            if (blitEndTicks_[i] <= clockStart_.gpu) continue;
+            const double cpu = static_cast<double>(blitEndTicks_[i] - clockStart_.gpu) * scale;
+            const int64_t base = static_cast<int64_t>(clockStart_.cpu) - startQpc_;
+            records_[i].blitLatencyMs = ticksToMs(base + static_cast<int64_t>(cpu)) - records_[i].startAtMs;
+        }
+    }
     // Contra el último frame dibujado: así un atasco con frames saltados también se ve.
     UINT64 lastTicks = 0;
     for (size_t i = 0; i < frameCount_; ++i) {

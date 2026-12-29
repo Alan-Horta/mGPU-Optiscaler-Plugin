@@ -1,5 +1,5 @@
 @echo off
-rem Uso: probar.cmd 60 | 60w | 80w  [segundos]
+rem Uso: probar.cmd 60 | 60w | 80w | 60c | satc  [segundos]
 rem Funciona desde cualquier carpeta. Deja app*.csv y pm*.csv junto a este archivo.
 setlocal
 set "DIR=%~dp0"
@@ -9,7 +9,10 @@ set "ARGS="
 if "%~1"=="60"  set "ARGS=--fps 60"
 if "%~1"=="60w" set "ARGS=--fps 60 --trabajo 6.4"
 if "%~1"=="80w" set "ARGS=--fps 80 --trabajo 6.4"
-if not defined ARGS echo Uso: probar.cmd 60 ^| 60w ^| 80w [segundos]& exit /b 2
+rem Con la 3080 ocupada: 60c deja algo de margen; satc la satura.
+if "%~1"=="60c" set "ARGS=--fps 60 --trabajo 6.4 --carga 14"
+if "%~1"=="satc" set "ARGS=--fps 120 --trabajo 6.4 --carga 14"
+if not defined ARGS echo Uso: probar.cmd 60 ^| 60w ^| 80w ^| 60c ^| satc [segundos]& exit /b 2
 if not exist "%APP%" echo ERROR: falta "%APP%"& exit /b 2
 if not exist "%PM%" echo ERROR: falta "%PM%"& exit /b 2
 set "SEG=%~2"

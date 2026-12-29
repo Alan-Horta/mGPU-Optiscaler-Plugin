@@ -67,6 +67,27 @@ Corridas del agente de 10 s para comprobarlo:
 
 **Supuesto:** con profundidad y vectores, la ida en la 6600 subiría a ~5.7 ms y la suma a ~15 ms: cabe a 60 fps base, no a 80.
 
+### Capa de depuración, 10 minutos a 60 fps (2026-12-28)
+Corrida del usuario, prototipo 002 (2848f00), `--debug --trabajo 6.4`: **0 errores, 0 avisos**. Se vio peor por un fallo del prototipo: leer los mensajes acumulados lo atascaba cada segundo, de ~50 a ~470 ms. Corregido; no se ha repetido la corrida larga.
+
+### Con la 3080 cargada (2026-12-28)
+Corridas del agente de 9 a 20 s. Faltan las largas del usuario. Carga sintética en la 3080: ~14 ms por frame con lecturas de VRAM, en 64 partes. 6.4 ms en la 6600. Solo cruza el color.
+
+| | 60 fps | 3080 saturada |
+|---|---|---|
+| Dibujo sin ida, vuelta ni present, p50 | 13.41 ms | 15.05 ms |
+| Dibujo con ida, vuelta y present, p50 | 13.96 ms | 16.09 ms |
+| **Costo para la 3080** | **0.55 ms (4 %)** | **1.04 ms (7 %)** |
+| Descartados | 0 | 1 |
+| `MsBetweenDisplayChange` p50 / p99 | 16.74 / 17.64 ms | 16.28 / 18.54 ms |
+| Latencia hasta present, p50 | 28.7 ms | 54.5 ms |
+
+- La latencia incluye el dibujo (~14 ms). Saturada, incluye además la cola de frames del propio prototipo.
+- El costo incluye el blit y el present, que un juego paga igual: es un techo para este caso, no solo la copia.
+- Las copias de la 3080 bajan a ~0.75 ms cuando está cargada.
+- **La cola de present importa:** en la cola del dibujo y con la 3080 saturada salió 1 de cada 2 frames; en una cola DIRECT aparte, todos. Con la carga en un solo dispatch se ahogaba también en la cola aparte.
+
+**Pendiente de aclarar:** el "Run test" da 1.49 ms por frame generado en la 3080. Si ese fuera todo el costo del framegen, pasarlo a la 6600 ahorraría menos de 1 ms. La cifra de 6 a 7 ms es de memoria y hay que medirla.
 ## Estimado, sin medir
 Supuestos: 4 bytes por pixel, ~6.5 GB/s reales, render 2293x960 (Quality), 60 fps base.
 
