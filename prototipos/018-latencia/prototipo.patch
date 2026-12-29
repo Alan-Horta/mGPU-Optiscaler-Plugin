@@ -1,0 +1,953 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 5a316c9..d24b150 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -70,16 +70,19 @@ add_executable(prueba_flujo pruebas/prueba_flujo.cpp ${NUCLEO})
+ # Lo que llega a la otra GPU, bit a bit. Necesita las dos.
+ add_executable(prueba_cruce pruebas/prueba_cruce.cpp ${NUCLEO} ${CRUCE})
+ # El frame generado contra el que de verdad toca, en la GPU que presenta.
++add_executable(lab_gen pruebas/lab_gen.cpp ${NUCLEO} ${CRUCE} ${GENERACION})
++target_link_libraries(lab_gen PRIVATE xefg d3dcompiler)
++add_executable(lab_cruce pruebas/lab_cruce.cpp ${NUCLEO} ${CRUCE})
+ add_executable(prueba_generador pruebas/prueba_generador.cpp ${NUCLEO} ${CRUCE} ${GENERACION})
+ 
+ target_link_libraries(plugin PRIVATE xefg)
+ target_link_libraries(prueba_generador PRIVATE xefg d3dcompiler)
+ 
+-foreach(t plugin juego prueba_cruce prueba_generador)
++foreach(t plugin juego lab_gen lab_cruce prueba_cruce prueba_generador)
+     target_link_libraries(${t} PRIVATE d3d12 dxgi dxguid user32)
+     target_include_directories(${t} SYSTEM PRIVATE "${FFX}")
+ endforeach()
+-foreach(t plugin juego lector_pantalla prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador)
++foreach(t plugin juego lab_gen lab_cruce lector_pantalla prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador)
+     target_include_directories(${t} PRIVATE "${CMAKE_SOURCE_DIR}")
+     target_compile_features(${t} PRIVATE cxx_std_20)
+     set_target_properties(${t} PROPERTIES CXX_EXTENSIONS OFF MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+@@ -89,7 +92,7 @@ endforeach()
+ # Aparte del DLL: comparten el nombre del registro.
+ set_target_properties(prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pruebas")
+ # XeFG de Intel, de la copia de OptiScaler. No se sube al repositorio.
+-foreach(t plugin prueba_generador)
++foreach(t plugin lab_gen prueba_generador)
+     add_custom_command(TARGET ${t} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${OPTI}/external/xess/bin/libxess_fg.dll" "$<TARGET_FILE_DIR:${t}>")
+ endforeach()
+ enable_testing()
+diff --git a/src/adapters/d3d12/generation_stage.h b/src/adapters/d3d12/generation_stage.h
+index 19df70f..d4a0783 100644
+--- a/src/adapters/d3d12/generation_stage.h
++++ b/src/adapters/d3d12/generation_stage.h
+@@ -17,16 +17,18 @@ public:
+     ~GenerationStage() override;
+ 
+     unsigned prepare(std::size_t frame, const FrameInputs* inputs, bool follows, unsigned wanted, std::uint64_t value) override;
+-    std::uint64_t ready() const override { return (completed(frames_->ready()) + kMaxGenerated - 1) / kMaxGenerated; }
++    std::uint64_t ready() const override { if (extra_) return completed(frames_->received()); return (completed(frames_->ready()) + kMaxGenerated - 1) / kMaxGenerated; }
+     std::uint64_t finished() const override { return completed(frames_->ready()) / kMaxGenerated; }
+-    bool isReady(std::uint64_t value, unsigned image) const override { return completed(frames_->ready()) >= signalOf(value, image); }
++    bool isReady(std::uint64_t value, unsigned image) const override { if (extra_ && image == kRealImage) return completed(frames_->received()) >= value; return completed(frames_->ready()) >= signalOf(value, image); }
+     void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) override {
+-        HR(frames_->ready()->SetEventOnCompletion(signalOf(value, image), event));
++        if (extra_ && image == kRealImage) HR(frames_->received()->SetEventOnCompletion(value, event));
++        else HR(frames_->ready()->SetEventOnCompletion(signalOf(value, image), event));
+     }
+     double workMs(std::size_t frame) const override;
+     void drain() override;
+ 
+ private:
++    const bool extra_ = GetEnvironmentVariableA("LAB_EXTRA", nullptr, 0) > 0;
+     enum class State { Idle, Creating, Ready, Failed };
+     // Cada frame tiene kMaxGenerated valores del fence ready, uno por imagen. Al terminar se señala siempre el
+     // último: si se generaron menos, cubre los que sobran.
+diff --git a/src/adapters/d3d12/output_frames.cpp b/src/adapters/d3d12/output_frames.cpp
+index 72cc9bb..fd5b7df 100644
+--- a/src/adapters/d3d12/output_frames.cpp
++++ b/src/adapters/d3d12/output_frames.cpp
+@@ -6,7 +6,7 @@
+ 
+ OutputFrames::OutputFrames(ID3D12Device* device, DXGI_FORMAT format, ImageSize size, std::size_t count)
+     : device_(device), format_(format), size_(size), frames_(count) {
+-    for (FrameImages& f : frames_) f.real = createTexture(device, format, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
++    for (FrameImages& f : frames_) f.real = createTexture(device, format, size.width, size.height, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS);
+     HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&received_)));
+     HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&ready_)));
+     HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&shown_)));
+diff --git a/src/adapters/d3d12_cross_adapter/frame_transport.cpp b/src/adapters/d3d12_cross_adapter/frame_transport.cpp
+index 79b94d8..ae09207 100644
+--- a/src/adapters/d3d12_cross_adapter/frame_transport.cpp
++++ b/src/adapters/d3d12_cross_adapter/frame_transport.cpp
+@@ -7,6 +7,25 @@
+ namespace {
+ 
+ D3D12_BOX boxOf(ImageSize s) { return {0, 0, 0, s.width, s.height, 1}; }
++UINT pitchOf(ImageSize s) { return (s.width * 4 + 255) / 256 * 256; }
++UINT64 bytesOf(ImageSize s) { return (UINT64{pitchOf(s)} * s.height + 511) / 512 * 512; }
++D3D12_TEXTURE_COPY_LOCATION inBuffer(ID3D12Resource* b, UINT64 at, DXGI_FORMAT f, ImageSize s) {
++    D3D12_TEXTURE_COPY_LOCATION l{b, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, {}};
++    l.PlacedFootprint = {at, {f, s.width, s.height, 1, pitchOf(s)}};
++    return l;
++}
++void toBuffer(ID3D12GraphicsCommandList* list, ID3D12Resource* b, UINT64 at, DXGI_FORMAT f, ImageSize s, ID3D12Resource* from) {
++    const auto to = inBuffer(b, at, f, s);
++    const D3D12_TEXTURE_COPY_LOCATION image{from, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
++    const auto box = boxOf(s);
++    list->CopyTextureRegion(&to, 0, 0, 0, &image, &box);
++}
++void fromBuffer(ID3D12GraphicsCommandList* list, ID3D12Resource* to, ID3D12Resource* b, UINT64 at, DXGI_FORMAT f, ImageSize s) {
++    const auto from = inBuffer(b, at, f, s);
++    const D3D12_TEXTURE_COPY_LOCATION image{to, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
++    const auto box = boxOf(s);
++    list->CopyTextureRegion(&image, 0, 0, 0, &from, &box);
++}
+ 
+ SharedTextures shareLike(ID3D12Device* game, ID3D12Device* output, ID3D12Resource* image, std::size_t slots) {
+     const D3D12_RESOURCE_DESC d = image->GetDesc();
+@@ -46,9 +65,28 @@ bool FrameTransport::prepareInputs() {
+     try {
+         ID3D12Device* const game = game_.device();
+         ID3D12Device* const output = frames_->device();
+-        const auto [w, h] = inputs_.max();
+-        shared_.reset(new SharedInputs{{game, output, GameInputs::kDepthFormat, w, h, slots_.size()},
+-                                       {game, output, GameInputs::kMotionFormat, w, h, slots_.size()}});
++        auto shared = std::make_unique<SharedInputs>();
++        const UINT64 each = (bytesOf(inputs_.max()) * 2 + 65535) / 65536 * 65536;
++        D3D12_HEAP_DESC hd{};
++        hd.SizeInBytes = each * slots_.size();
++        hd.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
++        hd.Flags = D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER;
++        HR(game->CreateHeap(&hd, IID_PPV_ARGS(&shared->onGame)));
++        openOnOther(game, shared->onGame.Get(), output, IID_PPV_ARGS(&shared->onOutput));
++        D3D12_RESOURCE_DESC d{};
++        d.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
++        d.Width = each;
++        d.Height = d.DepthOrArraySize = d.MipLevels = 1;
++        d.SampleDesc.Count = 1;
++        d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
++        d.Flags = D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER;
++        shared->game.resize(slots_.size());
++        shared->output.resize(slots_.size());
++        for (std::size_t i = 0; i < slots_.size(); ++i) {
++            HR(game->CreatePlacedResource(shared->onGame.Get(), each * i, &d, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&shared->game[i])));
++            HR(output->CreatePlacedResource(shared->onOutput.Get(), each * i, &d, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&shared->output[i])));
++        }
++        shared_ = std::move(shared);
+         logLine("la profundidad y los vectores cruzan a la GPU que presenta");
+         return true;
+     } catch (const std::exception& e) {
+@@ -64,13 +102,14 @@ bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint
+     HR(sendQueue_->Wait(game_.drawn(), seq));
+     if (s.inputs) {
+         s.send[kInputs].begin();
+-        ID3D12GraphicsCommandList* const list = s.send[kInputs].list.Get();
+-        const D3D12_BOX depth = boxOf(s.inputs->depth), motion = boxOf(s.inputs->motion);
+-        copyRegion(list, shared_->depth.onGame(slot), inputs_.depth(s.inputs->image), &depth);
+-        copyRegion(list, shared_->motion.onGame(slot), inputs_.motion(s.inputs->image), &motion);
++        toBuffer(s.send[kInputs].list.Get(), shared_->game[slot].Get(), 0, GameInputs::kDepthFormat, s.inputs->depth, inputs_.depth(s.inputs->image));
+         s.send[kInputs].submit(sendQueue_.Get());
++        HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kInputs)));
++        s.send[kMotion].begin();
++        toBuffer(s.send[kMotion].list.Get(), shared_->game[slot].Get(), bytesOf(s.inputs->depth), GameInputs::kMotionFormat, s.inputs->motion, inputs_.motion(s.inputs->image));
++        s.send[kMotion].submit(sendQueue_.Get());
+     }
+-    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kInputs)));  // también sin datos: los valores van seguidos
++    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kMotion)));  // también sin datos: los valores van seguidos
+     // Entero: por regiones, la GPU que lee tarda 1.3 ms más.
+     s.send[kColor].begin();
+     s.send[kColor].list->CopyResource(color_.onGame(slot), buffers_[packet.buffer]);
+@@ -85,12 +124,13 @@ bool FrameTransport::receive(std::size_t slot, std::uint64_t seq, std::size_t fr
+     const FrameImages& to = (*frames_)[frame];
+     if (withInputs) {
+         s.receive[kInputs].begin();
+-        ID3D12GraphicsCommandList* const list = s.receive[kInputs].list.Get();
+-        const D3D12_BOX depth = boxOf(s.inputs->depth), motion = boxOf(s.inputs->motion);
+-        copyRegion(list, to.depth.Get(), shared_->depth.onOutput(slot), &depth);
+-        copyRegion(list, to.motion.Get(), shared_->motion.onOutput(slot), &motion);
++        fromBuffer(s.receive[kInputs].list.Get(), to.depth.Get(), shared_->output[slot].Get(), 0, GameInputs::kDepthFormat, s.inputs->depth);
+         HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kInputs)));
+         s.receive[kInputs].submit(receiveQueue_.Get());
++        s.receive[kMotion].begin();
++        fromBuffer(s.receive[kMotion].list.Get(), to.motion.Get(), shared_->output[slot].Get(), bytesOf(s.inputs->depth), GameInputs::kMotionFormat, s.inputs->motion);
++        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kMotion)));
++        s.receive[kMotion].submit(receiveQueue_.Get());
+     }
+     s.receive[kColor].begin();
+     s.receive[kColor].list->CopyResource(to.real.Get(), color_.onOutput(slot));
+diff --git a/src/adapters/d3d12_cross_adapter/frame_transport.h b/src/adapters/d3d12_cross_adapter/frame_transport.h
+index 9428eb6..1072a07 100644
+--- a/src/adapters/d3d12_cross_adapter/frame_transport.h
++++ b/src/adapters/d3d12_cross_adapter/frame_transport.h
+@@ -41,14 +41,15 @@ public:
+     void drain() override;
+ 
+ private:
+-    enum Part : unsigned { kInputs, kColor, kParts };
++    enum Part : unsigned { kInputs, kMotion, kColor, kParts };
+     static UINT64 signalOf(std::uint64_t seq, unsigned part) { return (seq - 1) * kParts + part + 1; }
+     struct Slot {
+         std::array<Commands, kParts> send, receive;
+         std::optional<FrameInputs> inputs;
+     };
+     struct SharedInputs {
+-        SharedTextures depth, motion;
++        ComPtr<ID3D12Heap> onGame, onOutput;
++        std::vector<ComPtr<ID3D12Resource>> game, output;  // un buffer por slot: profundidad y luego vectores
+     };
+     bool prepareInputs();
+ 
+diff --git a/src/adapters/xefg/xefg_interpolator.cpp b/src/adapters/xefg/xefg_interpolator.cpp
+index 229d48c..a0788c0 100644
+--- a/src/adapters/xefg/xefg_interpolator.cpp
++++ b/src/adapters/xefg/xefg_interpolator.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include <filesystem>
+ 
++#pragma warning(disable : 4996)
+ namespace {
+ 
+ static_assert(kMaxGenerated <= FrameGenerator::MaxFrames);
+@@ -59,6 +60,8 @@ public:
+         parameters_.Set("DLSSG.OutputInterpolated", output);
+         parameters_.Set("DLSSG.MultiFrameCount", count);
+         parameters_.Set("DLSSG.MultiFrameIndex", index + 1);
++        if (getenv("LAB_EXTRA")) parameters_.Set("FrameInterpolation.InterpolationTime", 1.0f + static_cast<float>(index + 1) / static_cast<float>(count + 1));
++        if (const char* v = getenv("LAB_TIME")) parameters_.Set("FrameInterpolation.InterpolationTime", static_cast<float>(atof(v)));
+         // Los estados que dlssg-to-xefg espera (FrameGenerator.cpp).
+         constexpr auto kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+         constexpr auto kInput = D3D12_RESOURCE_STATE_COPY_DEST;
+diff --git a/src/application/frame_pipeline.cpp b/src/application/frame_pipeline.cpp
+index e4feb04..a2d2055 100644
+--- a/src/application/frame_pipeline.cpp
++++ b/src/application/frame_pipeline.cpp
+@@ -131,6 +131,7 @@ bool FramePipeline::waitArrived() {
+ void FramePipeline::stampReady() {
+     for (std::size_t i = 0; i < kFrames; ++i) {
+         Generating& g = generating_[i];
++        if (extra_ && receivedAt_[i] == 0 && receivedValue_[i] && parts_.generator->isReady(receivedValue_[i], kRealImage)) receivedAt_[i] = nowMs();
+         for (; g.next <= g.last && parts_.generator->isReady(g.value, g.next); ++g.next) {
+             readyAt_[i][g.next - 1] = nowMs();
+             if (g.next == g.last && parts_.onGenerated && parts_.generator->isReady(g.value, kRealImage)) parts_.onGenerated(g.last, parts_.generator->workMs(i));
+@@ -164,6 +165,9 @@ void FramePipeline::prepare(const SentRing::Taken& taken, std::size_t frame) {
+     generatingNow_ = generated > 0;
+     for (auto& at : readyAt_[frame]) at = 0;
+     generating_[frame] = {value, 1, generated};
++    receivedAt_[frame] = 0;
++    receivedValue_[frame] = value;
++    if (extra_) parts_.generator->notifyWhenReady(value, kRealImage, readyToStamp_.get());
+     for (unsigned image = 1; image <= generated; ++image) parts_.generator->notifyWhenReady(value, image, readyToStamp_.get());
+     prepared_.publish(frame, value, {sent.mode, sent.submittedAt, taken.seq, generated});
+     SetEvent(readyToShow_.get());
+@@ -190,7 +194,7 @@ std::optional<FramePipeline::ToShow> FramePipeline::waitPrepared() {
+             ++releases_;
+             return ToShow{*taken, lost};
+         }
+-        if (const UINT64 next = prepared_.nextPending()) parts_.generator->notifyWhenReady(next, 1, readyToShow_.get());
++        if (const UINT64 next = prepared_.nextPending()) parts_.generator->notifyWhenReady(next, extra_ ? kRealImage : 1, readyToShow_.get());
+         const HANDLE handles[] = {stop_.get(), readyToShow_.get()};
+         if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return std::nullopt;
+     }
+@@ -208,7 +212,8 @@ void FramePipeline::show(const ToShow& next) {
+     if (frame.generated) goOn = showGenerated(taken);
+     else pacing_.restart();
+     // También sin generados: el generador pudo leer el frame y no sacar nada.
+-    if (goOn && waitImage(taken.seq, kRealImage)) stats_.presented(frame.submittedAt, false, present(taken, kRealImage));
++    if (extra_ && frame.generated) ;
++    else if (goOn && waitImage(taken.seq, kRealImage)) stats_.presented(frame.submittedAt, false, present(taken, kRealImage));
+     govern(frame, goOn);
+     waitFinished(taken.seq);  // si llegó stop puede quedar trabajo, y soltarlo permite reescribirlo
+     if (frame.generated) observeTail(taken.slot, frame.generated);
+@@ -219,11 +224,21 @@ void FramePipeline::show(const ToShow& next) {
+ // Vuelve cuando toca el real. false si llegó stop.
+ bool FramePipeline::showGenerated(const PreparedRing::Taken& taken) {
+     const Prepared& frame = taken.payload;
+-    const double stamp = readyAt_[taken.slot][0];
++    const double stamp = extra_ ? receivedAt_[taken.slot].load() : readyAt_[taken.slot][0].load();
+     const double ready = stamp > 0 ? stamp : nowMs();
+-    const auto plan = pacing_.next(ready, frame.generated, tailOf_ == frame.generated ? tail_ : 0);
++    const auto plan = pacing_.next(ready, frame.generated, !extra_ && tailOf_ == frame.generated ? tail_ : 0);
+     if (!plan) return true;
+     stats_.generatedReady(ready - frame.submittedAt);
++    if (extra_) {
++        for (unsigned k = 0; k <= frame.generated; ++k) {
++            if (k > 0 && !waitTurn()) return false;
++            const unsigned image = k ? k : kRealImage;
++            if (!timer_.waitUntil(plan->generatedAt + plan->step * k, stop_.get()) || !waitImage(taken.seq, image)) return false;
++            if (k == frame.generated) { step_ = plan->step; late_ = nowMs() - plan->realAt; }
++            stats_.presented(frame.submittedAt, k > 0, present(taken, image));
++        }
++        return true;
++    }
+     for (unsigned image = 1; image <= frame.generated; ++image) {
+         if (image > 1 && !waitTurn()) return false;
+         if (!timer_.waitUntil(plan->generatedAt + plan->step * (image - 1), stop_.get()) || !waitImage(taken.seq, image)) return false;
+diff --git a/src/application/frame_pipeline.h b/src/application/frame_pipeline.h
+index caa68c7..18e4f04 100644
+--- a/src/application/frame_pipeline.h
++++ b/src/application/frame_pipeline.h
+@@ -122,6 +122,9 @@ private:
+     std::atomic<HRESULT> failure_ = S_OK;
+     std::atomic<double> readyAt_[kFrames][kMaxGenerated] = {};  // cuándo terminó cada imagen; 0 si aún no se sabe
+     Generating generating_[kFrames] = {};
++    const bool extra_ = GetEnvironmentVariableA("LAB_EXTRA", nullptr, 0) > 0;
++    std::atomic<double> receivedAt_[kFrames] = {};
++    UINT64 receivedValue_[kFrames] = {};
+     UINT64 preparations_ = 0, lastWithInputs_ = 0;  // solo el hilo que genera
+     UINT64 releases_ = 0;                           // solo el hilo que presenta, como los dos siguientes
+     double tail_ = 0;                               // cuánto tarda la última imagen después de la primera
+diff --git a/src/pruebas/lab_cruce.cpp b/src/pruebas/lab_cruce.cpp
+new file mode 100644
+index 0000000..50f2e96
+--- /dev/null
++++ b/src/pruebas/lab_cruce.cpp
+@@ -0,0 +1,242 @@
++// Laboratorio: cuanto tarda cada forma de cruzar. Desechable.
++#include "adapters/d3d12_cross_adapter/shared_textures.h"
++#include "common/clock.h"
++#include "common/handle.h"
++#include <dxgi1_6.h>
++#include <algorithm>
++#include <cstdio>
++#include <functional>
++namespace {
++constexpr UINT W = 3440, H = 1440;
++struct Gpu {
++    ComPtr<ID3D12Device> device;
++    ComPtr<ID3D12CommandQueue> copy, compute, direct;
++    ComPtr<ID3D12Fence> fence;
++    UINT64 value = 0;
++    Commands lists[3];
++    void open(IDXGIAdapter1* a) {
++        HR(D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device)));
++        D3D12_COMMAND_QUEUE_DESC qd{};
++        qd.Priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH;
++        qd.Type = D3D12_COMMAND_LIST_TYPE_COPY;
++        HR(device->CreateCommandQueue(&qd, IID_PPV_ARGS(&copy)));
++        qd.Type = D3D12_COMMAND_LIST_TYPE_COMPUTE;
++        HR(device->CreateCommandQueue(&qd, IID_PPV_ARGS(&compute)));
++        qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
++        HR(device->CreateCommandQueue(&qd, IID_PPV_ARGS(&direct)));
++        HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
++        lists[0].create(device.Get(), D3D12_COMMAND_LIST_TYPE_COPY);
++        lists[1].create(device.Get(), D3D12_COMMAND_LIST_TYPE_COMPUTE);
++        lists[2].create(device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
++    }
++    ID3D12CommandQueue* queue(int q) { return q == 0 ? copy.Get() : q == 1 ? compute.Get() : direct.Get(); }
++    double run(int q, const std::function<void(ID3D12GraphicsCommandList*)>& record) {
++        lists[q].begin();
++        record(lists[q].list.Get());
++        const double start = nowMs();
++        lists[q].submit(queue(q));
++        HR(queue(q)->Signal(fence.Get(), ++value));
++        HR(fence->SetEventOnCompletion(value, nullptr));
++        return nowMs() - start;
++    }
++};
++double median(std::vector<double>& v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; }
++// Seguido y a 60 por segundo, para ver si el reloj baja entre frames.
++void measure(const char* name, Gpu& g, int q, const std::function<void(ID3D12GraphicsCommandList*)>& record) {
++    std::vector<double> busy, spaced;
++    for (int i = 0; i < 200; ++i) { const double ms = g.run(q, record); if (i > 50) busy.push_back(ms); }
++    PreciseTimer timer;
++    double next = nowMs() + 16.67;
++    for (int i = 0; i < 90; ++i) { timer.waitUntil(next, nullptr); next += 16.67; const double ms = g.run(q, record); if (i > 20) spaced.push_back(ms); }
++    std::printf("%-58s seguido %5.2f ms, a 60 por segundo %5.2f ms\n", name, median(busy), median(spaced));
++    std::fflush(stdout);
++}
++
++ComPtr<ID3D12Resource> bufferIn(ID3D12Device* d, ID3D12Heap* heap, UINT64 size) {
++    D3D12_RESOURCE_DESC b{};
++    b.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; b.Width = size; b.Height = b.DepthOrArraySize = b.MipLevels = 1; b.SampleDesc.Count = 1;
++    b.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR; b.Flags = D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER;
++    ComPtr<ID3D12Resource> r;
++    HR(d->CreatePlacedResource(heap, 0, &b, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&r)));
++    return r;
++}
++int second(Gpu& a, Gpu& b) {
++    constexpr auto kColor = DXGI_FORMAT_R10G10B10A2_UNORM;
++    constexpr auto C = D3D12_RESOURCE_STATE_COMMON;
++    // Cruzar por buffer: sirve para cualquier tamano sin crear texturas.
++    D3D12_HEAP_DESC hd{};
++    hd.SizeInBytes = 32ull << 20; hd.Properties.Type = D3D12_HEAP_TYPE_DEFAULT; hd.Flags = D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER;
++    ComPtr<ID3D12Heap> ha, hb;
++    HR(a.device->CreateHeap(&hd, IID_PPV_ARGS(&ha)));
++    openOnOther(a.device.Get(), ha.Get(), b.device.Get(), IID_PPV_ARGS(&hb));
++    auto ba = bufferIn(a.device.Get(), ha.Get(), hd.SizeInBytes), bb = bufferIn(b.device.Get(), hb.Get(), hd.SizeInBytes);
++    for (Gpu* g : {&a, &b}) {
++        const bool game = g == &a;
++        ID3D12Resource* buffer = game ? ba.Get() : bb.Get();
++        std::printf("--- por buffer, %s\n", game ? "3080 -> memoria" : "memoria -> 6600");
++        struct Case { DXGI_FORMAT f; UINT w, h, tw, th; const char* name; };
++        for (const Case& c : {Case{kColor, W, H, W, H, "color entero"}, {DXGI_FORMAT_R32_FLOAT, 1720, 720, W, H, "profundidad 1720x720 a la esquina de una grande"},
++                              {DXGI_FORMAT_R32_FLOAT, 1720, 720, 1720, 720, "profundidad 1720x720 a la medida"}}) {
++            auto own = createTexture(g->device.Get(), c.f, c.tw, c.th, C);
++            D3D12_TEXTURE_COPY_LOCATION mem{buffer, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, {}}, img{own.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
++            mem.PlacedFootprint.Footprint = {c.f, c.w, c.h, 1, (c.w * 4 + 255) / 256 * 256};
++            const D3D12_BOX box{0, 0, 0, c.w, c.h, 1};
++            measure(c.name, *g, 0, [&](auto* l) { if (game) l->CopyTextureRegion(&mem, 0, 0, 0, &img, &box); else l->CopyTextureRegion(&img, 0, 0, 0, &mem, &box); });
++        }
++        auto ownBuffer = [&] { D3D12_HEAP_PROPERTIES hp{}; hp.Type = D3D12_HEAP_TYPE_DEFAULT; D3D12_RESOURCE_DESC d{}; d.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; d.Width = hd.SizeInBytes; d.Height = d.DepthOrArraySize = d.MipLevels = 1; d.SampleDesc.Count = 1; d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR; ComPtr<ID3D12Resource> r; HR(g->device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, C, nullptr, IID_PPV_ARGS(&r))); return r; }();
++        measure("color como bytes, buffer a buffer", *g, 0, [&](auto* l) { if (game) l->CopyBufferRegion(buffer, 0, ownBuffer.Get(), 0, UINT64{W} * H * 4); else l->CopyBufferRegion(ownBuffer.Get(), 0, buffer, 0, UINT64{W} * H * 4); });
++    }
++    // Cuanto tarda la copia a pantalla segun cuanto llevaba quieta la 6600.
++    auto x = createTexture(b.device.Get(), kColor, W, H, C), y = createTexture(b.device.Get(), kColor, W, H, C);
++    std::printf("--- 6600: copia interna del color despues de 7 ms de trabajo y una pausa\n");
++    for (int q : {2, 1}) for (double pause : {0.0, 0.5, 1.0, 2.0, 4.0, 8.0, 12.0}) {
++        std::vector<double> t;
++        PreciseTimer timer;
++        for (int i = 0; i < 60; ++i) {
++            b.run(1, [&](auto* l) { for (int k = 0; k < 28; ++k) l->CopyResource(k & 1 ? x.Get() : y.Get(), k & 1 ? y.Get() : x.Get()); });
++            if (pause > 0) timer.waitUntil(nowMs() + pause, nullptr);
++            const double ms = b.run(q, [&](auto* l) { l->CopyResource(x.Get(), y.Get()); });
++            if (i > 10) t.push_back(ms);
++        }
++        std::vector<double> s = t; const double m = median(s);
++        std::printf("cola %s, pausa %4.1f ms: %.2f ms (la mas lenta de cada diez %.2f)\n", q == 2 ? "grafica" : "de computo", pause, m, s[s.size() * 9 / 10]);
++        std::fflush(stdout);
++    }
++    return 0;
++}
++// Cruce completo por buffer: datos y color, en franjas. early: los datos ya estan en la 6600.
++int third(Gpu& a, Gpu& b) {
++    constexpr auto kColor = DXGI_FORMAT_R10G10B10A2_UNORM;
++    constexpr auto C = D3D12_RESOURCE_STATE_COMMON;
++    D3D12_HEAP_DESC hd{};
++    hd.SizeInBytes = 64ull << 20; hd.Properties.Type = D3D12_HEAP_TYPE_DEFAULT; hd.Flags = D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER;
++    ComPtr<ID3D12Heap> ha, hb;
++    HR(a.device->CreateHeap(&hd, IID_PPV_ARGS(&ha)));
++    openOnOther(a.device.Get(), ha.Get(), b.device.Get(), IID_PPV_ARGS(&hb));
++    auto ba = bufferIn(a.device.Get(), ha.Get(), hd.SizeInBytes), bb = bufferIn(b.device.Get(), hb.Get(), hd.SizeInBytes);
++    ComPtr<ID3D12Fence> fa, fb;
++    HR(a.device->CreateFence(0, D3D12_FENCE_FLAG_SHARED | D3D12_FENCE_FLAG_SHARED_CROSS_ADAPTER, IID_PPV_ARGS(&fa)));
++    openOnOther(a.device.Get(), fa.Get(), b.device.Get(), IID_PPV_ARGS(&fb));
++    auto ca = createTexture(a.device.Get(), kColor, W, H, C), cb = createTexture(b.device.Get(), kColor, W, H, C);
++    constexpr UINT DW = 1720, DH = 720;
++    auto za = createTexture(a.device.Get(), DXGI_FORMAT_R32_FLOAT, W, H, C), zb = createTexture(b.device.Get(), DXGI_FORMAT_R32_FLOAT, W, H, C);
++    auto va = createTexture(a.device.Get(), DXGI_FORMAT_R16G16_FLOAT, W, H, C), vb = createTexture(b.device.Get(), DXGI_FORMAT_R16G16_FLOAT, W, H, C);
++    struct Piece { ID3D12Resource *from, *to; DXGI_FORMAT f; UINT w, y, h; UINT64 at; };
++    const auto pitch = [](UINT w) { return (w * 4 + 255) / 256 * 256; };
++    std::vector<Commands> out(40), in(40);
++    for (auto& c : out) c.create(a.device.Get(), D3D12_COMMAND_LIST_TYPE_COPY);
++    for (auto& c : in) c.create(b.device.Get(), D3D12_COMMAND_LIST_TYPE_COPY);
++    UINT64 seq = 0;
++    const auto pieces = [&](bool data, UINT dataStrips, UINT colorStrips) {
++        std::vector<Piece> p;
++        UINT64 at = 0;
++        const auto add = [&](ID3D12Resource* from, ID3D12Resource* to, DXGI_FORMAT f, UINT w, UINT h, UINT n) {
++            for (UINT i = 0; i < n; ++i) { p.push_back({from, to, f, w, h / n * i, h / n, at}); at += (UINT64{pitch(w)} * (h / n) + 511) / 512 * 512; }
++        };
++        if (data) { add(za.Get(), zb.Get(), DXGI_FORMAT_R32_FLOAT, DW, DH, dataStrips); add(va.Get(), vb.Get(), DXGI_FORMAT_R16G16_FLOAT, DW, DH, dataStrips); }
++        add(ca.Get(), cb.Get(), kColor, W, H, colorStrips);
++        return p;
++    };
++    const auto cross = [&](const std::vector<Piece>& p) {
++        const double start = nowMs();
++        for (std::size_t i = 0; i < p.size(); ++i) {
++            const auto one = [&](Commands& c, bool game) {
++                c.begin();
++                D3D12_TEXTURE_COPY_LOCATION mem{game ? ba.Get() : bb.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, {}}, img{game ? p[i].from : p[i].to, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
++                mem.PlacedFootprint = {p[i].at, {p[i].f, p[i].w, p[i].h, 1, pitch(p[i].w)}};
++                const D3D12_BOX there{0, p[i].y, 0, p[i].w, p[i].y + p[i].h, 1}, whole{0, 0, 0, p[i].w, p[i].h, 1};
++                if (game) c.list->CopyTextureRegion(&mem, 0, 0, 0, &img, &there); else c.list->CopyTextureRegion(&img, 0, p[i].y, 0, &mem, &whole);
++            };
++            one(out[i], true);
++            out[i].submit(a.copy.Get());
++            HR(a.copy->Signal(fa.Get(), seq + i + 1));
++            one(in[i], false);
++            HR(b.copy->Wait(fb.Get(), seq + i + 1));
++            in[i].submit(b.copy.Get());
++        }
++        seq += p.size();
++        HR(b.copy->Signal(b.fence.Get(), ++b.value));
++        HR(b.fence->SetEventOnCompletion(b.value, nullptr));
++        return nowMs() - start;
++    };
++    struct Way { bool data; UINT ds, cs; };
++    for (int round = 0; round < 2; ++round) for (const Way w : {Way{true, 1, 1}, {true, 3, 1}, {true, 1, 3}, {true, 3, 3}, {false, 1, 1}, {false, 1, 2}, {false, 1, 3}, {false, 1, 5}, {false, 1, 9}}) {
++        const auto p = pieces(w.data, w.ds, w.cs);
++        std::vector<double> t;
++        for (int i = 0; i < 200; ++i) { const double ms = cross(p); if (i > 50) t.push_back(ms); }
++        PreciseTimer timer;
++        std::vector<double> s;
++        double next = nowMs() + 16.67;
++        for (int i = 0; i < 80; ++i) { timer.waitUntil(next, nullptr); next += 16.67; const double ms = cross(p); if (i > 20) s.push_back(ms); }
++        std::printf("%s, datos en %u, color en %u: seguido %.2f ms, a 60 por segundo %.2f ms\n", w.data ? "datos y color      " : "datos ya cruzados  ", w.ds, w.cs, median(t), median(s));
++        std::fflush(stdout);
++    }
++    return 0;
++}
++}  // namespace
++int main(int argc, char**) {
++    SetConsoleOutputCP(CP_UTF8);
++    try {
++        ComPtr<IDXGIFactory4> factory;
++        HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
++        Gpu a, b;
++        ComPtr<IDXGIAdapter1> adapter;
++        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
++            DXGI_ADAPTER_DESC1 d{};
++            HR(adapter->GetDesc1(&d));
++            if (d.VendorId == 0x10DE && !a.device) a.open(adapter.Get());
++            if (d.VendorId == 0x1002 && !b.device) b.open(adapter.Get());
++        }
++        if (argc > 1) return argc == 2 ? second(a, b) : third(a, b);
++        for (Gpu* g : {&a, &b}) {
++            D3D12_FEATURE_DATA_D3D12_OPTIONS o{};
++            HR(g->device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &o, sizeof o));
++            std::printf("%s: textura compartida legible por shaders: %s\n", g == &a ? "3080" : "6600", o.CrossAdapterRowMajorTextureSupported ? "si" : "no");
++        }
++        constexpr auto kColor = DXGI_FORMAT_R10G10B10A2_UNORM;
++        constexpr auto kZ = DXGI_FORMAT_R32_FLOAT, kV = DXGI_FORMAT_R16G16_FLOAT;
++        constexpr auto C = D3D12_RESOURCE_STATE_COMMON;
++        SharedTextures color(a.device.Get(), b.device.Get(), kColor, W, H, 1), zBig(a.device.Get(), b.device.Get(), kZ, W, H, 1), vBig(a.device.Get(), b.device.Get(), kV, W, H, 1);
++        const D3D12_BOX all{0, 0, 0, W, H, 1};
++        struct Size { UINT w, h; };
++        for (Gpu* g : {&a, &b}) {
++            const bool game = g == &a;
++            const auto side = [&](SharedTextures& t) { return game ? t.onGame(0) : t.onOutput(0); };
++            std::printf("--- %s\n", game ? "3080 -> memoria" : "memoria -> 6600");
++            const auto way = [&](ID3D12Resource* shared, ID3D12Resource* own) { return game ? std::pair{shared, own} : std::pair{own, shared}; };
++            const auto whole = [&](ID3D12GraphicsCommandList* l, ID3D12Resource* shared, ID3D12Resource* own) { const auto [to, from] = way(shared, own); l->CopyResource(to, from); };
++            const auto part = [&](ID3D12GraphicsCommandList* l, ID3D12Resource* shared, ID3D12Resource* own, const D3D12_BOX* box) { const auto [to, from] = way(shared, own); copyRegion(l, to, from, box); };
++            auto own = createTexture(g->device.Get(), kColor, W, H, C);
++            measure("color entero, CopyResource, cola de copia", *g, 0, [&](auto* l) { whole(l, side(color), own.Get()); });
++            measure("color entero, CopyTextureRegion sin caja", *g, 0, [&](auto* l) { part(l, side(color), own.Get(), nullptr); });
++            measure("color entero, CopyTextureRegion con caja", *g, 0, [&](auto* l) { part(l, side(color), own.Get(), &all); });
++            measure("color entero, CopyResource, cola de computo", *g, 1, [&](auto* l) { whole(l, side(color), own.Get()); });
++            measure("color entero, CopyResource, cola grafica", *g, 2, [&](auto* l) { whole(l, side(color), own.Get()); });
++            for (const Size s : {Size{1720, 720}, Size{2293, 960}}) {
++                const D3D12_BOX box{0, 0, 0, s.w, s.h, 1};
++                auto z = createTexture(g->device.Get(), kZ, W, H, C), v = createTexture(g->device.Get(), kV, W, H, C);
++                SharedTextures zs(a.device.Get(), b.device.Get(), kZ, s.w, s.h, 1), vs(a.device.Get(), b.device.Get(), kV, s.w, s.h, 1);
++                auto z1 = createTexture(g->device.Get(), kZ, s.w, s.h, C), v1 = createTexture(g->device.Get(), kV, s.w, s.h, C);
++                char name[96];
++                std::snprintf(name, sizeof name, "datos %ux%u, region de texturas grandes (hoy)", s.w, s.h);
++                measure(name, *g, 0, [&](auto* l) { part(l, side(zBig), z.Get(), &box); part(l, side(vBig), v.Get(), &box); });
++                std::snprintf(name, sizeof name, "datos %ux%u, texturas a la medida, CopyResource", s.w, s.h);
++                measure(name, *g, 0, [&](auto* l) { whole(l, side(zs), z1.Get()); whole(l, side(vs), v1.Get()); });
++                SharedTextures one(a.device.Get(), b.device.Get(), DXGI_FORMAT_R32G32_UINT, s.w, s.h, 1);
++                auto o1 = createTexture(g->device.Get(), DXGI_FORMAT_R32G32_UINT, s.w, s.h, C);
++                std::snprintf(name, sizeof name, "datos %ux%u, los dos en una textura", s.w, s.h);
++                measure(name, *g, 0, [&](auto* l) { whole(l, side(one), o1.Get()); });
++            }
++            for (const auto [f, what] : {std::pair{DXGI_FORMAT_R8G8_UNORM, "16 bits por pixel (color 4:2:0)"}, {DXGI_FORMAT_R8_UNORM, "8 bits por pixel (color comprimido 4:1)"}}) {
++                SharedTextures t(a.device.Get(), b.device.Get(), f, W, H, 1);
++                auto o = createTexture(g->device.Get(), f, W, H, C);
++                measure(what, *g, 0, [&](auto* l) { whole(l, side(t), o.Get()); });
++            }
++            auto other = createTexture(g->device.Get(), kColor, W, H, C, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
++            measure("copia interna del color, cola de computo", *g, 1, [&](auto* l) { l->CopyResource(other.Get(), own.Get()); });
++            measure("copia interna del color, cola grafica", *g, 2, [&](auto* l) { l->CopyResource(own.Get(), other.Get()); });
++            measure("nada (lo que cuesta medir)", *g, 0, [&](auto*) {});
++        }
++        return 0;
++    } catch (const std::exception& e) { std::printf("ERROR: %s\n", e.what()); return 1; }
++}
+diff --git a/src/pruebas/lab_gen.cpp b/src/pruebas/lab_gen.cpp
+new file mode 100644
+index 0000000..0a97ee3
+--- /dev/null
++++ b/src/pruebas/lab_gen.cpp
+@@ -0,0 +1,349 @@
++#pragma warning(disable : 4996)
++// Genera con XeFG por el mismo camino que el plugin y compara con el frame que de verdad toca a medio
++// camino, en una escena de movimiento conocido. No abre ventana.
++#include "adapters/d3d12/generation_stage.h"
++#include "adapters/xefg/xefg_interpolator.h"
++#include "common/clock.h"
++
++#include <d3dcompiler.h>
++#include <dxgi1_6.h>
++
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <cstring>
++#include <string>
++
++namespace {
++
++constexpr char kScene[] = R"(
++cbuffer C : register(b0) { float2 outSize; float2 inSize; float t; float speed; };
++RWTexture2D<float4> color : register(u0);
++RWTexture2D<float> depth : register(u1);
++RWTexture2D<float2> motion : register(u2);
++static const float2 kPan = float2(6, 0), kMove = float2(40, 12);  // pixeles de pantalla por frame
++static const float kRadius = 200;
++float hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
++float noise(float2 p) {
++    float2 i = floor(p), f = frac(p);
++    f = f * f * (3 - 2 * f);
++    return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + 1), f.x), f.y);
++}
++float2 centre() { return float2(700, 500) + kMove * speed * t; }
++[numthreads(8, 8, 1)] void paint(uint3 id : SV_DispatchThreadID) {
++    float2 p = id.xy + 0.5;
++    float2 b = p - kPan * speed * t;
++    float3 c = lerp(float3(0.05, 0.20, 0.35), float3(0.35, 0.65, 0.75), noise(b / 90) * 0.6 + noise(b / 14) * 0.4);
++    float2 o = p - centre(), s = o / 50;
++    float check = smoothstep(-0.1, 0.1, sin(s.x * 3.1416) * sin(s.y * 3.1416));
++    c = lerp(c, lerp(float3(0.75, 0.05, 0.05), float3(1.0, 0.12, 0.10), check), saturate(kRadius + 0.5 - length(o)));
++    // HUD fijo, medio transparente, como el de un juego; los vectores no saben de el.
++    if (all(id.xy >= uint2(1500, 200)) && all(id.xy < uint2(2100, 420))) {
++        c = lerp(c, 0.02, 0.6);
++        uint2 q = (id.xy - uint2(1500, 200)) / uint2(4, 6);
++        if ((q.y / 4) % 2 == 0 && frac(sin(dot(floor(float2(q.x / 3, q.y / 4)), float2(12.9, 78.2))) * 437.5) > 0.4 && (q.x % 3 != 2)) c = 0.95;
++    }
++    color[id.xy] = float4(c, 1);
++}
++[numthreads(8, 8, 1)] void data(uint3 id : SV_DispatchThreadID) {
++    // Fuera de la esquina útil hay basura, como en un juego con resolución dinámica.
++    if (any(id.xy >= (uint2)inSize)) { depth[id.xy] = 1; motion[id.xy] = 0.3; return; }
++    float2 p = (id.xy + 0.5) * outSize / inSize;
++    bool object = length(p - centre()) < kRadius;
++    depth[id.xy] = object ? 0.5 : 0.05;                          // invertida: más cerca, más alto
++    motion[id.xy] = -(object ? kMove : kPan) * speed / outSize;  // de ahora hacia el frame anterior
++}
++)";
++
++constexpr ImageSize kOut{3440, 1440};
++
++struct Image {
++    std::vector<float> rgb;
++};
++
++class Bench {
++public:
++    Bench(DXGI_FORMAT format, UINT vendor) : format_(format) {
++        ComPtr<IDXGIFactory4> factory;
++        HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
++        ComPtr<IDXGIAdapter1> adapter;
++        for (UINT i = 0; !device_ && factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
++            DXGI_ADAPTER_DESC1 d{};
++            HR(adapter->GetDesc1(&d));
++            if (d.VendorId == vendor) HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_)));
++        }
++        if (!device_) throw std::runtime_error("no hay GPU de esa marca");
++        const D3D12_COMMAND_QUEUE_DESC qd{};
++        HR(device_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_)));
++        list_.create(device_.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
++        constexpr auto kUav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
++        constexpr auto kFlag = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
++        color_ = createTexture(device_.Get(), format, kOut.width, kOut.height, kUav, kFlag);
++        depth_ = createTexture(device_.Get(), GameInputs::kDepthFormat, kOut.width, kOut.height, kUav, kFlag);
++        motion_ = createTexture(device_.Get(), GameInputs::kMotionFormat, kOut.width, kOut.height, kUav, kFlag);
++        createScene();
++        frames_ = std::make_shared<OutputFrames>(device_.Get(), format, kOut, 3);
++        stage_ = std::make_unique<GenerationStage>(frames_, 3, createXefg);
++    }
++    ~Bench() { stage_->drain(); }
++
++    // El frame t, por el mismo camino que en el plugin. Devuelve si hay generado y cuánto tardó.
++    bool step(float t, float speed, ImageSize in, bool follows, unsigned wanted = 1, double* ms = nullptr) {
++        const std::size_t f = ++value_ % 3;
++        if (!frames_->prepareGeneration(f, in, in)) throw std::runtime_error("sin imágenes para generar");
++        const FrameImages& to = (*frames_)[f];
++        paint(t, speed, in);
++        copyTo(to.real.Get(), color_.Get());
++        copyTo(to.depth.Get(), depth_.Get());
++        copyTo(to.motion.Get(), motion_.Get());
++        HR(queue_->Signal(frames_->received(), value_));
++        drainQueue(device_.Get(), queue_.Get(), "escena");
++        FrameInputs inputs;
++        inputs.depth = inputs.motion = in;
++        inputs.motionScaleX = static_cast<float>(in.width);
++        inputs.motionScaleY = static_cast<float>(in.height);
++        inputs.cameraNear = 0.1f;
++        inputs.cameraFar = 1000;
++        inputs.cameraFov = 1;
++        inputs.depthInverted = true;
++        const double start = nowMs();
++        const unsigned generated = stage_->prepare(f, &inputs, follows, wanted, value_);
++        for (unsigned image = 1; image <= wanted; ++image) {
++            stage_->notifyWhenReady(value_, image, nullptr);
++            if (ms) ms[image - 1] = nowMs() - start;
++        }
++        return generated == wanted;
++    }
++    // Espera a que el generador esté listo, con frames de verdad que mientras tanto pasan sin generar.
++    void warmUp(ImageSize in) {
++        const double limit = nowMs() + 20'000;
++        double longest = 0, ms = 0;
++        while (!step(0, 1, in, true, 1, &ms)) {
++            longest = std::max(longest, ms);
++            if (nowMs() > limit) throw std::runtime_error("el generador no quedó listo: ver mgpu-xefg.log");
++        }
++        std::printf("mientras se preparaba, el frame más lento tardó %.1f ms\n", longest);
++    }
++    Image real() { return read((*frames_)[value_ % 3].real.Get(), D3D12_RESOURCE_STATE_COMMON); }
++    Image generated(unsigned image = 1) { return read((*frames_)[value_ % 3].generated[image - 1].Get(), D3D12_RESOURCE_STATE_COMMON); }
++    Image truth(float t, float speed, ImageSize in) {
++        paint(t, speed, in);
++        return read(color_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
++    }
++
++private:
++    void createScene() {
++        D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3, 0, 0, 0};
++        D3D12_ROOT_PARAMETER params[2]{};
++        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
++        params[0].Constants.Num32BitValues = 6;
++        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
++        params[1].DescriptorTable = {1, &range};
++        const D3D12_ROOT_SIGNATURE_DESC rd{2, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
++        ComPtr<ID3DBlob> blob, errors;
++        HR(D3D12SerializeRootSignature(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors));
++        HR(device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&root_)));
++        const auto pipeline = [&](const char* entry, ComPtr<ID3D12PipelineState>& out) {
++            ComPtr<ID3DBlob> code, why;
++            if (FAILED(D3DCompile(kScene, sizeof(kScene) - 1, nullptr, nullptr, nullptr, entry, "cs_5_0", 0, 0, &code, &why)))
++                throw std::runtime_error(static_cast<const char*>(why->GetBufferPointer()));
++            D3D12_COMPUTE_PIPELINE_STATE_DESC pd{};
++            pd.pRootSignature = root_.Get();
++            pd.CS = {code->GetBufferPointer(), code->GetBufferSize()};
++            HR(device_->CreateComputePipelineState(&pd, IID_PPV_ARGS(&out)));
++        };
++        pipeline("paint", paint_);
++        pipeline("data", data_);
++        const D3D12_DESCRIPTOR_HEAP_DESC hd{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 3, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0};
++        HR(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap_)));
++        auto cpu = heap_->GetCPUDescriptorHandleForHeapStart();
++        for (ID3D12Resource* r : {color_.Get(), depth_.Get(), motion_.Get()}) {
++            device_->CreateUnorderedAccessView(r, nullptr, nullptr, cpu);
++            cpu.ptr += device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
++        }
++    }
++    void run(const char* what) {
++        list_.submit(queue_.Get());
++        drainQueue(device_.Get(), queue_.Get(), what);
++    }
++    void paint(float t, float speed, ImageSize in) {
++        list_.begin();
++        ID3D12DescriptorHeap* heaps[] = {heap_.Get()};
++        list_.list->SetDescriptorHeaps(1, heaps);
++        list_.list->SetComputeRootSignature(root_.Get());
++        list_.list->SetComputeRootDescriptorTable(1, heap_->GetGPUDescriptorHandleForHeapStart());
++        const float constants[] = {static_cast<float>(kOut.width), static_cast<float>(kOut.height), static_cast<float>(in.width),
++                                   static_cast<float>(in.height), t, speed};
++        list_.list->SetComputeRoot32BitConstants(0, 6, constants, 0);
++        for (ID3D12PipelineState* p : {paint_.Get(), data_.Get()}) {
++            list_.list->SetPipelineState(p);
++            list_.list->Dispatch((kOut.width + 7) / 8, (kOut.height + 7) / 8, 1);
++        }
++        run("escena");
++    }
++    void copyTo(ID3D12Resource* to, ID3D12Resource* from) {
++        list_.begin();
++        const D3D12_RESOURCE_BARRIER in[] = {transition(from, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE),
++                                             transition(to, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST)};
++        list_.list->ResourceBarrier(2, in);
++        const auto d = to->GetDesc();
++        const D3D12_BOX box{0, 0, 0, static_cast<UINT>(d.Width), d.Height, 1};
++        copyRegion(list_.list.Get(), to, from, &box);
++        const D3D12_RESOURCE_BARRIER out[] = {transition(from, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
++                                              transition(to, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON)};
++        list_.list->ResourceBarrier(2, out);
++        run("copia");
++    }
++    Image read(ID3D12Resource* r, D3D12_RESOURCE_STATES state) {
++        const auto d = r->GetDesc();
++        D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
++        UINT64 size = 0;
++        device_->GetCopyableFootprints(&d, 0, 1, 0, &fp, nullptr, nullptr, &size);
++        D3D12_RESOURCE_DESC bd{};
++        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
++        bd.Width = size;
++        bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
++        bd.SampleDesc.Count = 1;
++        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
++        D3D12_HEAP_PROPERTIES hp{};
++        hp.Type = D3D12_HEAP_TYPE_READBACK;
++        ComPtr<ID3D12Resource> buffer;
++        HR(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&buffer)));
++        list_.begin();
++        const auto in = transition(r, state, D3D12_RESOURCE_STATE_COPY_SOURCE), out = transition(r, D3D12_RESOURCE_STATE_COPY_SOURCE, state);
++        list_.list->ResourceBarrier(1, &in);
++        D3D12_TEXTURE_COPY_LOCATION to{buffer.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, {}};
++        to.PlacedFootprint = fp;
++        const D3D12_TEXTURE_COPY_LOCATION from{r, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
++        list_.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
++        list_.list->ResourceBarrier(1, &out);
++        run("lectura");
++        Image image;
++        image.rgb.resize(std::size_t{3} * kOut.width * kOut.height);
++        void* data = nullptr;
++        HR(buffer->Map(0, nullptr, &data));
++        const bool ten = format_ == DXGI_FORMAT_R10G10B10A2_UNORM;
++        for (UINT y = 0; y < kOut.height; ++y) {
++            const auto* row = reinterpret_cast<const UINT*>(static_cast<const BYTE*>(data) + std::size_t{y} * fp.Footprint.RowPitch);
++            for (UINT x = 0; x < kOut.width; ++x) {
++                for (UINT c = 0; c < 3; ++c)
++                    image.rgb[(std::size_t{y} * kOut.width + x) * 3 + c] =
++                        ten ? static_cast<float>(row[x] >> (10 * c) & 1023) / 1023.f : static_cast<float>(row[x] >> (8 * c) & 255) / 255.f;
++            }
++        }
++        buffer->Unmap(0, nullptr);
++        return image;
++    }
++
++    const DXGI_FORMAT format_;
++    ComPtr<ID3D12Device> device_;
++    ComPtr<ID3D12CommandQueue> queue_;
++    Commands list_;
++    ComPtr<ID3D12Resource> color_, depth_, motion_;
++    ComPtr<ID3D12RootSignature> root_;
++    ComPtr<ID3D12PipelineState> paint_, data_;
++    ComPtr<ID3D12DescriptorHeap> heap_;
++    std::shared_ptr<OutputFrames> frames_;
++    std::unique_ptr<GenerationStage> stage_;
++    UINT64 value_ = 0;
++};
++
++// Más alto, más parecidas.
++double psnr(const Image& a, const Image& b) {
++    double sum = 0;
++    for (std::size_t i = 0; i < a.rgb.size(); ++i) {
++        const double d = static_cast<double>(a.rgb[i]) - b.rgb[i];
++        sum += d * d;
++    }
++    return sum == 0 ? 99 : -10 * std::log10(sum / static_cast<double>(a.rgb.size()));
++}
++
++struct Point {
++    double x = -1, y = -1;
++};
++// Centro del objeto: lo único rojo de la escena.
++Point object(const Image& i) {
++    double x0 = 0, y0 = 0, n = 0;
++    for (UINT y = 0; y < kOut.height; ++y) {
++        for (UINT x = 0; x < kOut.width; ++x) {
++            const float* c = &i.rgb[(std::size_t{y} * kOut.width + x) * 3];
++            if (c[0] < 0.6f || c[1] > 0.25f) continue;
++            x0 += x + 0.5;
++            y0 += y + 0.5;
++            ++n;
++        }
++    }
++    return n > 0 ? Point{x0 / n, y0 / n} : Point{};
++}
++
++
++double psnrHud(const Image& a, const Image& b) {
++    double sum = 0, n = 0;
++    for (UINT y = 200; y < 420; ++y) for (UINT x = 1500 * 3; x < 2100 * 3; ++x, ++n) { const double d = double{a.rgb[std::size_t{y} * kOut.width * 3 + x]} - b.rgb[std::size_t{y} * kOut.width * 3 + x]; sum += d * d; }
++    return sum == 0 ? 99 : -10 * std::log10(sum / n);
++}
++void dump(const Image& i, const std::string& name) {
++    FILE* f = std::fopen((name + ".ppm").c_str(), "wb");
++    std::fprintf(f, "P6\n%u %u\n255\n", kOut.width, kOut.height);
++    std::vector<BYTE> row(kOut.width * 3);
++    for (UINT y = 0; y < kOut.height; ++y) {
++        for (UINT x = 0; x < row.size(); ++x) row[x] = static_cast<BYTE>(std::clamp(i.rgb[std::size_t{y} * row.size() + x], 0.f, 1.f) * 255 + 0.5f);
++        std::fwrite(row.data(), 1, row.size(), f);
++    }
++    std::fclose(f);
++}
++}  // namespace
++// lab_gen [imagenes] [--volcar nombre]: calidad y tiempo con lo que digan las variables de entorno.
++int main(int argc, char** argv) {
++    SetConsoleOutputCP(CP_UTF8);
++    try {
++        const unsigned wanted = argc > 1 ? static_cast<unsigned>(std::atoi(argv[1])) : 1;
++        const char* v = std::getenv("LAB_TIME");
++        const float at = v ? static_cast<float>(std::atof(v)) : 0;
++        const UINT vendor = std::getenv("LAB_NVIDIA") ? 0x10DE : 0x1002;
++        Bench b(DXGI_FORMAT_R10G10B10A2_UNORM, vendor);
++        b.warmUp({1720, 720});
++        for (const float speed : {1.0f, 2.5f}) {
++            b.step(0, speed, {1720, 720}, false, wanted);
++            Image before = b.real();
++            double good = 99, repeat = 99, error = 0, hud = 99;
++            for (int n = 1; n <= 4; ++n) {
++                const float t = static_cast<float>(n);
++                b.step(t, speed, {1720, 720}, true, wanted);
++                const Image now = b.real();
++                for (unsigned image = 1; image <= wanted; ++image) {
++                    const float when = t - 1 + (at > 0 ? at : static_cast<float>(image) / static_cast<float>(wanted + 1));
++                    const Image generated = b.generated(image), truth = b.truth(when, speed, {1720, 720});
++                    const Point g = object(generated), c = object(truth);
++                    good = std::min(good, psnr(generated, truth));
++                    hud = std::min(hud, psnrHud(generated, truth));
++                    repeat = std::min(repeat, psnr(at > 1 ? now : before, truth));
++                    error = std::max(error, std::hypot(g.x - c.x, g.y - c.y));
++                    if (argc > 3 && n == 4) { dump(generated, std::string(argv[3]) + (speed > 1 ? "-rapido" : "")); dump(truth, std::string(argv[3]) + (speed > 1 ? "-rapido" : "") + "-verdad"); }
++                }
++                before = now;
++            }
++            std::printf("velocidad %.1f: %.1f dB (repetir %.1f), objeto a %.1f px, HUD %.1f dB; ", speed, good, repeat, error, hud);
++        }
++        if (std::getenv("LAB_SINTIEMPO")) { std::printf("\n"); return 0; }
++        // Tiempo: seguido y a 60 por segundo, para ver si el reloj baja.
++        for (const double every : {0.0, 16.67}) {
++            std::vector<double> first, last;
++            PreciseTimer timer;
++            double next = nowMs();
++            const int total = every > 0 ? 90 : 120;
++            for (int i = 0; i < total; ++i) {
++                if (every > 0) { next = std::max(next + every, nowMs()); timer.waitUntil(next, nullptr); }
++                double ms[kMaxGenerated]{};
++                b.step(static_cast<float>(i) / 10, 1, {1720, 720}, i > 0, wanted, ms);
++                if (i > 30) { first.push_back(ms[0]); last.push_back(ms[wanted - 1]); }
++            }
++            std::sort(first.begin(), first.end());
++            std::sort(last.begin(), last.end());
++            std::printf("%s %.2f", every > 0 ? "; a 60/s" : "ms seguido", first[first.size() / 2]);
++            if (wanted > 1) std::printf(" (ultima %.2f)", last[last.size() / 2]);
++        }
++        std::printf("\n");
++        return 0;
++    } catch (const std::exception& e) { std::printf("ERROR: %s\n", e.what()); return 1; }
++}
+diff --git a/terceros/dlssg-to-xefg/src/FrameGenerator.cpp b/terceros/dlssg-to-xefg/src/FrameGenerator.cpp
+index 88227de..e3cd178 100644
+--- a/terceros/dlssg-to-xefg/src/FrameGenerator.cpp
++++ b/terceros/dlssg-to-xefg/src/FrameGenerator.cpp
+@@ -440,6 +440,7 @@ bool FrameGenerator::WriteOutput(ID3D12GraphicsCommandList* cmdList, ID3D12Resou
+ 	// XeFG's region, or all of it
+ 	const auto write = [&](ID3D12Resource* source)
+ 		{
++			if (source == output) return;
+ 			if (whole)
+ 				return Copy(cmdList, output, OutputState, source, OutputState);
+ 
+@@ -1168,6 +1169,7 @@ void FrameGenerator::Report(uint32_t frameCount, const std::string& why) const
+ 		settings.waveMatrix, context == nullptr && createFailed, Hdr16(), why });
+ }
+ 
++static ComPtr<ID3D12Resource> labOutput;
+ FrameGenerator::InterpolateResult FrameGenerator::Interpolate(ID3D12GraphicsCommandList* cmdList, D3D12_RESOURCE_DESC outputDesc,
+ 	uint32_t frameIndex, uint32_t frameCount, float time)
+ {
+@@ -1188,6 +1190,8 @@ FrameGenerator::InterpolateResult FrameGenerator::Interpolate(ID3D12GraphicsComm
+ 	if (uploads && Plugin::options.xmxTimeTest && XeFG::SupportsTime())
+ 		time = uploads->Sets() % 2 ? 0.45f : 0.55f;
+ 
++	static const bool direct = getenv("LAB_DIRECT") != nullptr;
++	if (direct) context->outputs[frameIndex - 1] = labOutput;
+ 	for (uint32_t i = 0; i < frameCount; i++)
+ 	{
+ 		if (!context->outputs[i])
+@@ -1224,6 +1228,7 @@ FrameGenerator::InterpolateResult FrameGenerator::Interpolate(ID3D12GraphicsComm
+ 	// Frame 1 runs the per pair work and generates its frame, the rest only generate theirs
+ 	params.firstFrameIndex = frameIndex - 1;
+ 	params.frameCount = 1;
++	if (const char* v = getenv("LAB_SCALES")) params.networkScales = strtoul(v, nullptr, 0);
+ 
+ 	// The network port records its own kernels for the parts of XeFG's network it has, and scales the flows of the
+ 	// default network to a chosen time
+@@ -1345,7 +1350,7 @@ NGXResult FrameGenerator::Evaluate(ID3D12GraphicsCommandList* cmdList, const NGX
+ 	static bool loggedTime = false;
+ 	static bool loggedOutside = false;
+ 
+-	if (time > 0.0f && time < 1.0f && XeFG::SupportsTime())
++	if (time > 0.0f && time < 2.0f && XeFG::SupportsTime())
+ 	{
+ 		if (!std::exchange(loggedTime, true))
+ 			Log::Info("FrameInterpolation.InterpolationTime override active (first value {})", time);
+@@ -1520,6 +1525,7 @@ NGXResult FrameGenerator::Evaluate(ID3D12GraphicsCommandList* cmdList, const NGX
+ 			writeReal(cmdList);
+ 	}
+ 
++	labOutput = output;
+ 	const auto result = Interpolate(cmdList, output->GetDesc(), frameIndex, frameCount, time);
+ 	const auto [real, realState] = realSource();
+ 	bool shown = result == InterpolateResult::Interpolated;

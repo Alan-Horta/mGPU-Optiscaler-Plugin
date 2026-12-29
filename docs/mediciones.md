@@ -461,3 +461,57 @@ Sin limitador, con la 3080 al 100 %:
 | Dentro del Present | 29.8 / 47.5 | sin medir | cae a P3 y P8 |
 
 La memoria pasa de 9751 a 5001 MHz y la latencia sube en olas. Boost no lo evitó. No se sabe por qué unos limitadores lo evitan y otros no, ni si pasa igual en un juego. Una sola corrida por caso, salvo Reflex y LatencyFleX 1.
+
+### Qué baja la latencia: prototipos (2026-12-29)
+Copia desechable del plugin 0.6.0 con los cambios de `prototipos/018-latencia/`, fuera del juego. Mismo método que la tabla de limitadores: `juego.exe` por OptiScaler, FPS Limiter, del inicio del frame al frame **real** en pantalla. 14.5, 24 y 36 ms de GPU por frame.
+
+| | 2x, 60 → 120 | 4x, 34.5 → 138 | 6x, 23 → 138 |
+|---|---|---|---|
+| Sin framegen | 22.3 ms | 31.9 | 43.8 |
+| Plugin 0.6.0 | 40.0 | 62.8 | 88.8 |
+| Datos por buffer | 39.4 | sin medir | sin medir |
+| Datos por buffer y ondas de 64 | 38.2 | 61.5 | 87.3 |
+| Lo anterior, sin Cleaner UI y sin la copia de salida | 37.3 | sin medir | sin medir |
+| Datos por buffer, ondas de 64 y **extrapolar** | **23.3** | **32.9** | **44.9** |
+
+Dos vueltas en 2x y 4x para el plugin 0.6.0, las ondas de 64 y extrapolar, con menos de 0.5 ms entre ellas; lo demás, una. Mismos fps reales y 0 descartados en todas.
+
+**Cruzar** (mediana; memoria → 6600, salvo lo indicado):
+
+| | Seguido | A 60 por segundo |
+|---|---|---|
+| Datos 1720x720, región de texturas grandes (hoy) | 2.14 ms | 2.36 |
+| Datos 1720x720, texturas a la medida | 1.49 | 1.64 |
+| Datos 2293x960, hoy / a la medida | 3.74 / 2.59 | 5.10 / 2.73 |
+| Profundidad 1720x720 por buffer, a la esquina de una textura grande | 0.79 | 0.94 |
+| Color entero, textura / buffer | 2.91 / 2.88 | 3.07 / 3.04 |
+| Color a 16 bits por pixel | 1.50 | 1.66 |
+
+- Cruce completo con `prueba_cruce`: 5.55 ms hoy, **4.82 por buffer**. Llega bit a bit igual en los 18 casos, con 0 errores de la capa de depuración.
+- Si los datos ya cruzaron cuando sale el color: 3.9 ms, y **3.4** partiendo el color en 3 franjas por buffer. Con los datos y el color juntos, las franjas no ganan nada.
+
+**Generar en la 6600** (2x, desde que se manda hasta que la CPU se entera):
+
+| | ms |
+|---|---|
+| Hoy, ondas de 32 | 8.24 |
+| **Ondas de 64** (`DLSSG_TO_XEFG_DOT_WAVE=64`) | **7.30**, imagen idéntica byte por byte, 5 de 5 corridas |
+| Sin Cleaner UI | 7.55 |
+| Ondas de 64 sin Cleaner UI | 6.61 |
+| Lo anterior, escribiendo directo en nuestra imagen | 6.42 |
+| `networkScales` distinto de 0 | 13.4, y 45.4 dB contra 43.7 |
+
+- En 4x la última imagen pasa de 16.7 a 15.65 ms, y en 6x de 25.2 a 24.0, con ondas de 64.
+- **El reloj de la 6600 no baja entre frames:** 8.24 ms seguido y 8.25 a 60 por segundo.
+- Kernels, pases nuevos y quad ups: sin diferencia mayor que el ruido.
+
+**Extrapolar con XeFG.** Escena de prueba, contra la imagen que de verdad toca (dB, más alto es mejor):
+
+| Momento | Generado | Repetir el real | HUD fijo |
+|---|---|---|---|
+| 0.5 (interpolar, hoy) | 43.7; rápido 41.6 | 28.8; 24.5 | 51.1; 46.2 |
+| 1.25 | 34.1; 31.1 | 32.2; 27.8 | 41.8; 38.1 |
+| 1.5 | 34.3; 29.9 | 28.9; 24.6 | 39.7; 33.3 |
+| 1.75 | 33.8; 29.9 | 26.9; 22.9 | 38.3; 31.3 |
+
+El objeto cae en su sitio, pero deja una estela donde destapa fondo (`docs/imagenes/extrapolar.png`). La escena se mueve a velocidad constante: **no mide** qué pasa al frenar o cambiar de dirección.
