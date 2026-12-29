@@ -1,6 +1,6 @@
 # 004. Salida por la 6600
 
-**Estado:** prototipo hecho y con revisión aparte (2026-12-28). Probado por el usuario: ritmo parejo, 0 descartes (`docs/mediciones.md`).
+**Estado:** cerrada (2026-12-28). Prototipo con revisión aparte. Probado por el usuario: ritmo parejo, 0 descartes (`docs/mediciones.md`).
 
 ## Objetivo
 Saber si la 6600 puede recibir los datos, trabajar lo que tardaría XeFG y presentar real y generado con ritmo parejo. Prototipo desechable, a partir del 003.

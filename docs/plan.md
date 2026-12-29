@@ -1,6 +1,6 @@
 # Plan
 
-**Fase activa: 2**
+**Fase activa: 3**
 
 La 3080 renderiza. La 6600 recibe los datos, calcula los frames generados y presenta todo. El monitor va conectado a la 6600 (decisiones 001 y 005).
 
@@ -17,7 +17,7 @@ Pasa si:
 
 Tarea: `docs/tareas/002-ida-y-vuelta.md`. La 001 queda como prototipo de la ida.
 
-## Fase 2. Datos completos y salida por la 6600, sin XeFG
+## Fase 2. Datos completos y salida por la 6600, sin XeFG (cerrada por el usuario, 2026-12-28)
 Cruzan color, profundidad y vectores. La 6600 comprueba que llegan intactos, trabaja lo que tardaría XeFG y presenta un frame generado y uno real por cada frame del juego.
 
 Pasa si, a 60 fps base:
@@ -32,7 +32,9 @@ Un proveedor `ffx_fg` de OptiScaler con swapchain propia, que muestra los frames
 
 Pasa si un juego sin anticheat corre 10 minutos, con menú de OptiScaler, alt-tab y cambio de resolución.
 
-Antes de programar, leer en el código: qué swapchain espera el juego, cómo le llega el color al plugin y qué enganches de OptiScaler tocan los objetos de la 6600.
+Lo que exige OptiScaler, y el bloqueo encontrado al leerlo, está en `docs/analisis/interfaz-ffx-fg.md`.
+
+Tareas: `docs/tareas/005-salida-por-composicion.md` y `docs/tareas/006-plugin-minimo.md`.
 
 ## Fase 4. XeFG 2x en la 6600
 Se crea el fork de dlssg-to-xefg y su `FrameGenerator` corre en la 6600.
