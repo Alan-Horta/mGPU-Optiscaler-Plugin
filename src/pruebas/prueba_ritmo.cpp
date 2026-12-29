@@ -2,6 +2,7 @@
 #include "domain/overload_detector.h"
 #include "domain/output_governor.h"
 #include "domain/pacing_policy.h"
+#include "common/clock.h"
 
 #include <cstdio>
 #include <functional>
@@ -182,6 +183,48 @@ int main() {
         expect(g.interval(4) == 0, "si la salida ya alcanza, lo suelta");
         for (int n = 0; n < 100; ++n) g.observe({t += 28, 4, 5, 20, 3, 20});
         expect(g.interval(4) == 0, "atraso que no es de la salida no frena");
+    }
+    // Tras una pausa larga de la salida, como con la ventana tapada, el juego no se queda lento.
+    for (double slow : {100.0, 45.0}) {
+        OutputGovernor g;
+        PacingPolicy pacing;
+        double t = 0, presented = 0, behind = 0, worst = 0, recovered = 0;
+        std::uint64_t seq = 0;
+        while (t < 60000) {
+            const double perImage = t < 20000 ? slow : 7;
+            const double game = std::max(16.0, g.interval(2));
+            behind = std::clamp(behind + 2 * perImage - game, 0.0, 2 * perImage);
+            const double cycle = behind > 0 ? 2 * perImage : game;
+            t += cycle;
+            presented += game;
+            pacing.observe(presented, ++seq);
+            if (pacing.next(presented)) g.observe({t, 2, game / 2, behind, behind > 0 ? cycle * 0.8 : 1, pacing.interval()});
+            else g.pause();
+            worst = std::max(worst, g.interval(2));
+            if (t > 20000 && !recovered && g.interval(2) < 20) recovered = t - 20000;
+        }
+        std::printf("      salida a %.0f ms por imagen: freno de hasta %.0f ms, se quita en %.1f s\n", slow, worst, recovered / 1000);
+        expect(recovered > 0 && recovered < 10000 && worst <= 80 && (slow > 50 || worst > 40), "tras una salida muy lenta, el freno se quita");
+    }
+    {
+        OutputGovernor g;
+        for (int n = 1; n < 50; ++n) g.observe({n * 28.0, 4, 5, 20, 25, 20});
+        const double before = g.interval(4);
+        for (int n = 0; n < 60; ++n) g.pause();
+        expect(before > 25 && g.interval(4) == 0, "si deja de generar, se olvida del freno");
+    }
+    {
+        const auto cpu = [] {
+            FILETIME a{}, b{}, kernel{}, user{};
+            GetThreadTimes(GetCurrentThread(), &a, &b, &kernel, &user);
+            return (static_cast<double>(kernel.dwLowDateTime) + user.dwLowDateTime) / 10'000;
+        };
+        const PreciseTimer timer;
+        const double start = nowMs(), before = cpu();
+        for (int n = 1; n <= 20; ++n) timer.waitUntil(start + n * 25, nullptr);
+        const double used = cpu() - before, took = nowMs() - start;
+        std::printf("      %.1f ms esperando, %.1f de procesador\n", took, used);
+        expect(took >= 500 && took < 510 && used < 120, "esperar sin aviso de parar no gasta un núcleo");
     }
     std::printf("%s\n", failures ? "FALLÓ" : "todo bien");
     return failures ? 1 : 0;

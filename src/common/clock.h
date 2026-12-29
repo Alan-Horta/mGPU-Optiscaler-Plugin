@@ -9,7 +9,7 @@ double nowMs();
 class PreciseTimer {
 public:
     PreciseTimer();
-    // Vuelve a la hora pedida, o antes con false si llegó stop.
+    // Vuelve a la hora pedida, o antes con false si llegó stop, que puede ser nulo. Un hilo a la vez.
     bool waitUntil(double when, HANDLE stop) const;
 
 private:

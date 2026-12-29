@@ -23,8 +23,11 @@ bool PreciseTimer::waitUntil(double when, HANDLE stop) const {
         LARGE_INTEGER due;
         due.QuadPart = -static_cast<LONGLONG>(left * 10'000);
         HR(SetWaitableTimer(timer_.get(), &due, 0, nullptr, nullptr, FALSE) ? S_OK : HRESULT_FROM_WIN32(GetLastError()));
-        const HANDLE handles[] = {stop, timer_.get()};
-        if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return false;
+        const HANDLE handles[] = {timer_.get(), stop};
+        const DWORD result = WaitForMultipleObjects(stop ? 2 : 1, handles, FALSE, INFINITE);
+        if (result == WAIT_OBJECT_0 + 1) return false;
+        // Sin esto, un error aquí solo se nota en que la espera gasta un núcleo.
+        if (result != WAIT_OBJECT_0) HR(HRESULT_FROM_WIN32(GetLastError()));
     }
     while (nowMs() < when) YieldProcessor();
     return true;

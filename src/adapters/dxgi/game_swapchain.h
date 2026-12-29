@@ -107,8 +107,7 @@ private:
     GameBuffers buffers_;
     GameInputs inputs_;
     UINT64 frame_ = 0;
-    const PreciseTimer timer_;
-    double nextPresent_ = 0;                // solo el hilo que presenta del juego
+    double nextPresent_ = 0;  // cuándo puede volver el juego de su Present
     UINT64 lastSent_ = 0;  // último que aceptó el recorrido actual
     unsigned modeChanges_ = 0;  // en curso: mientras, no se presenta
     std::atomic<UINT> maxLatency_;

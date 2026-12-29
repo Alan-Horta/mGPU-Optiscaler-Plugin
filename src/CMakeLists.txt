@@ -59,7 +59,7 @@ target_link_options(plugin PRIVATE /OPT:NOICF)
 add_executable(juego pruebas/juego.cpp)
 target_include_directories(juego SYSTEM PRIVATE "${FAKE}/src")  # solo optiscaler_plugin.h
 add_executable(prueba_ring pruebas/prueba_ring.cpp)
-add_executable(prueba_ritmo pruebas/prueba_ritmo.cpp)
+add_executable(prueba_ritmo pruebas/prueba_ritmo.cpp ${NUCLEO})
 # El flujo completo con piezas falsas, sin GPU.
 add_executable(prueba_flujo pruebas/prueba_flujo.cpp ${NUCLEO})
 

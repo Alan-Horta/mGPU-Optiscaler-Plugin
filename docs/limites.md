@@ -21,7 +21,7 @@ Qué aguanta la combinación RTX 3080 + RX 6600 a 3440x1440. El detalle de cada 
 Con PCIe más lento que el 4.0 x4 actual, el cruce pesaría más. Sin medir.
 
 ## El monitor
-- Es de 144 Hz. Generar no depende de eso, pero lo que pase de 144 no se ve completo: sin VSync hay cortes en la imagen; con VSync se pierden frames.
+- Es de 144 Hz. Generar no depende de eso, pero lo que pase de 144 no se ve completo: sin VSync hay cortes en la imagen; con VSync o un límite en la salida, el plugin frena al juego para que quepan todos (tarea 016).
 - **Recomendado con 2x:** limitar el juego a unos **70 fps reales**, 140 en pantalla.
 
 ## Generando 3x

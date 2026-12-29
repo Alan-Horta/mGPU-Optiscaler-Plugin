@@ -24,6 +24,8 @@ public:
         const double cycle = last_ > 0 ? s.at - last_ : 0;
         last_ = s.at;
         if (cycle <= 0) return;
+        // Más lento que cualquier pantalla: es una ventana tapada o una pausa, no una velocidad que seguir.
+        if (cycle > s.images * kSlowestImage) return pause();
         if (s.late > s.step * kLate && s.blocked > cycle * kBlocked) {
             calm_ = 0;
             // Dos seguidos: uno solo puede ser un tirón.
@@ -32,27 +34,36 @@ public:
         }
         bound_ = 0;
         if (perImage_ <= 0) return;
-        ++calm_;
-        perImage_ *= 1 - std::min(kProbe * (1 << std::min(calm_ / kPatience, 6)), kFastest);
+        calm_ += cycle;
+        perImage_ *= std::max(1 - cycle * kProbe * (1 << std::min(static_cast<int>(calm_ / kPatience), 8)), kFastest);
         if (perImage_ * s.images < s.game * kUseless) perImage_ = 0;  // el juego ya va más lento por su cuenta
     }
-    // El último frame no llevó generados: no hay medida que continuar.
-    void pause() { last_ = 0; bound_ = 0; }
+    // El último frame no llevó generados: no hay medida que continuar. Si se repite, el freno se va solo.
+    void pause() {
+        last_ = 0;
+        bound_ = 0;
+        perImage_ *= kForget;
+        if (perImage_ < kNothing) perImage_ = 0;
+    }
     void reset() { *this = {}; }
 
     // Mínimo entre frames del juego; 0 si no hay que frenarlo.
-    double interval(unsigned images) const { return perImage_ * images; }
+    double interval(unsigned images) const { return std::min(perImage_ * images, kMostFrame); }
 
 private:
     static constexpr double kLate = 0.25;     // en partes del paso
     static constexpr double kBlocked = 0.4;   // en partes del frame
     static constexpr double kAir = 0.01;      // para que lo atrasado se recupere
     static constexpr double kMost = 2;        // un tirón largo no es la velocidad de la salida
-    static constexpr double kProbe = 0.0002;  // cuánto suelta por frame
-    static constexpr int kPatience = 60;      // cada tantos frames sin estorbo, suelta más rápido
-    static constexpr double kFastest = 0.01;
+    static constexpr double kSlowestImage = 50;
+    static constexpr double kMostFrame = 80;  // PacingPolicy no planea con frames de más de 100
+    static constexpr double kProbe = 7e-6;    // cuánto suelta por milisegundo
+    static constexpr double kPatience = 1000; // cada tanto sin estorbo, suelta el doble de rápido
+    static constexpr double kFastest = 0.95;  // por frame
     static constexpr double kUseless = 0.9;
+    static constexpr double kForget = 0.9;
+    static constexpr double kNothing = 1;     // ninguna pantalla va a 1000 Hz
 
-    double last_ = 0, perImage_ = 0;
-    int bound_ = 0, calm_ = 0;
+    double last_ = 0, perImage_ = 0, calm_ = 0;
+    int bound_ = 0;
 };

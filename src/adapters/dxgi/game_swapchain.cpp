@@ -176,15 +176,19 @@ HRESULT GameSwapChain::show(UINT sync, UINT flags) {
 HRESULT GameSwapChain::showPaced(UINT sync, UINT flags) {
     const HRESULT hr = show(sync, flags);
     if (FAILED(hr) || flags & DXGI_PRESENT_TEST) return hr;
-    double interval = 0;
+    double until = 0;
     {
         std::lock_guard lock(mutex_);
-        if (pipeline_) interval = pipeline_->gameInterval();
+        const double interval = pipeline_ ? pipeline_->gameInterval() : 0, now = nowMs();
+        nextPresent_ = std::max(now, std::min(nextPresent_, now) + interval);
+        if (interval > 0) until = nextPresent_;
     }
-    const double now = nowMs();
-    nextPresent_ = std::max(now, std::min(nextPresent_, now) + interval);
-    if (interval > 0) timer_.waitUntil(nextPresent_, nullptr);
-    return hr;
+    if (!until) return hr;
+    return guarded("la espera del juego", [&] {
+        thread_local const PreciseTimer timer;  // uno por hilo: el juego puede presentar desde varios
+        timer.waitUntil(until, nullptr);
+        return hr;
+    });
 }
 
 // ---------------------------------------------------------- lo que ve el juego

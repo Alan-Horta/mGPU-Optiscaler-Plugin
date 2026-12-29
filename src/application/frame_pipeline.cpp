@@ -31,6 +31,8 @@ void FramePipeline::start() {
     if (presents_.joinable()) return;
     ResetEvent(stop_.get());
     stats_.restart();
+    governor_.reset();
+    gameInterval_ = blocked_ = late_ = step_ = 0;
     presents_ = std::thread([this] { run(L"mgpu-xefg presenta", &FramePipeline::presentAll); });
     try {
         generates_ = std::thread([this] { run(L"mgpu-xefg genera", &FramePipeline::generateAll); });
