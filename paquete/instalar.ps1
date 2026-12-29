@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Juego,
     [string]$Proxy = 'version.dll',   # nombre con el que entra OptiScaler en ese juego
+    [switch]$ConReShade,
     [switch]$SinREFramework
 )
 $ErrorActionPreference = 'Stop'
@@ -18,17 +19,16 @@ $destino = Join-Path $Juego 'OptiScaler\custom\mgpu-xefg\ffx_fg'
 New-Item -ItemType Directory -Force $destino | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'mgpu-xefg.dll') $destino
 
-# ReShade cambia la salida (RenoDX la pasa a HDR): fuera durante la prueba.
-$apagar = @('dxgi.dll')
+# ReShade cambia la salida (RenoDX la pasa a HDR): se apaga, salvo con -ConReShade.
+$apagar = @()
+if (-not $ConReShade) { $apagar += 'dxgi.dll' }
 if ($SinREFramework) { $apagar += 'dinput8.dll' }
 foreach ($n in $apagar) {
     $p = Join-Path $Juego $n
     if (($n -ne $Proxy) -and (Test-Path -LiteralPath $p)) { Move-Item -LiteralPath $p "$p.antes-mgpu"; "Apagado: $n" }
 }
 
-$valores = @{ FGInput = 'dlssg'; FGOutput = 'fsrfg'; Provider = 'mgpu-xefg'; LogToFile = 'true'; LogLevel = '2'
-    # Sin ReShade, la DLL de Steam choca con OptiScaler y REFramework. Entra aunque el overlay esté apagado en Steam.
-    DisableOverlays = 'true' }
+$valores = @{ FGInput = 'dlssg'; FGOutput = 'fsrfg'; Provider = 'mgpu-xefg'; LogToFile = 'true'; LogLevel = '2' }
 $lineas = Get-Content -LiteralPath $ini -Encoding UTF8
 foreach ($k in $valores.Keys) {
     $n = @($lineas -match "^\s*$k\s*=").Count

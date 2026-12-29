@@ -1,7 +1,7 @@
 From 7701bd19d584c7d0f2f202d63451fa31150ff1cb Mon Sep 17 00:00:00 2001
 From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
 Date: Tue, 29 Dec 2026 00:21:01 -0600
-Subject: [PATCH 2/2] Keep the DXGI skip flag per thread
+Subject: [PATCH 2/3] Keep the DXGI skip flag per thread
 
 EnumAdapters calls of the game skipped the sorting while another thread was
 detecting the GPUs. The game got a mix of both orders, one adapter twice and

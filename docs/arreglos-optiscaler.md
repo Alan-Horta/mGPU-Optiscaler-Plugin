@@ -1,0 +1,58 @@
+# Arreglos a OptiScaler
+
+Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama `dos-gpus`, sobre 17fca3b. Los parches van en `parches/optiscaler/`. GPL-3.0, como OptiScaler.
+
+**Ninguno está publicado.** Se proponen por separado y solo cuando el usuario lo pida.
+
+| Parche | Qué arregla | A quién le sirve |
+|---|---|---|
+| `0001` | OptiScaler confundía la GPU que presenta con la del juego | Solo a plugins con dos GPUs |
+| `0002` | A veces el juego no veía la 3080 | Equipos con más de una GPU |
+| `0003` | Cierre con el overlay de Steam y REFramework | A todos, con una o dos GPUs |
+
+## 0001. Dos tarjetas
+**Problema:** si el plugin presenta desde otra GPU, OptiScaler guardaba la cola y el dispositivo de esa GPU como si fueran los del juego.
+
+**Cambio:** vuelve a guardar los del juego al crear la swapchain y no los sobrescribe en cada `Present` de la otra tarjeta. Tampoco manda a Reflex sus marcas de presentación. Archivos: `FG_Hooks`, `wrapped_swapchain`.
+
+**Probado:** 50 de 50 muestras correctas; con una sola GPU no cambia. Funciona en Requiem. Detalles en `docs/tareas/007-optiscaler-dos-gpus.md`.
+
+## 0002. La 3080 que desaparece
+**Problema:** un aviso interno (`skipDxgiLoadChecks`) era compartido por todos los hilos. Si el juego listaba las tarjetas mientras otro hilo las detectaba, recibía dos órdenes mezclados: la 6600 dos veces y la 3080 ninguna.
+
+**Cambio:** el aviso es ahora de cada hilo. Archivo: `State.h`.
+
+**Probado:** sin ver la 3080, 14 de 261 arranques con el original y 0 de 261 con el parche.
+
+**Para proponerlo:** en agosto, el commit "Rework spoof skipping" dejó global la mayoría de esos avisos porque no era claro cuáles se podían separar por hilo. Hay que mencionarlo.
+
+## 0003. Cierre con el overlay de Steam
+**Problema:** OptiScaler quiere que el overlay se enganche primero a DXGI para quedar por encima, y crea unas fábricas para eso. Pero se enganchaba él mismo dentro de esa creación, antes que el overlay. Steam quedaba por encima y enganchaba la swapchain envuelta de OptiScaler. Cuando otro programa crea una normal, como REFramework, Steam mezcla las dos y el juego se cierra.
+
+**Cambio:** mientras crea esas fábricas, OptiScaler espera; se engancha cuando el overlay ya está puesto. Archivos: `DxgiFactory_Hooks`, `Dxgi_Hooks`, `LibraryLoad_Hooks`.
+
+**Dueños:** no toca fences ni recursos de la swapchain. Las tres fábricas se liberan una vez, después del enganche.
+
+**Probado** con `juego.exe --sonda`, que imita a REFramework:
+
+| Caso | Antes | Con el parche |
+|---|---|---|
+| Plugin y Steam | se cierra | bien, 3 de 3 |
+| Sin frame generation y Steam | se cierra | bien, 2 de 2 |
+| Plugin, ReShade 6.8 y Steam | bien | bien, 5 de 5 |
+| Sin Steam, o Steam cargado antes | bien | bien |
+| 1440p de 10 bits, cambios de tamaño y pantalla completa, con Steam | no probado | 0 errores de la capa de depuración |
+
+**Falta:** Requiem, sin el bloqueo del overlay. No se probaron Epic, Discord ni otros overlays.
+
+**Revisión aparte:** una pasada sobre la primera versión. Se corrigieron el orden con ReShade y Special K cargados por OptiScaler, la limpieza si algo falla a medias y el caso de una fábrica que no se crea. La versión corregida se probó, pero no volvió a revisarse; esas rutas de ReShade y Special K no se probaron.
+
+**No cubre:** que el juego ya haya creado una fábrica antes de que cargue el overlay. Ahí sigue el orden viejo.
+
+**Si vuelve a pasar:** `DisableOverlays=true` en `OptiScaler.ini` impide que entre el overlay, pero también quita Steam Input. Con eso funcionó Requiem.
+
+## Visto y sin arreglar
+Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar y no visto en Requiem.
+
+## Antes de proponerlos
+Falta probar en juegos reales con una sola tarjeta (salidas FSR, XeFG y DLSSG), DX11, Vulkan y DXVK.

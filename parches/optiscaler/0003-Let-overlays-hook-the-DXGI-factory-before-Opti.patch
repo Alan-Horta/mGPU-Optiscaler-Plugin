@@ -1,0 +1,196 @@
+From f0296277a78790cfff43ba48ad77ab242510196e Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 10:31:57 -0600
+Subject: [PATCH 3/3] Let overlays hook the DXGI factory before Opti
+
+The factories created for a freshly loaded overlay were hooked by Opti inside
+its export hooks, before the overlay got them back. The overlay ended up above
+Opti and hooked the wrapped swapchain's Present. Once something else created a
+plain swapchain (e.g. REFramework) it mixed up both Presents and crashed in
+dxgi.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/hooks/DxgiFactory_Hooks.cpp | 29 ++++++++++++++++++++++++++
+ OptiScaler/hooks/DxgiFactory_Hooks.h   | 23 ++++++++++++++++++++
+ OptiScaler/hooks/Dxgi_Hooks.cpp        |  6 +++---
+ OptiScaler/hooks/LibraryLoad_Hooks.cpp | 21 ++++++++++++++++---
+ 4 files changed, 73 insertions(+), 6 deletions(-)
+
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.cpp b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+index ae3ddf8..1c28424 100644
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.cpp
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+@@ -328,6 +328,35 @@ bool DxgiFactoryHooks::PrepareDx12InteropDesc1(DXGI_SWAP_CHAIN_DESC1& desc, bool
+     return true;
+ }
+ 
++void DxgiFactoryHooks::HookOrDefer(IDXGIFactory* pFactory, bool fromSpecialK)
++{
++    if (!_deferHooks)
++    {
++        HookToFactory(pFactory, fromSpecialK);
++        return;
++    }
++
++    _hooksDeferred = true;
++    _deferredFromSpecialK |= fromSpecialK;
++}
++
++void DxgiFactoryHooks::ScopedDeferHooks::Finish(IDXGIFactory* pFactory)
++{
++    const bool deferred = _hooksDeferred;
++    const bool fromSpecialK = _deferredFromSpecialK;
++    Reset();
++
++    if (deferred)
++        HookToFactory(pFactory, fromSpecialK);
++}
++
++void DxgiFactoryHooks::ScopedDeferHooks::Reset()
++{
++    _deferHooks = false;
++    _hooksDeferred = false;
++    _deferredFromSpecialK = false;
++}
++
+ void DxgiFactoryHooks::HookToFactory(IDXGIFactory* pFactory, bool fromSpecialK)
+ {
+     // Factories can be created from several threads
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.h b/OptiScaler/hooks/DxgiFactory_Hooks.h
+index 0ef6b10..0599d83 100644
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.h
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.h
+@@ -12,6 +12,25 @@ class DxgiFactoryHooks
+     static void HookToFactory(IDXGIFactory* pFactory, bool fromSpecialK = false);
+     static void HookToDLSSGFactory(IDXGIFactory* pFactory);
+ 
++    // For the export hooks, waits for ScopedDeferHooks when this thread has one
++    static void HookOrDefer(IDXGIFactory* pFactory, bool fromSpecialK);
++
++    // Lets an overlay hook the factories created on this thread before Opti does
++    class ScopedDeferHooks
++    {
++      public:
++        ScopedDeferHooks() { _deferHooks = true; }
++        ~ScopedDeferHooks() { Reset(); }
++        ScopedDeferHooks(const ScopedDeferHooks&) = delete;
++        ScopedDeferHooks& operator=(const ScopedDeferHooks&) = delete;
++
++        // Hooks now if an export hook wanted to
++        void Finish(IDXGIFactory* pFactory);
++
++      private:
++        static void Reset();
++    };
++
+     // Dx11wDx12 FG swapchain descs
+     static bool IsTearingSupported(IDXGIFactory* factory);
+     static bool PrepareDx12FlipFormat(DXGI_FORMAT& format);
+@@ -22,6 +41,10 @@ class DxgiFactoryHooks
+     static void ResolveInteropSize(HWND hWnd, UINT& width, UINT& height);
+ 
+   private:
++    inline static thread_local bool _deferHooks = false;
++    inline static thread_local bool _hooksDeferred = false;
++    inline static thread_local bool _deferredFromSpecialK = false;
++
+     using PFN_EnumAdapterByGpuPreference =
+         rewrite_signature<decltype(&IDXGIFactory6::EnumAdapterByGpuPreference)>::type;
+     using PFN_EnumAdapterByLuid = rewrite_signature<decltype(&IDXGIFactory4::EnumAdapterByLuid)>::type;
+diff --git a/OptiScaler/hooks/Dxgi_Hooks.cpp b/OptiScaler/hooks/Dxgi_Hooks.cpp
+index 6c96e57..8db86a4 100644
+--- a/OptiScaler/hooks/Dxgi_Hooks.cpp
++++ b/OptiScaler/hooks/Dxgi_Hooks.cpp
+@@ -170,7 +170,7 @@ inline static HRESULT hkCreateDXGIFactory(REFIID riid, IDXGIFactory** ppFactory)
+         if (Config::Instance()->DxgiFactoryWrapping.value_or_default())
+             *ppFactory = (IDXGIFactory*) (new WrappedIDXGIFactory7(*ppFactory));
+         else
+-            DxgiFactoryHooks::HookToFactory(*ppFactory, IsFromSpecialK(_ReturnAddress()));
++            DxgiFactoryHooks::HookOrDefer(*ppFactory, IsFromSpecialK(_ReturnAddress()));
+     }
+ 
+     CheckLumaAndReShade(*ppFactory);
+@@ -233,7 +233,7 @@ inline static HRESULT hkCreateDXGIFactory1(REFIID riid, IDXGIFactory1** ppFactor
+         if (Config::Instance()->DxgiFactoryWrapping.value_or_default())
+             *ppFactory = (IDXGIFactory1*) (new WrappedIDXGIFactory7(*ppFactory));
+         else
+-            DxgiFactoryHooks::HookToFactory(*ppFactory, IsFromSpecialK(_ReturnAddress()));
++            DxgiFactoryHooks::HookOrDefer(*ppFactory, IsFromSpecialK(_ReturnAddress()));
+     }
+ 
+     CheckLumaAndReShade(*ppFactory);
+@@ -298,7 +298,7 @@ inline static HRESULT hkCreateDXGIFactory2(UINT Flags, REFIID riid, IDXGIFactory
+         if (Config::Instance()->DxgiFactoryWrapping.value_or_default())
+             *ppFactory = (IDXGIFactory2*) (new WrappedIDXGIFactory7(*ppFactory));
+         else
+-            DxgiFactoryHooks::HookToFactory(*ppFactory, IsFromSpecialK(_ReturnAddress()));
++            DxgiFactoryHooks::HookOrDefer(*ppFactory, IsFromSpecialK(_ReturnAddress()));
+     }
+ 
+     CheckLumaAndReShade(*ppFactory);
+diff --git a/OptiScaler/hooks/LibraryLoad_Hooks.cpp b/OptiScaler/hooks/LibraryLoad_Hooks.cpp
+index a1cd3a0..88104de 100644
+--- a/OptiScaler/hooks/LibraryLoad_Hooks.cpp
++++ b/OptiScaler/hooks/LibraryLoad_Hooks.cpp
+@@ -22,6 +22,7 @@
+ #include <spoofing/Dxgi_Spoofing.h>
+ 
+ #include <hooks/Dxgi_Hooks.h>
++#include <hooks/DxgiFactory_Hooks.h>
+ #include <hooks/D3D11_Hooks.h>
+ #include <hooks/D3D12_Hooks.h>
+ #include <hooks/Vulkan_Hooks.h>
+@@ -429,6 +430,11 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
+                 // otherwise the Vulkan hooks treat DXVK's instance and device as a Vulkan game's
+                 ScopedCreatingD3DDevice creatingD3DDevice {};
+ 
++                // The overlay hooks the factory after our export hooks return. Hooking the factory inside them would put
++                // the overlay above Opti: it would hook the wrapped swapchain's Present and later mix it up with dxgi's
++                // when something else creates a plain swapchain (e.g. REFramework)
++                DxgiFactoryHooks::ScopedDeferHooks deferHooks {};
++
+                 auto ocResult = DxgiProxy::CreateDxgiFactory_Hooked()(__uuidof(factory), &factory);
+                 LOG_DEBUG("CreateDxgiFactory result: {:X}", ocResult);
+ 
+@@ -436,7 +442,6 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
+                 {
+                     factoryCreated = true;
+                     LOG_DEBUG("CreateDxgiFactory ok");
+-                    factory->Release();
+                 }
+ 
+                 ocResult = DxgiProxy::CreateDxgiFactory1_Hooked()(__uuidof(factory1), &factory1);
+@@ -445,7 +450,6 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
+                 if (ocResult == S_OK && factory1 != nullptr)
+                 {
+                     LOG_DEBUG("CreateDxgiFactory1 ok");
+-                    factory1->Release();
+                 }
+ 
+                 ocResult = DxgiProxy::CreateDxgiFactory2_Hooked()(0, __uuidof(factory2), &factory2);
+@@ -454,9 +458,20 @@ HMODULE LibraryLoadHooks::LoadLibraryCheckW(std::wstring libName, LPCWSTR lpLibF
+                 if (ocResult == S_OK && factory2 != nullptr)
+                 {
+                     LOG_DEBUG("CreateDxgiFactory2 ok");
+-                    factory2->Release();
+                 }
+ 
++                // The overlay is in place, now hook on top of it
++                deferHooks.Finish(factory != nullptr ? factory : factory1 != nullptr ? factory1 : factory2);
++
++                if (factory != nullptr)
++                    factory->Release();
++
++                if (factory1 != nullptr)
++                    factory1->Release();
++
++                if (factory2 != nullptr)
++                    factory2->Release();
++
+                 insideThisCode = factoryCreated;
+             }
+ 
+-- 
+2.39.2.windows.1
+

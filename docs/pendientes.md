@@ -3,7 +3,7 @@
 Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tareas/` y se quita de aquí.
 
 ## Sigue
-**Probar Requiem.** El usuario pedirá los pasos y scripts cuando vaya a probar. Orden: SDR sin ReShade, luego HDR del juego sin ReShade, luego ReShade con RenoDX. Ver la tarea 006.
+**Requiem.** Ya funcionó en SDR sin ReShade. Sigue: igual pero sin bloquear el overlay (parche `0003`), luego con ReShade (`-ConReShade`), y después HDR.
 
 ## Propuesto, sin aprobar
 ### Ordenar la arquitectura
@@ -17,14 +17,7 @@ Fase corta entre la 3 y la 4: después de que Requiem funcione y antes de meter 
 - La prueba usa un archivo de un prototipo desechable.
 
 ### Proponer los cambios a OptiScaler
-Nada se publica sin que el usuario lo pida. Tres propuestas separadas:
-
-1. **La 3080 que desaparece** (`0002`). Afecta a todos. En agosto, el commit "Rework spoof skipping" dejó global la mayoría de esos avisos porque no era claro cuáles se podían separar por hilo: hay que mencionarlo.
-2. **Dos tarjetas** (`0001`), cuando el plugin funcione en juegos.
-
-Antes faltan: juegos reales con una sola tarjeta (salidas FSR, XeFG y DLSSG), DX11, Vulkan y DXVK.
-
-3. **Choque con el overlay de Steam.** Ocurre con OptiScaler sin modificar cuando otro programa crea una swapchain después. Reproducido con `juego.exe --sonda`. Falta una corrección; por ahora, `DisableOverlays=true`, que también quita Steam Input.
+Tres propuestas separadas, con lo que falta para cada una, en `docs/arreglos-optiscaler.md`. Nada se publica sin que el usuario lo pida.
 
 ## Sin probar
 **HDR.** El plugin copia el formato del juego y pasa el espacio de color a la 6600. 10 bits funcionó con imagen SDR. Dudas:

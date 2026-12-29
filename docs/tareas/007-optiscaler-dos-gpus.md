@@ -1,6 +1,6 @@
 # 007. OptiScaler con la salida en otra GPU
 
-**Estado:** hecha sin juego (2026-12-28). Falta probarla en un juego, con la 006.
+**Estado:** hecha sin juego (2026-12-28). Probada en Requiem con la 006.
 
 ## Objetivo
 Que OptiScaler siga usando la 3080 como GPU del juego aunque el proveedor `ffx_fg` presente desde la 6600. Es la salida B de `docs/analisis/interfaz-ffx-fg.md`.
@@ -10,6 +10,9 @@ Que OptiScaler siga usando la 3080 como GPU del juego aunque el proveedor `ffx_f
 - Los parches se guardan en `parches/optiscaler/`, para rehacerla. GPL-3.0, como OptiScaler.
   1. `0001`: el cambio para dos GPUs.
   2. `0002`: la 3080 ya no desaparece al arrancar (`docs/mediciones.md`, tarea 006).
+  3. `0003`: el cierre con el overlay de Steam.
+
+  Todos, explicados en `docs/arreglos-optiscaler.md`.
 - Se compila con Visual Studio 2022 17.14 y el SDK 26100. El parche para el SDK 22621 ya no hace falta; queda en la rama `respaldo-sdk22621`.
 
 ## Qué cambia
