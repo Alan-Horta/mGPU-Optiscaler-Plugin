@@ -37,7 +37,7 @@ void FramePipeline::stop() {
 
 // ---------------------------------------------------------- hilo del juego
 
-bool FramePipeline::submit(std::size_t buffer, UINT64 seq, const PresentMode& mode) {
+bool FramePipeline::submit(const FramePacket& packet, UINT64 seq, const PresentMode& mode) {
     stats_.submitted();
     const auto acquired = ring_.acquire(transport_->sent(), transport_->released());
     if (acquired.dropped) {
@@ -49,7 +49,7 @@ bool FramePipeline::submit(std::size_t buffer, UINT64 seq, const PresentMode& mo
         onConsumed_(1);
         return false;
     }
-    transport_->send(*acquired.slot, buffer, seq);
+    if (transport_->send(*acquired.slot, packet, seq)) stats_.sentInputs();
     ring_.publish(*acquired.slot, seq, {mode, PipelineStats::now()});
     SetEvent(published_.get());
     return true;

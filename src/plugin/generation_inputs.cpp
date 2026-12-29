@@ -18,7 +18,28 @@ std::mutex inputsMutex;
 Inputs lastInputs;
 unsigned inputsLogged = 0;
 
+// OptiScaler avisa COMMON cuando el estado no tiene traducción; AMD hace lo mismo con ese valor.
+D3D12_RESOURCE_STATES stateOf(uint32_t s) {
+    switch (s) {
+        case FFX_API_RESOURCE_STATE_UNORDERED_ACCESS: return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        case FFX_API_RESOURCE_STATE_COMPUTE_READ: return D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        case FFX_API_RESOURCE_STATE_PIXEL_READ: return D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        case FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ: return D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
+        case FFX_API_RESOURCE_STATE_COPY_SRC: return D3D12_RESOURCE_STATE_COPY_SOURCE;
+        case FFX_API_RESOURCE_STATE_COPY_DEST: return D3D12_RESOURCE_STATE_COPY_DEST;
+        case FFX_API_RESOURCE_STATE_GENERIC_READ: return D3D12_RESOURCE_STATE_GENERIC_READ;
+        case FFX_API_RESOURCE_STATE_INDIRECT_ARGUMENT: return D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT;
+        case FFX_API_RESOURCE_STATE_RENDER_TARGET: return D3D12_RESOURCE_STATE_RENDER_TARGET;
+        default: return D3D12_RESOURCE_STATE_COMMON;
+    }
+}
+
 }  // namespace
+
+InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d) {
+    return {static_cast<ID3D12GraphicsCommandList*>(d.commandList), static_cast<ID3D12Resource*>(d.depth.resource),
+            static_cast<ID3D12Resource*>(d.motionVectors.resource), stateOf(d.depth.state), stateOf(d.motionVectors.state)};
+}
 
 void logInputs(const ffxDispatchDescFrameGenerationPrepare& d) {
     const auto& z = d.depth.description;

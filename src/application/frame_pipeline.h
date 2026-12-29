@@ -1,4 +1,4 @@
-// Recorrido de un frame: buffer del juego -> transporte -> pantalla. No conoce D3D12 ni DXGI.
+// Recorrido de un frame: imágenes del juego -> transporte -> pantalla. No conoce D3D12 ni DXGI.
 // Vive mientras no cambien el tamaño ni el formato; para eso se destruye y se hace otro.
 //
 //   hilo del juego: submit(), sin esperar a la GPU que presenta.
@@ -31,9 +31,9 @@ public:
     void start();
     void stop();
 
-    // false si se descartó porque las GPUs tienen ocupados todos los slots. Si lo acepta, el buffer
-    // no se puede reescribir hasta que salga: ver holdGameUntilSent().
-    bool submit(std::size_t buffer, UINT64 seq, const PresentMode& mode);
+    // false si se descartó porque las GPUs tienen ocupados todos los slots. Si lo acepta, sus
+    // imágenes no se pueden reescribir hasta que salga: ver holdGameUntilSent().
+    bool submit(const FramePacket& packet, UINT64 seq, const PresentMode& mode);
     void waitTaken(UINT64 seq, DWORD timeoutMs);
     void holdGameUntilSent(UINT64 seq) { transport_->holdGameUntilSent(seq); }
     // Error que detuvo el hilo, o S_OK.

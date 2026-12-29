@@ -39,6 +39,10 @@ void GameSwapChain::shutdown() {
     std::lock_guard lock(mutex_);
     if (!output_) return;
     pipeline_.reset();
+    guarded("cierre", [&] {
+        releaseInputs();
+        return S_OK;
+    });
     {
         std::lock_guard realLock(realMutex_);
         real_.Reset();
@@ -76,9 +80,10 @@ void GameSwapChain::build() {
     desc_.Height = real.Height;
     desc_.Format = real.Format;
 
+    inputs_.reset({desc_.Width, desc_.Height});
     buffers_.create(game_->device(), desc_);
     try {
-        pipeline_ = makePipeline_(*game_, buffers_, *output_, [this](unsigned frames) { credits_.release(frames); });
+        pipeline_ = makePipeline_(*game_, buffers_, inputs_, *output_, [this](unsigned frames) { credits_.release(frames); });
     } catch (...) {
         buffers_.clear();
         throw;
@@ -86,6 +91,12 @@ void GameSwapChain::build() {
     lastSent_ = 0;
     if (!modeChanges_) pipeline_->start();
     logLine("juego: %u buffers de %ux%u, formato %d, opciones 0x%X", desc_.BufferCount, desc_.Width, desc_.Height, desc_.Format, desc_.Flags);
+}
+
+// Con el recorrido ya destruido. La lista que escribe las copias es del juego: hay que esperar a su cola.
+void GameSwapChain::releaseInputs() {
+    if (inputs_.created()) game_->drain();
+    inputs_.reset({});
 }
 
 HRESULT GameSwapChain::GetBuffer(UINT i, REFIID id, void** out) {
@@ -101,6 +112,7 @@ HRESULT GameSwapChain::ResizeBuffers(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT
         pipeline_.reset();  // para el hilo y vacía las dos GPUs
         // OptiScaler puede reusar esta swapchain para una nueva del juego, que espera sus permisos completos.
         credits_.refill();
+        releaseInputs();
         buffers_.clear();
         const HRESULT hr = output_->resize(w, h, f, flags);
         if (SUCCEEDED(hr)) {
@@ -114,6 +126,17 @@ HRESULT GameSwapChain::ResizeBuffers(UINT n, UINT w, UINT h, DXGI_FORMAT f, UINT
 
 // ---------------------------------------------------------- Present
 
+void GameSwapChain::captureInputs(const InputTextures& textures) {
+    std::lock_guard lock(mutex_);
+    if (!output_ || !pipeline_ || FAILED(pipeline_->failure())) return;
+    guarded("los datos del juego", [&] {
+        if (!inputs_.accept(game_->device(), textures)) return S_FALSE;
+        if (const UINT64 busyUntil = inputs_.busyUntil()) pipeline_->holdGameUntilSent(busyUntil);
+        inputs_.record(textures);
+        return S_OK;
+    });
+}
+
 HRESULT GameSwapChain::show(UINT sync, UINT flags) {
     std::lock_guard lock(mutex_);
     if (!output_ || !pipeline_) return DXGI_ERROR_INVALID_CALL;
@@ -124,14 +147,16 @@ HRESULT GameSwapChain::show(UINT sync, UINT flags) {
     }
     const HRESULT result = guarded("Present", [&] {
         const UINT64 seq = ++frame_;
+        const FramePacket packet{buffers_.current(), inputs_.take()};
         game_->markDrawn(seq);
         // Con VSync el juego va al ritmo de la pantalla, como con una swapchain normal: no se envía
         // un frame hasta que tomen el anterior. Este ya se está dibujando mientras tanto.
         const bool changing = modeChanges_ != 0;  // otro hilo está cambiando la pantalla: este frame se pierde
         if (sync && !changing) pipeline_->waitTaken(lastSent_, 100);
         if (changing) credits_.release(1);
-        else if (pipeline_->submit(buffers_.current(), seq, {sync, flags})) {
+        else if (pipeline_->submit(packet, seq, {sync, flags})) {
             buffers_.markSent(seq);
+            if (packet.inputs) inputs_.markSent(seq);
             lastSent_ = seq;
         }
         if (const UINT64 busyUntil = buffers_.nextBusyUntil()) pipeline_->holdGameUntilSent(busyUntil);

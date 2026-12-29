@@ -294,6 +294,22 @@ Se ve un halo leve en los bordes del objeto (`docs/imagenes/009-comparacion.png`
 - **Calculado, por frame del juego:** 4.5 ms de cruce + 7.45 de XeFG = ~12 ms, de los 16.7 que hay a 60 fps. Falta sumar las copias a la pantalla. El cruce y XeFG pueden solaparse.
 - **Sin probar:** un juego real, HUD, cortes de escena y transparencias.
 
+## Tarea 010: profundidad y vectores a la 6600 (2026-12-29)
+Corridas del agente, fuera del juego. Color de 3440x1440 en 10 bits.
+
+- **Intactos:** `prueba_cruce` compara bit a bit color, profundidad y vectores con ruido, en 10 casos: 860x360, 1720x720, 1721x719 y 3440x1440. Todo igual.
+- **En todos los frames:** `juego.exe --datos` a 60 fps, `con datos` igual que `juego`.
+- **Sin errores de D3D12** al cambiar de tamaño, recrear la salida, pasar a pantalla completa, con VSync y sin límite de fps.
+
+**Tiempo del cruce**, mediana de 300 frames, dos veces por caso. Medido desde la CPU: incluye enviar y esperar.
+
+| | Salir de la 3080 | Leerlo en la 6600 | Total |
+|---|---|---|---|
+| Solo color | 0.85 y 0.90 ms | 3.40 y 3.40 ms | 4.24 y 4.30 ms |
+| Color y datos de 1720x720 | 1.22 y 1.27 ms | 4.92 y 4.89 ms | 6.14 y 6.15 ms |
+
+Corrige lo calculado en la tarea 009 (4.5 ms). **Suma de lo medido:** 6.15 de cruce + 7.45 de XeFG = 13.6 ms, de los 16.7 que hay a 60 fps y los 14.3 de 70 fps. Las dos partes de la 6600 suman 12.4 ms; lo de la 3080 puede ir a la vez.
+
 ## Plantilla
 - Fecha, commit y drivers:
 - GPU que renderiza / presenta, monitor en:

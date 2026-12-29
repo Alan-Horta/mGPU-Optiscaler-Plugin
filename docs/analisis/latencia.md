@@ -20,7 +20,8 @@ Reflex cubre del juego a la 3080. Después quedan:
 
 | Tramo | Valor | Origen |
 |---|---|---|
-| Cruce a la 6600, solo color SDR | ~3 ms | calculado |
+| Cruce a la 6600, solo color | 4.3 ms | medido fuera del juego (tarea 010) |
+| Cruce a la 6600, color, profundidad y vectores | 6.15 ms | medido fuera del juego (tarea 010) |
 | Generar el frame en la 6600 | 7.45 ms | medido fuera del juego (tarea 009) |
 | Retener el frame real en 2x a 60 fps base | ~8 ms | calculado; pasa con cualquier frame generation 2x |
 

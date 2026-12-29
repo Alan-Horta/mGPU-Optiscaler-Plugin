@@ -48,9 +48,10 @@ class FakeTransport final : public Transport {
 public:
     FakeTransport(Record& r, bool instant) : r_(r), instant_(instant) {}
 
-    void send(std::size_t slot, std::size_t, std::uint64_t seq) override {
+    bool send(std::size_t slot, const FramePacket& packet, std::uint64_t seq) override {
         frames_[slot] = seq;
         if (instant_) arrive(seq);
+        return packet.inputs.has_value();
     }
     std::uint64_t sent() const override { return arrived_; }
     std::uint64_t released() const override { return released_; }
@@ -135,7 +136,7 @@ int main() {
         b.presenter.giveTurns(100);
         bool all = true;
         for (UINT64 seq = 1; seq <= 20; ++seq) {
-            all = b.pipeline->submit(seq % 3, seq, {}) && soon([&] { return b.record.count() == seq; }) && all;
+            all = b.pipeline->submit({static_cast<std::size_t>(seq % 3), {}}, seq, {}) && soon([&] { return b.record.count() == seq; }) && all;
         }
         std::vector<UINT64> wanted;
         for (UINT64 seq = 1; seq <= 20; ++seq) wanted.push_back(seq);
@@ -145,7 +146,7 @@ int main() {
     {
         Bench b(true);
         b.pipeline->start();
-        for (UINT64 seq = 1; seq <= 3; ++seq) b.pipeline->submit(0, seq, {});
+        for (UINT64 seq = 1; seq <= 3; ++seq) b.pipeline->submit({0, {}}, seq, {});
         b.presenter.giveTurns(1);
         expect(soon([&] { return b.record.consumed == 3; }) && b.record.shown == std::vector<UINT64>{3}, "pantalla lenta: sale el más nuevo y los viejos se pierden");
     }
@@ -153,8 +154,8 @@ int main() {
         Bench b(false);
         b.pipeline->start();
         b.presenter.giveTurns(10);
-        for (UINT64 seq = 1; seq <= 3; ++seq) b.pipeline->submit(0, seq, {});
-        expect(!b.pipeline->submit(0, 4, {}) && b.record.consumed == 1, "GPUs ocupadas: descarta sin detener al juego");
+        for (UINT64 seq = 1; seq <= 3; ++seq) b.pipeline->submit({0, {}}, seq, {});
+        expect(!b.pipeline->submit({0, {}}, 4, {}) && b.record.consumed == 1, "GPUs ocupadas: descarta sin detener al juego");
         Sleep(20);
         expect(b.record.count() == 0, "no presenta lo que no ha llegado");
         b.transport->arrive(1);
@@ -162,14 +163,14 @@ int main() {
     }
     {
         Bench b(true);
-        b.pipeline->submit(0, 1, {});
+        b.pipeline->submit({0, {}}, 1, {});
         b.pipeline->start();
         b.pipeline->stop();
         expect(b.record.count() == 0 && b.record.consumed == 0, "parar conserva lo pendiente");
         b.pipeline->start();
         b.presenter.giveTurns(1);
         expect(soon([&] { return b.record.count() == 1; }), "y al seguir sale");
-        b.pipeline->submit(0, 2, {});
+        b.pipeline->submit({0, {}}, 2, {});
         b.pipeline.reset();
         expect(b.record.consumed == 2, "al destruirse devuelve lo que no salió");
         expect(b.record.drains == 2, "y espera a las dos GPUs aunque una falle");
@@ -179,15 +180,15 @@ int main() {
         b.pipeline->start();
         b.presenter.refuse = true;
         b.presenter.giveTurns(1);
-        b.pipeline->submit(0, 1, {});
+        b.pipeline->submit({0, {}}, 1, {});
         expect(soon([&] { return b.record.consumed == 1; }) && b.pipeline->failure() == S_OK, "un Present negado por cambio de pantalla no lo detiene");
         b.presenter.refuse = false;
         b.presenter.giveTurns(1);
-        b.pipeline->submit(0, 2, {});
+        b.pipeline->submit({0, {}}, 2, {});
         expect(soon([&] { return b.record.count() == 1; }), "y el siguiente sale");
         b.presenter.answer = E_ABORT;
         b.presenter.giveTurns(1);
-        b.pipeline->submit(0, 3, {});
+        b.pipeline->submit({0, {}}, 3, {});
         expect(soon([&] { return b.record.consumed == 2 + FramePipeline::kSlots; }) && b.pipeline->failure() == E_ABORT,
                "si se pierde la GPU, avisa y suelta todos los permisos");
         const ULONGLONG before = GetTickCount64();
@@ -202,7 +203,7 @@ int main() {
             b.presenter.giveTurns(1);
         });
         const ULONGLONG before = GetTickCount64();
-        b.pipeline->submit(0, 1, {1, 512});
+        b.pipeline->submit({0, {}}, 1, {1, 512});
         b.pipeline->waitTaken(1, 5000);
         const ULONGLONG waited = GetTickCount64() - before;
         turn.join();

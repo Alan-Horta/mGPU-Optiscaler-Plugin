@@ -6,16 +6,16 @@ El usuario la pidió con dos fines: código legible, con facades, clean y SOLID;
 
 ## Capas
 ```
-domain/       LatestFrameRing: qué frame se muestra o se pierde. C++ puro
+domain/       LatestFrameRing: qué frame se muestra o se pierde. FramePacket: qué lleva. C++ puro
 application/  FramePipeline: el recorrido de un frame. PipelineStats: el resumen del registro
 ports/        Transport (cruzar a la otra GPU), Presenter (la pantalla)
 adapters/
-  d3d12/                 cola del juego, fences, listas de comandos
-  d3d12_cross_adapter/   ColorTransport: heap compartido entre GPUs
+  d3d12/                 cola del juego, copias de sus datos, fences, listas de comandos
+  d3d12_cross_adapter/   FrameTransport y SharedTextures: color, profundidad y vectores entre GPUs
   dxgi/                  GameSwapChain, GameBuffers, LatencyCredits, SecondGpuOutput
 plugin/       exports (facade), swapchain_request, generation_inputs, assembly
 common/       errores, registro y handles de Windows
-pruebas/      prueba_ring y prueba_flujo, sin GPU; juego.exe, con las dos
+pruebas/      prueba_ring y prueba_flujo, sin GPU; prueba_cruce y juego.exe, con las dos
 ```
 - Las dependencias van hacia adentro: `plugin` → `adapters` → `application` → `ports` y `domain`.
 - `application` y `ports` usan Windows, pero no D3D12 ni DXGI. `prueba_flujo` no compila si se cuelan.
@@ -32,8 +32,8 @@ Lo que ya se sabe que debe cumplir:
 - Vive en `adapters/<nombre>/` y se elige en `assembly`.
 
 Lo que cambiará al agregarlo:
-- `ColorTransport` hoy escribe directo en el backbuffer. Tendrá que dejar el frame en una textura, para que lo lea el generador.
-- `Transport` llevará también profundidad y vectores, ya medidos en la tarea 003.
+- `FrameTransport` hoy escribe el color directo en el backbuffer. Tendrá que dejar el frame en una textura, para que lo lea el generador.
+- La profundidad y los vectores ya llegan a la 6600 (tarea 010), en `FrameTransport::depth()` y `motion()`.
 
 ## Otros generadores (fase posterior, idea del usuario)
 Más ligeros que XeFG. No son parte de la fase 4, pero el puerto debe permitirlos.

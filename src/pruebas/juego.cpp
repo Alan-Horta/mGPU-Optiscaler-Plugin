@@ -1,15 +1,17 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
 // ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
+// Con --datos entrega profundidad y vectores como OptiScaler, y cambia su tamaño cada segundo.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
 #include "pruebas/comun.h"
 
 #include <ffx_api.h>
 #include <dx12/ffx_api_dx12.h>
+#include <ffx_framegeneration.h>
 
 #include <algorithm>
 #include <atomic>
@@ -27,7 +29,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false;
     double fps = 60.0, seconds = 10.0;
 };
 
@@ -48,6 +50,7 @@ LRESULT CALLBACK windowProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
 struct Plugin {
     PfnFfxCreateContext create = nullptr;
     PfnFfxDestroyContext destroy = nullptr;
+    PfnFfxDispatch dispatch = nullptr;
     ffxContext context = nullptr;
 
     void load(const std::wstring& path) {
@@ -55,7 +58,8 @@ struct Plugin {
         if (!dll) throw std::runtime_error("no se pudo cargar el plugin");
         create = reinterpret_cast<PfnFfxCreateContext>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxCreateContext")));
         destroy = reinterpret_cast<PfnFfxDestroyContext>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxDestroyContext")));
-        if (!create || !destroy) throw std::runtime_error("faltan funciones en el plugin");
+        dispatch = reinterpret_cast<PfnFfxDispatch>(reinterpret_cast<void*>(GetProcAddress(dll, "ffxDispatch")));
+        if (!create || !destroy || !dispatch) throw std::runtime_error("faltan funciones en el plugin");
     }
 };
 
@@ -148,6 +152,7 @@ private:
             }
             if (waitable_ && WaitForSingleObject(waitable_, 1000) != WAIT_OBJECT_0) ++timeouts_;
             draw(t);
+            if (o_.inputs) sendInputs(static_cast<UINT>(t));
             HR(swapchain_->Present(o_.vsync ? 1 : 0, o_.vsync || full_ ? 0 : DXGI_PRESENT_ALLOW_TEARING));
             expected_ = (expected_ + 1) % 2;
             HR(device_->GetDeviceRemovedReason());
@@ -278,6 +283,57 @@ private:
         HR(swapchain_->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, flags()));
     }
 
+    // Lo que hace OptiScaler justo antes de Present: una lista propia, en la cola del juego.
+    void sendInputs(UINT second) {
+        const UINT frame = inputFrame_++ % kInFlight;
+        InputSet& s = inputSets_[frame];
+        if (s.usedAt) HR(fence_->SetEventOnCompletion(s.usedAt, nullptr));
+        // Unas veces la mitad de la pantalla y otras un tercio, como con resolución dinámica.
+        const UINT divisor = 2 + second % 2;
+        DXGI_SWAP_CHAIN_DESC1 d{};
+        HR(swapchain_->GetDesc1(&d));
+        const UINT w = d.Width / divisor, h = d.Height / divisor;
+        if (!s.depth || s.depth->GetDesc().Width != w || s.depth->GetDesc().Height != h) {
+            s.depth = inputTexture(DXGI_FORMAT_R32_TYPELESS, w, h);
+            s.motion = inputTexture(DXGI_FORMAT_R16G16_FLOAT, w, h);
+        }
+        if (!s.list) {
+            HR(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s.allocator)));
+            HR(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s.allocator.Get(), nullptr, IID_PPV_ARGS(&s.list)));
+            HR(s.list->Close());
+        }
+        HR(s.allocator->Reset());
+        HR(s.list->Reset(s.allocator.Get(), nullptr));
+        ffxDispatchDescFrameGenerationPrepare p{};
+        p.header.type = FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE;
+        p.frameID = inputFrame_;
+        p.commandList = s.list.Get();
+        p.renderSize = {w, h};
+        p.motionVectorScale = {static_cast<float>(w), static_cast<float>(h)};
+        p.depth = ffxApiGetResourceDX12(s.depth.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        p.motionVectors = ffxApiGetResourceDX12(s.motion.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        plugin_.dispatch(&plugin_.context, &p.header);
+        HR(s.list->Close());
+        ID3D12CommandList* lists[] = {s.list.Get()};
+        queue_->ExecuteCommandLists(1, lists);
+        HR(queue_->Signal(fence_.Get(), ++value_));
+        s.usedAt = value_;
+    }
+    ComPtr<ID3D12Resource> inputTexture(DXGI_FORMAT format, UINT w, UINT h) {
+        D3D12_RESOURCE_DESC d{};
+        d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        d.Width = w;
+        d.Height = h;
+        d.DepthOrArraySize = d.MipLevels = 1;
+        d.Format = format;
+        d.SampleDesc.Count = 1;
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+        ComPtr<ID3D12Resource> r;
+        HR(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&r)));
+        return r;
+    }
+
     void draw(double t) {
         ComPtr<ID3D12Resource> target;
         if (o_.thread && swapchain_->GetCurrentBackBufferIndex() != expected_) throw std::runtime_error("el índice de buffer no avanzó con Present");
@@ -290,8 +346,8 @@ private:
         const auto rtv = heap_->GetCPUDescriptorHandleForHeapStart();
         device_->CreateRenderTargetView(target.Get(), &view, rtv);
 
-        const UINT slot = static_cast<UINT>(value_ % kInFlight);
-        if (value_ >= kInFlight) HR(fence_->SetEventOnCompletion(value_ - kInFlight + 1, nullptr));
+        const UINT slot = drawn_++ % kInFlight;
+        if (usedAt_[slot]) HR(fence_->SetEventOnCompletion(usedAt_[slot], nullptr));
         HR(allocators_[slot]->Reset());
         HR(list_->Reset(allocators_[slot].Get(), nullptr));
         const auto in = transition(target.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -307,8 +363,15 @@ private:
         ID3D12CommandList* lists[] = {list_.Get()};
         queue_->ExecuteCommandLists(1, lists);
         HR(queue_->Signal(fence_.Get(), ++value_));
+        usedAt_[slot] = value_;
     }
 
+    struct InputSet {
+        ComPtr<ID3D12Resource> depth, motion;
+        ComPtr<ID3D12CommandAllocator> allocator;
+        ComPtr<ID3D12GraphicsCommandList> list;
+        UINT64 usedAt = 0;
+    };
     const Options o_;
     UINT width_ = 1280, height_ = 720;
     int x_ = 200, y_ = 200;
@@ -328,7 +391,9 @@ private:
     ComPtr<ID3D12GraphicsCommandList> list_;
     ComPtr<ID3D12DescriptorHeap> heap_;
     ComPtr<IDXGISwapChain3> swapchain_;
-    UINT64 value_ = 0;
+    UINT64 value_ = 0, usedAt_[kInFlight] = {};
+    UINT drawn_ = 0, inputFrame_ = 0;
+    InputSet inputSets_[kInFlight];
     UINT timeouts_ = 0, releases_ = 0;
 };
 
@@ -348,6 +413,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--10bits") o.tenBits = true;
         else if (a == L"--hilo") o.thread = true;
         else if (a == L"--sonda") o.probe = true;
+        else if (a == L"--datos") o.inputs = true;
         else if (a == L"--plugin" && i + 1 < argc) o.plugin = argv[++i];
         else if (a == L"--dll" && i + 1 < argc) {
             const std::wstring path = argv[++i];
@@ -360,6 +426,10 @@ int wmain(int argc, wchar_t** argv) {
             std::printf("opción desconocida: %ls\n", a.c_str());
             return 2;
         }
+    }
+    if (o.inputs && o.plugin.empty()) {
+        std::printf("--datos necesita --plugin\n");
+        return 2;
     }
     try {
         return Game(o).run();

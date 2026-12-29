@@ -37,9 +37,9 @@ void PipelineStats::presented(INT64 submittedAt, bool ok) {
     const double ms = toMs(t - period_.since);
     if (ms < kReportMs) return;
     const unsigned total = period_.shown + period_.failed;
-    logLine("juego %.1f fps, pantalla %.1f fps, descartados %u, sin sitio %u, rechazados %u, espera media %.2f ms, máxima %.2f, "
+    logLine("juego %.1f fps, con datos %.1f, pantalla %.1f fps, descartados %u, sin sitio %u, rechazados %u, espera media %.2f ms, máxima %.2f, "
             "mayor hueco %.1f ms",
-            submitted_.exchange(0) * 1000.0 / ms, period_.shown * 1000.0 / ms, dropped_.exchange(0), skipped_.exchange(0),
+            submitted_.exchange(0) * 1000.0 / ms, withInputs_.exchange(0) * 1000.0 / ms, period_.shown * 1000.0 / ms, dropped_.exchange(0), skipped_.exchange(0),
             period_.failed, toMs(period_.latencySum) / total, toMs(period_.latencyMax), toMs(period_.gapMax));
     period_ = {t, t, 0, 0, 0, 0, 0};
 }

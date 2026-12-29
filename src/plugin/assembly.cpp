@@ -1,12 +1,12 @@
 #include "plugin/assembly.h"
 
-#include "adapters/d3d12_cross_adapter/color_transport.h"
+#include "adapters/d3d12_cross_adapter/frame_transport.h"
 
 namespace {
 
-std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const GameBuffers& buffers, SecondGpuOutput& output,
+std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const GameBuffers& buffers, const GameInputs& inputs, SecondGpuOutput& output,
                                                 std::function<void(unsigned)> onConsumed) {
-    auto transport = std::make_unique<ColorTransport>(game, output, buffers.images(), FramePipeline::kSlots);
+    auto transport = std::make_unique<FrameTransport>(game, output, buffers.images(), inputs, FramePipeline::kSlots);
     return std::make_unique<FramePipeline>(std::move(transport), output, std::move(onConsumed));
 }
 

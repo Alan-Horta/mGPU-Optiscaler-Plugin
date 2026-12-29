@@ -15,6 +15,8 @@ public:
     void markDrawn(UINT64 seq) { HR(queue_->Signal(drawn_.Get(), seq)); }
     // Detiene al hilo, un segundo como mucho.
     void waitDrawn(UINT64 seq);
+    // Espera a que termine todo lo enviado. Lanza si no termina en 5 s.
+    void drain() { drainQueue(device_.Get(), queue_.Get(), "GPU del juego"); }
     // Detiene a la GPU, no al hilo.
     void waitFor(ID3D12Fence* fence, UINT64 value) { HR(queue_->Wait(fence, value)); }
 

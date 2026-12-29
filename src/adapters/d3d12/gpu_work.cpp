@@ -19,6 +19,35 @@ void drainQueue(ID3D12Device* device, ID3D12CommandQueue* queue, const char* nam
     }
 }
 
+D3D12_RESOURCE_BARRIER transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition = {r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to};
+    return b;
+}
+
+void copyRegion(ID3D12GraphicsCommandList* list, ID3D12Resource* to, ID3D12Resource* from, const D3D12_BOX* box) {
+    D3D12_TEXTURE_COPY_LOCATION target{to, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
+    D3D12_TEXTURE_COPY_LOCATION source{from, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, {}};
+    list->CopyTextureRegion(&target, 0, 0, 0, &source, box);
+}
+
+ComPtr<ID3D12Resource> createTexture(ID3D12Device* device, DXGI_FORMAT format, UINT width, UINT height, D3D12_RESOURCE_STATES state) {
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    rd.Width = width;
+    rd.Height = height;
+    rd.DepthOrArraySize = 1;
+    rd.MipLevels = 1;
+    rd.Format = format;
+    rd.SampleDesc.Count = 1;
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    ComPtr<ID3D12Resource> texture;
+    HR(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, state, nullptr, IID_PPV_ARGS(&texture)));
+    return texture;
+}
+
 void Commands::create(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type) {
     HR(device->CreateCommandAllocator(type, IID_PPV_ARGS(&allocator)));
     HR(device->CreateCommandList(0, type, allocator.Get(), nullptr, IID_PPV_ARGS(&list)));

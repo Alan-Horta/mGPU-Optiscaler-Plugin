@@ -4,12 +4,31 @@
 #include "plugin/generation_inputs.h"
 
 #include <memory>
+#include <mutex>
 
 namespace {
 
 struct Context {
     ComPtr<GameSwapChain> swapchain;  // vacío en el contexto de generación
 };
+
+// La salida en uso. Prepare llega por el contexto de generación, que no dice a cuál pertenece.
+// Su contexto la mantiene viva mientras esté aquí.
+std::mutex activeMutex;
+GameSwapChain* active = nullptr;
+
+void setActive(GameSwapChain* swapchain) {
+    std::lock_guard lock(activeMutex);
+    active = swapchain;
+}
+void clearActive(GameSwapChain* swapchain) {
+    std::lock_guard lock(activeMutex);
+    if (active == swapchain) active = nullptr;
+}
+ComPtr<GameSwapChain> getActive() {
+    std::lock_guard lock(activeMutex);
+    return active;
+}
 
 ffxReturnCode_t createSwapChain(ffxContext* out, const std::optional<SwapChainRequest>& request) {
     if (!request) return FFX_API_RETURN_ERROR_PARAMETER;
@@ -20,6 +39,7 @@ ffxReturnCode_t createSwapChain(ffxContext* out, const std::optional<SwapChainRe
         auto context = std::make_unique<Context>();
         context->swapchain = assembleSwapChain(*request);
         *request->out = ComPtr<GameSwapChain>(context->swapchain).Detach();
+        setActive(context->swapchain.Get());
         *out = context.release();
         return FFX_API_RETURN_OK;
     } catch (const std::exception& e) {
@@ -54,7 +74,10 @@ __declspec(dllexport) ffxReturnCode_t ffxDestroyContext(ffxContext* context, con
     if (!context) return FFX_API_RETURN_ERROR_PARAMETER;
     const std::unique_ptr<Context> owned(static_cast<Context*>(*context));
     *context = nullptr;
-    if (owned && owned->swapchain) owned->swapchain->shutdown();
+    if (owned && owned->swapchain) {
+        clearActive(owned->swapchain.Get());
+        owned->swapchain->shutdown();
+    }
     return FFX_API_RETURN_OK;
 }
 
@@ -62,7 +85,9 @@ __declspec(dllexport) ffxReturnCode_t ffxConfigure(ffxContext*, const ffxConfigu
 
 __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext*, const ffxDispatchDescHeader* desc) {
     if (desc && desc->type == FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE) {
-        logInputs(*reinterpret_cast<const ffxDispatchDescFrameGenerationPrepare*>(desc));
+        const auto& prepare = *reinterpret_cast<const ffxDispatchDescFrameGenerationPrepare*>(desc);
+        logInputs(prepare);
+        if (const auto swapchain = getActive()) swapchain->captureInputs(inputTextures(prepare));
     }
     return FFX_API_RETURN_OK;
 }

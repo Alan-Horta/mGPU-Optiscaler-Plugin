@@ -52,7 +52,7 @@ XeFG genera frames correctos en la 6600, sin swapchain, en 8 y 10 bits. Tarda **
 Correr: `prueba.exe` compara con el frame correcto; `--tiempo` mide. Opciones: `--10bits --debug --dump --fps --segundos --velocidad --nvidia`.
 
 ## Después
-- **010:** cruzar profundidad y vectores en el plugin, con los datos reales de Requiem.
+- **010:** cruzar profundidad y vectores en el plugin (`010-datos-a-la-6600.md`).
 - **011:** puerto `Interpolator`, XeFG como adaptador y presentar generado y real a ritmo parejo.
 
 ## Riesgos

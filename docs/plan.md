@@ -48,7 +48,7 @@ Tarea: `docs/tareas/008-ordenar-el-codigo.md`.
 ## Fase 4. XeFG 2x en la 6600
 Se crea el fork de dlssg-to-xefg y su `FrameGenerator` corre en la 6600.
 
-Tareas: `docs/tareas/009-xefg-en-la-6600.md` (hecha). Después, cruzar profundidad y vectores, y presentar los frames generados.
+Tareas: `docs/tareas/009-xefg-en-la-6600.md` (hecha), `docs/tareas/010-datos-a-la-6600.md` (hecha, falta probarla en Requiem). Después, la 011: presentar los frames generados.
 
 Pasa si genera frames correctos y los fps superan a XeFG en la 3080 sola, misma escena.
 

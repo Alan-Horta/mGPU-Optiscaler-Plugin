@@ -4,6 +4,8 @@
 // Leer un número lanza si la GPU se perdió.
 #pragma once
 
+#include "domain/frame_packet.h"
+
 #include <windows.h>
 
 #include <cstddef>
@@ -14,8 +16,9 @@ public:
     virtual ~Transport() = default;
 
     // ---- Hilo del juego
-    // Empieza a llevar el buffer del juego, cuando su GPU termine de dibujar el frame seq. El slot está en Filling.
-    virtual void send(std::size_t slot, std::size_t buffer, std::uint64_t seq) = 0;
+    // Empieza a llevar las imágenes del paquete, cuando la GPU del juego termine el frame seq. El slot está en Filling.
+    // true si además del color van los datos del generador.
+    virtual bool send(std::size_t slot, const FramePacket& packet, std::uint64_t seq) = 0;
     // Último frame que salió de la GPU del juego.
     virtual std::uint64_t sent() const = 0;
     // Último valor de receive() que la otra GPU terminó de leer.
