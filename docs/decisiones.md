@@ -21,7 +21,7 @@
 - **Decisión del usuario (2026-12-28):** partir de un fork de FakeMichau, no del de Valarck. El uso final es un plugin de OptiScaler que use la segunda GPU para ese XeFG.
 - **Base:** build 33, b69320e (decisión 003). El fork se crea al llegar a la fase 3; las fases 1 y 2 no usan su código.
 - **Licencia:** el proyecto será GPL-3.0, como dlssg-to-xefg.
-- **Valarck:** fork con kernels propios para RDNA2 (ACO, según su README). Candidato para tomar mejoras si la 6600 va justa; sin medir.
+- **Valarck:** fork con kernels propios para RDNA2 (ACO, según su README). Medido el 2026-12-29: no conviene como base, sí traer su red a menor resolución. En `docs/analisis/valarck.md`.
 
 **Leído en el código y el SDK, sin probar:**
 - dlssg-to-xefg ya es un plugin de OptiScaler, de tipo `dlssg`. Exporta la interfaz NGX y entrega cada frame generado a quien lo llamó. No presenta.

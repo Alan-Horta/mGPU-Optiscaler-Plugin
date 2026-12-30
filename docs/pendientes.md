@@ -8,6 +8,9 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 **Low latency** (tarea 018). Falta verlo en Requiem: estelas, y giros y frenadas bruscas.
 
 ## Propuesto, sin aprobar
+### Generar más rápido de 3x en adelante
+Actualizar dlssg-to-xefg y traer de Valarck la red a menor resolución, apagada por defecto. Estimado: ~2 ms menos en 4x y ~4 en 6x. En `docs/analisis/valarck.md`.
+
 ### Multiplicador que se adapta
 Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder frames, y volver a subir cuando quepa. En los menús de Requiem, con 6x y el juego a 100-118 fps, se pierden 485 a 589 frames por 10 s.
 
@@ -19,6 +22,9 @@ Más ligeros que XeFG, como FSR 3 o Apex. Fase posterior, idea del usuario. En `
 
 ### Proponer los cambios a OptiScaler
 Propuestas separadas, con lo que falta para cada una, en `docs/arreglos-optiscaler.md`. Nada se publica sin que el usuario lo pida.
+
+## Sin explicar
+**Pantallazo azul** del 2026-12-29 a las 18:02, al empezar una medición con las dos GPUs. No se ha repetido. Falta leer el volcado, que pide administrador.
 
 ## Sin probar
 **HDR.** El plugin copia el formato del juego y pasa el espacio de color a la 6600. HDR10 se vio bien en Requiem, con RenoDX y sin él; la salida siguió en 10 bits. Dudas:

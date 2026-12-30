@@ -528,3 +528,22 @@ Misma prueba que "Qué baja la latencia", con la versión final. Dos corridas en
 - Cruce con datos: 4.73 a 4.77 ms. Generar: 7.29 ms en 2x, 15.67 en 4x y 24.0 en 6x.
 - Carga variable a 40 fps, desviación entre imágenes: 2.16 ms en 2x y 2.07 en 4x; con Low latency, 2.06 y 1.97.
 - 6600 rebasada, fps en pantalla: 4x a 75 reales, 265 normal y 221 con Low latency; 6x a 110, 242 y 212.
+
+### Fork de Valarck y lo nuevo de FakeMichau (2026-12-29)
+RX 6600, 3440x1440, 10 bits, datos de 1720x720, fuera de un juego. Milisegundos hasta la última imagen, mediana de 120. Detalle y calidad en `docs/analisis/valarck.md`.
+
+| | 2x | 3x | 4x | 6x |
+|---|---|---|---|---|
+| Nuestra base (b69320e), ondas de 64 | 7.34 | 11.53 | 15.74 | 24.11 |
+| Igual, sin Cleaner UI | 6.64 | 10.59 | 14.55 | 22.44 |
+| FakeMichau c2ee449 | 7.31 | 11.47 | 15.64 | 23.96 |
+| Valarck 58a2ded, de fábrica | 7.87 | 11.63 | 15.45 | 23.07 |
+| Valarck, ondas de 64 | 7.03 | 10.82 | 14.68 | 22.34 |
+| Igual, sin Cleaner UI | 6.25 | 9.99 | 13.81 | 21.37 |
+| + red a 3/4 | 5.83 | 9.12 | 12.51 | 19.22 |
+| + lados a 1/2 | 6.23 | 8.89 | 11.64 | 17.04 |
+| + 3/4 y lados a 1/2 | 5.78 | 8.50 | 11.25 | 16.65 |
+| + toda a 1/2 | 5.16 | 7.82 | 10.56 | 15.96 |
+
+### Pantallazo azul durante una medición (2026-12-29, 18:02)
+Error 0x1E (0xC0000005). La medición de latencia con las dos GPUs había empezado a las 18:02:18; el equipo volvió a arrancar a las 18:03:20. La misma medición corrió completa después, dos veces y sin fallar. No se sabe qué controlador falló: leer el volcado `C:\Windows\Minidump\122926-17218-01.dmp` pide administrador.
