@@ -19,7 +19,7 @@ foreach(archivo FrameGenerator.cpp XeFG.cpp NetworkPort.cpp)
     list(REMOVE_ITEM GENERADOR "${FAKE}/src/${archivo}")
     list(APPEND GENERADOR "${PARCHADO}/${archivo}")
 endforeach()
-file(GLOB PARCHES "${TERCEROS}/parches/*.patch")
+file(GLOB PARCHES CONFIGURE_DEPENDS "${TERCEROS}/parches/*.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PARCHES})
 # GIT_CEILING_DIRECTORIES: dentro de un repositorio, git apply se salta sin avisar lo que no es suyo.
 execute_process(COMMAND ${CMAKE_COMMAND} -E env "GIT_CEILING_DIRECTORIES=${PARCHADO}" "${GIT_EXECUTABLE}" apply ${PARCHES}

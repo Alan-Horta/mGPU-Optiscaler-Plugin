@@ -7,11 +7,14 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **Red a 1/2** (tarea 019). Falta verla en Requiem.
 
-**FFXVI.** Instalado el paquete 022 el 2026-12-29, sin probar. Entra como `dxgi.dll`. Se quitó mgpu-xessmfg y se restauró el fix de Lyall; el respaldo está en `../respaldo-ffxvi`. Es otro motor y otra versión de Streamline (2.4.10).
+**FFXVI** (tarea 021). Con el paquete 022 no generaba: su profundidad es de 16 bits. Corregido en el 023, sin probar en el juego. Entra como `dxgi.dll`. El respaldo de lo que había está en `../respaldo-ffxvi`.
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
 ## Propuesto, sin aprobar
+### Adaptador para generadores externos
+HelixSR y ANR se presentan como `nvngx_dlssg.dll`. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. Primero hay que probar si esas DLL aceptan una GPU que no es la del juego. Análisis en `docs/analisis/helixsr.md`.
+
 ### Multiplicador que se adapta
 Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder frames, y volver a subir cuando quepa. En los menús de Requiem, con 6x y el juego a 100-118 fps, se pierden 485 a 589 frames por 10 s.
 

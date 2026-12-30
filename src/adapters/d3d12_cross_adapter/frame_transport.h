@@ -48,7 +48,7 @@ private:
         std::array<Commands, kParts> send, receive;
         std::optional<FrameInputs> inputs;
     };
-    bool prepareInputs();
+    bool prepareInputs(const FrameInputs& inputs);
     bool prepareHudless();
 
     GameQueue& game_;
@@ -59,7 +59,7 @@ private:
     // Los crea el hilo del juego antes de publicar el primer slot que los usa; después no cambian.
     std::unique_ptr<const SharedBuffers> data_;
     std::unique_ptr<const SharedTextures> hudless_;
-    bool inputsFailed_ = false, hudlessFailed_ = false;
+    bool inputsFailed_ = false, inputsTooBig_ = false, hudlessFailed_ = false;
     ComPtr<ID3D12CommandQueue> sendQueue_, receiveQueue_;
     std::vector<Slot> slots_;
     ComPtr<ID3D12Fence> readyOnGame_, readyOnOutput_;

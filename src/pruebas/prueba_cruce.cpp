@@ -1,5 +1,6 @@
 // Comprueba bit a bit que el color, la profundidad y los vectores llegan intactos a la GPU que
 // presenta, y mide cuánto cuestan los dos últimos. Usa las dos GPUs; no necesita OptiScaler.
+#include "adapters/d3d12/data_formats.h"
 #include "adapters/d3d12_cross_adapter/frame_transport.h"
 #include "common/handle.h"
 
@@ -16,55 +17,63 @@ namespace {
 constexpr UINT kWidth = 3440, kHeight = 1440;
 constexpr std::size_t kSlots = 3;
 
-using Pixels = std::vector<UINT>;  // todo lo que se prueba ocupa 4 bytes por pixel
+using Pixels = std::vector<BYTE>;
 
-Pixels noise(ImageSize s, UINT seed) {
-    Pixels p(std::size_t{s.width} * s.height);
+Pixels noise(ImageSize s, UINT seed, UINT pixelBytes = 4) {
+    Pixels p(std::size_t{s.width} * s.height * pixelBytes);
     UINT x = seed * 2654435761u + 1;
-    for (UINT& v : p) {
+    for (std::size_t i = 0; i < p.size(); i += 2) {
         x ^= x << 13;
         x ^= x >> 17;
         x ^= x << 5;
-        v = x;
+        std::memcpy(&p[i], &x, 2);
     }
     return p;
 }
 
 // Con stencil se lee y escribe solo el plano de la profundidad.
 DXGI_FORMAT planeFormat(DXGI_FORMAT f) {
+    if (f == DXGI_FORMAT_D16_UNORM) return DXGI_FORMAT_R16_TYPELESS;
     return f == DXGI_FORMAT_R32G8X24_TYPELESS || f == DXGI_FORMAT_D32_FLOAT_S8X24_UINT || f == DXGI_FORMAT_D32_FLOAT ? DXGI_FORMAT_R32_TYPELESS : f;
 }
+UINT pixelBytes(DXGI_FORMAT f) {
+    if (const auto z = depthFormatOf(f)) return bytesPerPixel(dxgiOf(*z));
+    if (const auto v = motionFormatOf(f)) return bytesPerPixel(dxgiOf(*v));
+    return 4;
+}
 
-// Sube o baja imágenes completas y espera a que termine.
+// Sube o baja imágenes, o su esquina de ese tamaño, y espera a que termine.
 class Copier {
 public:
     Copier(ID3D12Device* device, ID3D12CommandQueue* queue) : device_(device), queue_(queue) { commands_.create(device, D3D12_COMMAND_LIST_TYPE_DIRECT); }
 
     void write(ID3D12Resource* texture, const Pixels& pixels, ImageSize size, D3D12_RESOURCE_STATES state) {
-        const auto [buffer, pitch] = staging(size, D3D12_HEAP_TYPE_UPLOAD);
+        const std::size_t row = std::size_t{size.width} * pixelBytes(texture->GetDesc().Format);
+        const auto [buffer, pitch] = staging(row, size.height, D3D12_HEAP_TYPE_UPLOAD);
         BYTE* data = nullptr;
         HR(buffer->Map(0, nullptr, reinterpret_cast<void**>(&data)));
-        for (UINT y = 0; y < size.height; ++y) std::memcpy(data + std::size_t{y} * pitch, &pixels[std::size_t{y} * size.width], size.width * 4u);
+        for (UINT y = 0; y < size.height; ++y) std::memcpy(data + std::size_t{y} * pitch, &pixels[y * row], row);
         buffer->Unmap(0, nullptr);
         copy(texture, buffer.Get(), size, pitch, state, true);
     }
     Pixels read(ID3D12Resource* texture, ImageSize size, D3D12_RESOURCE_STATES state) {
-        const auto [buffer, pitch] = staging(size, D3D12_HEAP_TYPE_READBACK);
+        const std::size_t row = std::size_t{size.width} * pixelBytes(texture->GetDesc().Format);
+        const auto [buffer, pitch] = staging(row, size.height, D3D12_HEAP_TYPE_READBACK);
         copy(texture, buffer.Get(), size, pitch, state, false);
-        Pixels pixels(std::size_t{size.width} * size.height);
+        Pixels pixels(row * size.height);
         BYTE* data = nullptr;
         HR(buffer->Map(0, nullptr, reinterpret_cast<void**>(&data)));
-        for (UINT y = 0; y < size.height; ++y) std::memcpy(&pixels[std::size_t{y} * size.width], data + std::size_t{y} * pitch, size.width * 4u);
+        for (UINT y = 0; y < size.height; ++y) std::memcpy(&pixels[y * row], data + std::size_t{y} * pitch, row);
         buffer->Unmap(0, nullptr);
         return pixels;
     }
 
 private:
-    std::pair<ComPtr<ID3D12Resource>, UINT> staging(ImageSize size, D3D12_HEAP_TYPE type) {
-        const UINT pitch = (size.width * 4 + 255) / 256 * 256;
+    std::pair<ComPtr<ID3D12Resource>, UINT> staging(std::size_t row, UINT height, D3D12_HEAP_TYPE type) {
+        const UINT pitch = static_cast<UINT>((row + 255) / 256 * 256);
         D3D12_RESOURCE_DESC d{};
         d.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-        d.Width = UINT64{pitch} * size.height;
+        d.Width = UINT64{pitch} * height;
         d.Height = d.DepthOrArraySize = d.MipLevels = 1;
         d.SampleDesc.Count = 1;
         d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
@@ -124,12 +133,13 @@ struct Bench {
     ~Bench() { transport->drain(); }
 
     // hudless solo cuenta si separateUi.
-    void capture(ID3D12Resource* depth, ID3D12Resource* motion, D3D12_RESOURCE_STATES state, bool separateUi = false, ID3D12Resource* hudless = nullptr) {
+    void capture(ID3D12Resource* depth, ID3D12Resource* motion, D3D12_RESOURCE_STATES state, bool separateUi = false, ID3D12Resource* hudless = nullptr, ImageSize render = {}) {
         InputTextures t;
         t.list = list.list.Get();
         t.depth = depth;
         t.motion = motion;
         t.hudless = hudless;
+        t.render = render;
         t.depthState = t.motionState = t.hudlessState = state;
         t.values.separateUi = separateUi;
         if (!inputs.accept(game->device(), t)) throw std::runtime_error("no aceptó los datos");
@@ -174,6 +184,7 @@ bool sameImages(Bench& b) {
         DXGI_FORMAT depth, motion;
         D3D12_RESOURCE_STATES state;
         D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE;  // de la profundidad
+        ImageSize texture = {};                                 // si es más grande que los datos: van en su esquina
     };
     // Tamaños de Requiem y otros, como con resolución dinámica; formatos y estados que puede dar un juego.
     const Case cases[] = {
@@ -186,27 +197,37 @@ bool sameImages(Bench& b) {
         {{1720, 720}, DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
         {{1720, 720}, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
         {{1720, 720}, DXGI_FORMAT_D32_FLOAT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
+        // FFXVI
+        {{1720, 720}, DXGI_FORMAT_R16_FLOAT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_FLAG_NONE, {3440, 1440}},
+        {{1721, 719}, DXGI_FORMAT_R16_FLOAT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_COMMON},
+        {{1147, 481}, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE, {3440, 1440}},
+        {{1720, 720}, DXGI_FORMAT_R16_TYPELESS, DXGI_FORMAT_R32G32_FLOAT, D3D12_RESOURCE_STATE_COMMON},
+        {{1720, 720}, DXGI_FORMAT_D16_UNORM, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
+        {{1720, 720}, DXGI_FORMAT_R16_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE},
+        {{1720, 720}, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R16G16B16A16_TYPELESS, D3D12_RESOURCE_STATE_COPY_SOURCE},
     };
     bool ok = true;
     UINT seed = 0;
     for (int round = 0; round < 2; ++round) {
         for (const Case& c : cases) {
-            const auto depth = createTexture(b.game->device(), c.depth, c.size.width, c.size.height, c.state, c.flags);
-            const auto motion = createTexture(b.game->device(), c.motion, c.size.width, c.size.height, c.state);
-            const Pixels color = noise({kWidth, kHeight}, ++seed), z = noise(c.size, ++seed), v = noise(c.size, ++seed);
+            const ImageSize texture = c.texture.width ? c.texture : c.size;
+            const auto depth = createTexture(b.game->device(), c.depth, texture.width, texture.height, c.state, c.flags);
+            const auto motion = createTexture(b.game->device(), c.motion, texture.width, texture.height, c.state);
+            const Pixels color = noise({kWidth, kHeight}, ++seed), z = noise(c.size, ++seed, pixelBytes(c.depth)), v = noise(c.size, ++seed, pixelBytes(c.motion));
             b.onGame->write(b.color.Get(), color, {kWidth, kHeight}, D3D12_RESOURCE_STATE_COMMON);
             b.onGame->write(depth.Get(), z, c.size, c.state);
             b.onGame->write(motion.Get(), v, c.size, c.state);
-            b.capture(depth.Get(), motion.Get(), c.state);
+            b.capture(depth.Get(), motion.Get(), c.state, false, nullptr, c.size);
             // Lo que haga el juego después con sus texturas no debe notarse.
-            b.onGame->write(depth.Get(), v, c.size, c.state);
-            b.onGame->write(motion.Get(), z, c.size, c.state);
+            b.onGame->write(depth.Get(), noise(c.size, seed + 500, pixelBytes(c.depth)), c.size, c.state);
+            b.onGame->write(motion.Get(), noise(c.size, seed + 501, pixelBytes(c.motion)), c.size, c.state);
             b.cross();
             const FrameImages& got = (*b.frames)[0];
             const bool goodColor = b.onOutput->read(got.real.Get(), {kWidth, kHeight}, D3D12_RESOURCE_STATE_COMMON) == color;
             const bool goodDepth = b.onOutput->read(got.depth.Get(), c.size, D3D12_RESOURCE_STATE_COMMON) == z;
             const bool goodMotion = b.onOutput->read(got.motion.Get(), c.size, D3D12_RESOURCE_STATE_COMMON) == v;
-            std::printf("%4ux%-4u  color %s, profundidad %s, vectores %s\n", c.size.width, c.size.height, goodColor ? "igual" : "DISTINTO",
+            std::printf("%4ux%-4u de %4ux%-4u  formatos %2d y %2d  color %s, profundidad %s, vectores %s\n", c.size.width, c.size.height, texture.width,
+                        texture.height, c.depth, c.motion, goodColor ? "igual" : "DISTINTO",
                         goodDepth ? "igual" : "DISTINTA", goodMotion ? "iguales" : "DISTINTOS");
             ok = ok && goodColor && goodDepth && goodMotion;
         }
@@ -219,8 +240,8 @@ bool sameHudless(Bench& b) {
     constexpr ImageSize kScreen{kWidth, kHeight}, kData{1720, 720};
     constexpr auto kState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     ID3D12Device* const device = b.game->device();
-    const auto depth = createTexture(device, GameInputs::kDepthFormat, kData.width, kData.height, kState);
-    const auto motion = createTexture(device, GameInputs::kMotionFormat, kData.width, kData.height, kState);
+    const auto depth = createTexture(device, DXGI_FORMAT_R32_FLOAT, kData.width, kData.height, kState);
+    const auto motion = createTexture(device, DXGI_FORMAT_R16G16_FLOAT, kData.width, kData.height, kState);
     const auto typed = createTexture(device, DXGI_FORMAT_R10G10B10A2_UNORM, kWidth, kHeight, kState);
     const auto typeless = createTexture(device, DXGI_FORMAT_R10G10B10A2_TYPELESS, kWidth, kHeight, kState);
     const auto half = createTexture(device, DXGI_FORMAT_R10G10B10A2_UNORM, 1720, 720, kState);
@@ -257,8 +278,8 @@ bool sameHudless(Bench& b) {
 
 void measure(Bench& b, bool withInputs, bool withHudless = false) {
     const ImageSize size{1720, 720};
-    const auto depth = createTexture(b.game->device(), GameInputs::kDepthFormat, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
-    const auto motion = createTexture(b.game->device(), GameInputs::kMotionFormat, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
+    const auto depth = createTexture(b.game->device(), DXGI_FORMAT_R32_FLOAT, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
+    const auto motion = createTexture(b.game->device(), DXGI_FORMAT_R16G16_FLOAT, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
     const auto hudless = createTexture(b.game->device(), DXGI_FORMAT_R10G10B10A2_UNORM, kWidth, kHeight, D3D12_RESOURCE_STATE_COMMON);
     std::vector<double> out, in;
     for (int i = 0; i < 400; ++i) {

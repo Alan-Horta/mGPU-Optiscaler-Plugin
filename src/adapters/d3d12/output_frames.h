@@ -25,11 +25,11 @@ class OutputFrames {
 public:
     OutputFrames(ID3D12Device* device, DXGI_FORMAT format, ImageSize size, std::size_t count);
 
-    // Crea lo que falte para recibir datos de esos tamaños. Solo el hilo que genera, con el
+    // Crea lo que falte para recibir esa profundidad y esos vectores. Solo el hilo que genera, con el
     // frame libre. false si no se pudo: se sigue sin generar.
     // Los datos ocupan la esquina de una textura que solo crece: así no se crea otra en cada cambio de
     // resolución, ni XeFG, que copia la textura entera, mueve de más (0.3 ms si midiera lo que la pantalla).
-    bool prepareGeneration(std::size_t frame, ImageSize depth, ImageSize motion);
+    bool prepareGeneration(std::size_t frame, const FrameInputs& inputs);
     // Para recibir la imagen sin interfaz, en todos los frames o en ninguno: que unos la tengan y otros no obligaría a
     // XeFG a crearse en cada cambio. Solo el hilo que genera. false: se sigue generando sin ella.
     bool prepareHudless();

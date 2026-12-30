@@ -603,3 +603,15 @@ Fuera del juego, 3440x1440, 10 bits, por OptiScaler. Tablas en `docs/tareas/020-
 
 - Alternando la profundidad infinita cada 100 frames, en 9 s: el plugin anterior se crea 4 veces y el nuevo una, al arrancar. FSR normal, 4, como siempre.
 - "UI interpolation" apagada: la interfaz pasa de 23 dB a 33 a 37. Cuesta 2.9 ms más de cruce y 2.6 ms de latencia.
+
+### Profundidad de 16 bits (0.9.1, 2026-12-29)
+Fuera del juego, 3440x1440, imagen sin interfaz, por OptiScaler. Una corrida por caso, salvo donde dice dos.
+
+| | Antes | Ahora |
+|---|---|---|
+| Plugin en 2x, juego a 40.7 fps sin límite (dos) | 97.4 y 97.2 ms | 97.1 y 97.2 ms |
+| OptiScaler en 2x, igual | 97.4 ms | 97.0 ms |
+| OptiScaler en 4x, límite 138 | 61.2 ms | 61.3 ms |
+
+- Los 97 ms son del juego de prueba sin límite, con la 3080 llena. Con menos carga, 69 fps reales en 2x: 32.8 ms.
+- Cruce con datos de 1720x720: 4.77 ms. Con la imagen sin interfaz: 7.65 ms. Igual que antes.

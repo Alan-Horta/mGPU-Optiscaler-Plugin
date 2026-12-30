@@ -1,5 +1,7 @@
 #include "adapters/d3d12/game_inputs.h"
 
+#include "adapters/d3d12/data_formats.h"
+
 #include "common/log.h"
 
 #include <algorithm>
@@ -20,14 +22,6 @@ bool fits(ID3D12Resource* r, ImageSize max) {
     const auto d = r->GetDesc();
     return d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && d.SampleDesc.Count == 1 && d.Width <= max.width && d.Height <= max.height;
 }
-
-// Los que se copian tal cual a kDepthFormat y kMotionFormat.
-// Con stencil son dos planos: el 0 es la profundidad en 32 bits, y es el único que se copia (Requiem).
-bool isDepth(DXGI_FORMAT f) {
-    return f == DXGI_FORMAT_R32_FLOAT || f == DXGI_FORMAT_R32_TYPELESS || f == DXGI_FORMAT_D32_FLOAT || f == DXGI_FORMAT_R32G8X24_TYPELESS ||
-           f == DXGI_FORMAT_D32_FLOAT_S8X24_UINT || f == DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-}
-bool isMotion(DXGI_FORMAT f) { return f == DXGI_FORMAT_R16G16_FLOAT || f == DXGI_FORMAT_R16G16_TYPELESS; }
 
 // Los que se copian bit a bit entre sí: el mismo tamaño y orden de canales, con o sin tipo.
 DXGI_FORMAT family(DXGI_FORMAT f) {
@@ -65,14 +59,14 @@ void GameInputs::reset(ImageSize max, DXGI_FORMAT color) {
     withHudless_ = hudlessFailed_ = hudlessLogged_ = false;
     captured_.reset();
     logged_ = nullptr;
-    failed_ = false;
+    created_ = failed_ = false;
 }
 
 const char* GameInputs::problem(const InputTextures& t) const {
     if (failed_) return "no se pudieron crear las copias";
     if (!t.list || !t.depth || !t.motion) return "faltan texturas";
-    if (!isDepth(t.depth->GetDesc().Format)) return "formato de profundidad no soportado";
-    if (!isMotion(t.motion->GetDesc().Format)) return "formato de vectores no soportado";
+    if (!depthFormatOf(t.depth->GetDesc().Format)) return "formato de profundidad no soportado";
+    if (!motionFormatOf(t.motion->GetDesc().Format)) return "formato de vectores no soportado";
     if (!fits(t.depth, max_) || !fits(t.motion, max_)) return "más grandes que la pantalla";
     return nullptr;
 }
@@ -87,21 +81,23 @@ bool GameInputs::accept(ID3D12Device* device, const InputTextures& t) {
         return false;
     }
     withHudless_ = acceptHudless(device, t);
-    if (created()) return true;
-    std::array<Image, 3> images;
     try {
-        for (Image& i : images) {
-            i.depth = createTexture(device, kDepthFormat, max_.width, max_.height, D3D12_RESOURCE_STATE_COMMON);
-            i.motion = createTexture(device, kMotionFormat, max_.width, max_.height, D3D12_RESOURCE_STATE_COMMON);
-        }
+        create(device, *depthFormatOf(t.depth->GetDesc().Format));
+        create(device, *motionFormatOf(t.motion->GetDesc().Format));
+        created_ = true;
+        return true;
     } catch (const std::exception& e) {
         logLine("ERROR al crear las copias de los datos: %s", e.what());
         failed_ = true;
         return false;
     }
-    for (std::size_t i = 0; i < images_.size(); ++i) images[i].hudless = std::move(images_[i].hudless);
-    images_ = std::move(images);
-    return true;
+}
+
+void GameInputs::create(ID3D12Device* device, DataFormat f) {
+    for (Image& i : images_) {
+        auto& copy = i.data[static_cast<std::size_t>(f)];
+        if (!copy) copy = createTexture(device, dxgiOf(f), max_.width, max_.height, D3D12_RESOURCE_STATE_COMMON);
+    }
 }
 
 bool GameInputs::acceptHudless(ID3D12Device* device, const InputTextures& t) {
@@ -130,13 +126,14 @@ bool GameInputs::acceptHudless(ID3D12Device* device, const InputTextures& t) {
 }
 
 void GameInputs::record(const InputTextures& t) {
-    const Image& i = images_[index_];
-    copyImage(t.list, i.depth.Get(), t.depth, t.depthState);
-    copyImage(t.list, i.motion.Get(), t.motion, t.motionState);
-    if (withHudless_) copyImage(t.list, i.hudless.Get(), t.hudless, t.hudlessState);
     captured_ = t.values;
-    captured_->hudless = withHudless_;
     captured_->image = index_;
+    captured_->depthFormat = *depthFormatOf(t.depth->GetDesc().Format);
+    captured_->motionFormat = *motionFormatOf(t.motion->GetDesc().Format);
+    captured_->hudless = withHudless_;
+    copyImage(t.list, depth(*captured_), t.depth, t.depthState);
+    copyImage(t.list, motion(*captured_), t.motion, t.motionState);
+    if (withHudless_) copyImage(t.list, hudless(*captured_), t.hudless, t.hudlessState);
     captured_->depth = used(sizeOf(t.depth), t.render);
     captured_->motion = t.motionAtOutput ? sizeOf(t.motion) : used(sizeOf(t.motion), t.render);
 }

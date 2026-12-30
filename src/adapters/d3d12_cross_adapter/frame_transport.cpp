@@ -1,5 +1,6 @@
 #include "adapters/d3d12_cross_adapter/frame_transport.h"
 
+#include "adapters/d3d12/data_formats.h"
 #include "common/log.h"
 
 #include <exception>
@@ -7,8 +8,8 @@
 namespace {
 
 // Los vectores van justo después de la profundidad.
-BufferImage depthAt(ImageSize size) { return {0, GameInputs::kDepthFormat, size}; }
-BufferImage motionAt(ImageSize depth, ImageSize size) { return {depthAt(depth).end(), GameInputs::kMotionFormat, size}; }
+BufferImage depthAt(const FrameInputs& in) { return {0, dxgiOf(in.depthFormat), in.depth}; }
+BufferImage motionAt(const FrameInputs& in) { return {depthAt(in).end(), dxgiOf(in.motionFormat), in.motion}; }
 
 SharedTextures shareLike(ID3D12Device* game, ID3D12Device* output, ID3D12Resource* image, std::size_t slots) {
     const D3D12_RESOURCE_DESC d = image->GetDesc();
@@ -42,12 +43,20 @@ FrameTransport::FrameTransport(GameQueue& gameQueue, std::shared_ptr<OutputFrame
 }
 
 // Solo al llegar los primeros datos: sin generación no se gasta esa memoria. Si falla, el color sigue.
-bool FrameTransport::prepareInputs() {
-    if (data_) return true;
+bool FrameTransport::prepareInputs(const FrameInputs& inputs) {
+    if (data_) {
+        // Casi nunca: que el juego pase a un formato más pesado y además a toda la pantalla. El buffer puede estar en uso.
+        const bool fits = motionAt(inputs).end() <= data_->bytes();
+        if (!fits && !inputsTooBig_) logLine("ERROR, sin frames generados: la profundidad y los vectores ya no caben en el cruce");
+        inputsTooBig_ = !fits;
+        return fits;
+    }
     if (inputsFailed_) return false;
     try {
-        const ImageSize max = inputs_.max();
-        data_ = std::make_unique<SharedBuffers>(game_.device(), frames_->device(), motionAt(max, max).end(), slots_.size());
+        FrameInputs most = inputs;  // hasta la pantalla entera, y con la profundidad de 32 bits aunque ahora venga en 16
+        most.depth = most.motion = inputs_.max();
+        most.depthFormat = DataFormat::R32Float;
+        data_ = std::make_unique<SharedBuffers>(game_.device(), frames_->device(), motionAt(most).end(), slots_.size());
         logLine("la profundidad y los vectores cruzan a la GPU que presenta");
         return true;
     } catch (const std::exception& e) {
@@ -74,22 +83,22 @@ bool FrameTransport::prepareHudless() {
 
 bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint64_t seq) {
     Slot& s = slots_[slot];
-    s.inputs = packet.inputs && prepareInputs() ? packet.inputs : std::nullopt;
+    s.inputs = packet.inputs && prepareInputs(*packet.inputs) ? packet.inputs : std::nullopt;
     if (s.inputs) s.inputs->hudless = s.inputs->hudless && prepareHudless();
     HR(sendQueue_->Wait(game_.drawn(), seq));
     if (s.inputs) {
         s.send[kDepth].begin();
-        copyToBuffer(s.send[kDepth].list.Get(), data_->onGame(slot), depthAt(s.inputs->depth), inputs_.depth(s.inputs->image));
+        copyToBuffer(s.send[kDepth].list.Get(), data_->onGame(slot), depthAt(*s.inputs), inputs_.depth(*s.inputs));
         s.send[kDepth].submit(sendQueue_.Get());
         HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kDepth)));
         s.send[kMotion].begin();
-        copyToBuffer(s.send[kMotion].list.Get(), data_->onGame(slot), motionAt(s.inputs->depth, s.inputs->motion), inputs_.motion(s.inputs->image));
+        copyToBuffer(s.send[kMotion].list.Get(), data_->onGame(slot), motionAt(*s.inputs), inputs_.motion(*s.inputs));
         s.send[kMotion].submit(sendQueue_.Get());
         HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kMotion)));
     }
     if (s.inputs && s.inputs->hudless) {
         s.send[kHudless].begin();
-        s.send[kHudless].list->CopyResource(hudless_->onGame(slot), inputs_.hudless(s.inputs->image));
+        s.send[kHudless].list->CopyResource(hudless_->onGame(slot), inputs_.hudless(*s.inputs));
         s.send[kHudless].submit(sendQueue_.Get());
     }
     HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kHudless)));  // también sin datos: cada frame gasta todos sus valores
@@ -103,15 +112,15 @@ bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint
 
 bool FrameTransport::receive(std::size_t slot, std::uint64_t seq, std::size_t frame, std::uint64_t value) {
     Slot& s = slots_[slot];
-    const bool withInputs = s.inputs && frames_->prepareGeneration(frame, s.inputs->depth, s.inputs->motion);
+    const bool withInputs = s.inputs && frames_->prepareGeneration(frame, *s.inputs);
     const FrameImages& to = (*frames_)[frame];
     if (withInputs) {
         s.receive[kDepth].begin();
-        copyFromBuffer(s.receive[kDepth].list.Get(), to.depth.Get(), data_->onOutput(slot), depthAt(s.inputs->depth));
+        copyFromBuffer(s.receive[kDepth].list.Get(), to.depth.Get(), data_->onOutput(slot), depthAt(*s.inputs));
         HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kDepth)));
         s.receive[kDepth].submit(receiveQueue_.Get());
         s.receive[kMotion].begin();
-        copyFromBuffer(s.receive[kMotion].list.Get(), to.motion.Get(), data_->onOutput(slot), motionAt(s.inputs->depth, s.inputs->motion));
+        copyFromBuffer(s.receive[kMotion].list.Get(), to.motion.Get(), data_->onOutput(slot), motionAt(*s.inputs));
         HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kMotion)));
         s.receive[kMotion].submit(receiveQueue_.Get());
     }

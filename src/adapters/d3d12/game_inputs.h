@@ -27,14 +27,12 @@ struct InputTextures {
 
 class GameInputs {
 public:
-    static constexpr DXGI_FORMAT kDepthFormat = DXGI_FORMAT_R32_FLOAT, kMotionFormat = DXGI_FORMAT_R16G16_FLOAT;
-
     // Olvida las copias. La GPU del juego y la cola de copia ya no las usan. El máximo es el tamaño de
     // la pantalla: así la resolución dinámica no obliga a crear texturas a media partida. color: el formato de la pantalla.
     void reset(ImageSize max, DXGI_FORMAT color);
-    bool created() const { return images_[0].depth != nullptr; }
+    bool created() const { return created_; }
 
-    // false si no se pueden usar; el motivo queda en el registro. Crea las copias la primera vez.
+    // false si no se pueden usar; el motivo queda en el registro. Crea las copias la primera vez que llega cada formato.
     // Sin la imagen sin interfaz sí se puede seguir: eso no lo decide.
     bool accept(ID3D12Device* device, const InputTextures& t);
     // Frame que tiene que salir antes de grabar; 0 si está libre.
@@ -47,16 +45,20 @@ public:
     // Lo tomado salió con el frame seq: la siguiente captura usa otra copia.
     void markSent(UINT64 seq);
 
-    ID3D12Resource* depth(std::size_t i) const { return images_[i].depth.Get(); }
-    ID3D12Resource* motion(std::size_t i) const { return images_[i].motion.Get(); }
-    ID3D12Resource* hudless(std::size_t i) const { return images_[i].hudless.Get(); }
+    ID3D12Resource* depth(const FrameInputs& in) const { return data(in.depthFormat, in.image); }
+    ID3D12Resource* motion(const FrameInputs& in) const { return data(in.motionFormat, in.image); }
+    ID3D12Resource* hudless(const FrameInputs& in) const { return images_[in.image].hudless.Get(); }
     ImageSize max() const { return max_; }
 
 private:
+    // Una por formato, creada al llegar: si el juego cambia de formato, la anterior puede estar cruzando todavía.
     struct Image {
-        ComPtr<ID3D12Resource> depth, motion, hudless;
+        std::array<ComPtr<ID3D12Resource>, kDataFormats> data;
+        ComPtr<ID3D12Resource> hudless;
         UINT64 busyUntil = 0;
     };
+    ID3D12Resource* data(DataFormat f, std::size_t i) const { return images_[i].data[static_cast<std::size_t>(f)].Get(); }
+    void create(ID3D12Device* device, DataFormat f);
     const char* problem(const InputTextures& t) const;
     // Tiene copia donde dejar la imagen sin interfaz de t. La crea la primera vez.
     bool acceptHudless(ID3D12Device* device, const InputTextures& t);
@@ -70,5 +72,6 @@ private:
     bool hudlessLogged_ = false;  // ya se escribió por qué se rechazó una; las que siguen pueden servir
     std::optional<FrameInputs> captured_;
     const char* logged_ = nullptr;  // último motivo escrito
+    bool created_ = false;
     bool failed_ = false;           // no se pudieron crear: se sigue sin datos
 };

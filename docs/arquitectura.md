@@ -37,5 +37,6 @@ Más ligeros que XeFG. No son parte de la fase 4, pero el puerto debe permitirlo
 |---|---|
 | FSR 3 | Código abierto de AMD. Por revisar: usar solo su interpolación, sin su swapchain |
 | ANR FG, de Apex | Sin código ni licencia todavía. Promete ser más rápido que XeFG en la 6600. Análisis en `docs/analisis/anr.md` |
+| HelixSR FG | DLL cerrada y gratis, de 2x a 6x. No se puede incluir suelta: cada quien pondría su copia. El mismo adaptador serviría para ANR. Análisis en `docs/analisis/helixsr.md` |
 
 Lo modular tiene límite: un puerto y una elección en `assembly`. Sin sistema de plugins propio mientras haya un solo generador.

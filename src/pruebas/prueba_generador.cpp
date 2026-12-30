@@ -1,5 +1,6 @@
 // Genera con XeFG por el mismo camino que el plugin y compara con el frame que de verdad toca a medio
 // camino, en una escena de movimiento conocido. No abre ventana.
+#include "adapters/d3d12/data_formats.h"
 #include "adapters/d3d12/generation_stage.h"
 #include "adapters/xefg/hudless.h"
 #include "adapters/xefg/xefg_interpolator.h"
@@ -61,7 +62,7 @@ struct Image {
 
 class Bench {
 public:
-    Bench(DXGI_FORMAT format, UINT vendor) : format_(format) {
+    Bench(DXGI_FORMAT format, UINT vendor, DataFormat depth = DataFormat::R32Float) : format_(format), depthFormat_(depth) {
         ComPtr<IDXGIFactory4> factory;
         HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
         ComPtr<IDXGIAdapter1> adapter;
@@ -77,8 +78,8 @@ public:
         constexpr auto kUav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
         constexpr auto kFlag = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         color_ = createTexture(device_.Get(), format, kOut.width, kOut.height, kUav, kFlag);
-        depth_ = createTexture(device_.Get(), GameInputs::kDepthFormat, kOut.width, kOut.height, kUav, kFlag);
-        motion_ = createTexture(device_.Get(), GameInputs::kMotionFormat, kOut.width, kOut.height, kUav, kFlag);
+        depth_ = createTexture(device_.Get(), dxgiOf(depth), kOut.width, kOut.height, kUav, kFlag);
+        motion_ = createTexture(device_.Get(), DXGI_FORMAT_R16G16_FLOAT, kOut.width, kOut.height, kUav, kFlag);
         createScene();
         frames_ = std::make_shared<OutputFrames>(device_.Get(), format, kOut, 3);
         stage_ = std::make_unique<GenerationStage>(frames_, 3, createXefg);
@@ -88,7 +89,10 @@ public:
     // El frame t, por el mismo camino que en el plugin. Devuelve si hay generado y cuánto tardó.
     bool step(float t, float speed, ImageSize in, bool follows, Generation wanted = {1}, double* ms = nullptr, float ui = 0) {
         const std::size_t f = ++value_ % 3;
-        if (!frames_->prepareGeneration(f, in, in)) throw std::runtime_error("sin imágenes para generar");
+        FrameInputs inputs;
+        inputs.depth = inputs.motion = in;
+        inputs.depthFormat = depthFormat_;
+        if (!frames_->prepareGeneration(f, inputs)) throw std::runtime_error("sin imágenes para generar");
         const FrameImages& to = (*frames_)[f];
         const bool separateUi = ui > 0 && wantsHudless();
         if (separateUi) {
@@ -102,8 +106,6 @@ public:
         copyTo(to.motion.Get(), motion_.Get());
         HR(queue_->Signal(frames_->received(), value_));
         drainQueue(device_.Get(), queue_.Get(), "escena");
-        FrameInputs inputs;
-        inputs.depth = inputs.motion = in;
         inputs.motionScaleX = static_cast<float>(in.width);
         inputs.motionScaleY = static_cast<float>(in.height);
         inputs.cameraNear = 0.1f;
@@ -241,6 +243,7 @@ private:
     }
 
     const DXGI_FORMAT format_;
+    const DataFormat depthFormat_;
     ComPtr<ID3D12Device> device_;
     ComPtr<ID3D12CommandQueue> queue_;
     Commands list_;
@@ -462,6 +465,13 @@ int main(int argc, char** argv) {
             ok = compareInterface(b) && ok;
             ok = compare(b, "red completa otra vez", {1720, 720}, 1) && ok;
             measure(b);
+        }
+        for (const auto depth : {DataFormat::R16Float, DataFormat::R16Unorm}) {
+            std::printf("profundidad de 16 bits, %s\n", depth == DataFormat::R16Float ? "float (FFXVI)" : "unorm");
+            Bench b(DXGI_FORMAT_R8G8B8A8_UNORM, vendor, depth);
+            b.warmUp({1720, 720});
+            for (unsigned wanted : {1u, 3u}) ok = compare(b, (std::to_string(wanted + 1) + "x").c_str(), {1720, 720}, 1, {}, wanted) && ok;
+            ok = compare(b, "movimiento rápido", {1720, 720}, 2.5f) && ok;
         }
         std::printf(ok ? "todo bien\n" : "FALLÓ\n");
         return ok ? 0 : 1;

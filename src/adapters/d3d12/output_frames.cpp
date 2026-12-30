@@ -1,5 +1,6 @@
 #include "adapters/d3d12/output_frames.h"
 
+#include "adapters/d3d12/data_formats.h"
 #include "common/log.h"
 
 #include <algorithm>
@@ -23,19 +24,20 @@ bool OutputFrames::attempt(F&& create) {
     }
 }
 
-bool OutputFrames::prepareGeneration(std::size_t frame, ImageSize depth, ImageSize motion) {
-    const auto fit = [&](ComPtr<ID3D12Resource>& texture, DXGI_FORMAT format, ImageSize size) {
+bool OutputFrames::prepareGeneration(std::size_t frame, const FrameInputs& inputs) {
+    const auto fit = [&](ComPtr<ID3D12Resource>& texture, DataFormat data, ImageSize size) {
+        const DXGI_FORMAT format = dxgiOf(data);
         if (texture) {
             const auto d = texture->GetDesc();
-            if (d.Width >= size.width && d.Height >= size.height) return;
+            if (d.Format == format && d.Width >= size.width && d.Height >= size.height) return;
             size = {std::max(size.width, static_cast<UINT>(d.Width)), std::max(size.height, d.Height)};
         }
         texture = createTexture(device_.Get(), format, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
     };
     if (failed_) return false;
     failed_ = !attempt([&] {
-        fit(frames_[frame].depth, GameInputs::kDepthFormat, depth);
-        fit(frames_[frame].motion, GameInputs::kMotionFormat, motion);
+        fit(frames_[frame].depth, inputs.depthFormat, inputs.depth);
+        fit(frames_[frame].motion, inputs.motionFormat, inputs.motion);
     });
     return !failed_;
 }

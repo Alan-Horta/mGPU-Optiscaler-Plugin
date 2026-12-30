@@ -1,5 +1,6 @@
 #include "adapters/d3d12_cross_adapter/shared_buffers.h"
 
+#include "adapters/d3d12/data_formats.h"
 #include "adapters/d3d12_cross_adapter/shared_textures.h"
 
 namespace {
@@ -19,12 +20,13 @@ void copyImage(ID3D12GraphicsCommandList* list, const D3D12_TEXTURE_COPY_LOCATIO
 
 }  // namespace
 
-UINT BufferImage::rowPitch() const { return static_cast<UINT>(alignUp(UINT64{size.width} * kBytesPerPixel, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT)); }
+UINT BufferImage::rowPitch() const { return static_cast<UINT>(alignUp(UINT64{size.width} * bytesPerPixel(format), D3D12_TEXTURE_DATA_PITCH_ALIGNMENT)); }
 
 UINT64 BufferImage::end() const { return alignUp(offset + UINT64{rowPitch()} * size.height, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT); }
 
-SharedBuffers::SharedBuffers(ID3D12Device* game, ID3D12Device* output, UINT64 bytes, std::size_t slots) : buffers_(slots) {
-    const UINT64 stride = alignUp(bytes, D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT);
+SharedBuffers::SharedBuffers(ID3D12Device* game, ID3D12Device* output, UINT64 bytes, std::size_t slots)
+    : bytes_(alignUp(bytes, D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT)), buffers_(slots) {
+    const UINT64 stride = bytes_;
     D3D12_HEAP_DESC hd{};
     hd.SizeInBytes = stride * slots;
     hd.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;

@@ -1,0 +1,14 @@
+Profundidad de 16 bits en punto flotante (FFXVI): XeFG ya la lee tal cual; faltaba aquí para cuando no mide lo mismo que
+los vectores (docs/tareas/021-formatos-de-los-datos.md).
+
+--- a/FrameGenerator.cpp
++++ b/FrameGenerator.cpp
+@@ -185,6 +185,8 @@
+ 		return DXGI_FORMAT_R32_FLOAT;
+ 	case DXGI_FORMAT_R32_UINT: // the floats' bits, see MakeReadableDepth
+ 		return DXGI_FORMAT_R32_UINT;
++	case DXGI_FORMAT_R16_FLOAT:
++		return DXGI_FORMAT_R16_FLOAT;
+ 	case DXGI_FORMAT_R16_TYPELESS:
+ 	case DXGI_FORMAT_D16_UNORM:
+ 	case DXGI_FORMAT_R16_UNORM:

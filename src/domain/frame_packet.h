@@ -26,6 +26,10 @@ struct ImageSize {
     std::uint32_t width = 0, height = 0;
 };
 
+// Cómo viene la profundidad (los R) o los vectores (los que tienen dos canales o más).
+enum class DataFormat : std::uint8_t { R32Float, R16Float, R16Unorm, Rg16Float, Rg32Float, Rgba16Float };
+constexpr std::size_t kDataFormats = 6;
+
 struct Vector3 {
     float x = 0, y = 0, z = 0;
 };
@@ -34,6 +38,7 @@ struct Vector3 {
 struct FrameInputs {
     std::size_t image = 0;  // cuál de las copias de GameInputs
     ImageSize depth, motion;
+    DataFormat depthFormat = DataFormat::R32Float, motionFormat = DataFormat::Rg16Float;
     float motionScaleX = 1, motionScaleY = 1;  // pasa los vectores a pixeles
     float jitterX = 0, jitterY = 0;
     float cameraNear = 0, cameraFar = 0, cameraFov = 0;

@@ -9,10 +9,8 @@
 
 #include <vector>
 
-// Dónde queda una imagen de 4 bytes por pixel dentro de un buffer.
+// Dónde queda una imagen dentro de un buffer.
 struct BufferImage {
-    static constexpr UINT kBytesPerPixel = 4;
-
     UINT64 offset = 0;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     ImageSize size;
@@ -25,6 +23,7 @@ class SharedBuffers {
 public:
     SharedBuffers(ID3D12Device* game, ID3D12Device* output, UINT64 bytes, std::size_t slots);
 
+    UINT64 bytes() const { return bytes_; }  // de cada uno
     ID3D12Resource* onGame(std::size_t slot) const { return buffers_[slot].onGame.Get(); }
     ID3D12Resource* onOutput(std::size_t slot) const { return buffers_[slot].onOutput.Get(); }
 
@@ -32,6 +31,7 @@ private:
     struct Pair {
         ComPtr<ID3D12Resource> onGame, onOutput;
     };
+    const UINT64 bytes_;
     ComPtr<ID3D12Heap> heapOnGame_, heapOnOutput_;
     std::vector<Pair> buffers_;
 };

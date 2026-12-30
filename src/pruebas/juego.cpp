@@ -42,7 +42,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false, hudless = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false, hudless = false, corner = false;
     unsigned multiplier = 0;  // 0 deja el de siempre
     bool lowLatency = false;
     int network = 0;  // NetworkDetail
@@ -394,9 +394,10 @@ private:
         DXGI_SWAP_CHAIN_DESC1 d{};
         HR(swapchain_->GetDesc1(&d));
         const UINT w = d.Width / divisor, h = d.Height / divisor;
-        if (!s.depth || s.depth->GetDesc().Width != w || s.depth->GetDesc().Height != h) {
-            s.depth = inputTexture(DXGI_FORMAT_R32G8X24_TYPELESS, w, h);
-            s.motion = inputTexture(DXGI_FORMAT_R16G16_FLOAT, w, h);
+        const UINT textureW = o_.corner ? d.Width : w, textureH = o_.corner ? d.Height : h;
+        if (!s.depth || s.depth->GetDesc().Width != textureW || s.depth->GetDesc().Height != textureH) {
+            s.depth = inputTexture(o_.corner ? DXGI_FORMAT_R16_FLOAT : DXGI_FORMAT_R32G8X24_TYPELESS, textureW, textureH);
+            s.motion = inputTexture(DXGI_FORMAT_R16G16_FLOAT, textureW, textureH);
         }
         if (!s.list) {
             HR(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s.allocator)));
@@ -479,6 +480,11 @@ private:
             s.list->ResourceBarrier(1, &out);
             rtv.ptr += step;
         };
+        if (o_.corner) {
+            fill(s.depth.Get(), DXGI_FORMAT_R16_FLOAT, {0.9f}, {0.5f});
+            fill(s.motion.Get(), DXGI_FORMAT_R16G16_FLOAT, {}, {speed});
+            return;
+        }
         // Con stencil, como la de Requiem.
         D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
         dv.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
@@ -657,6 +663,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--sonda") o.probe = true;
         else if (a == L"--datos") o.inputs = true;
         else if (a == L"--hudless") o.inputs = o.hudless = true;
+        else if (a == L"--esquina") o.inputs = o.corner = true;  // como FFXVI: datos en la esquina de texturas de toda la pantalla
         else if (a == L"--menu") o.menu = true;
         else if (a == L"--reflex") o.reflex = true;
         else if (a == L"--boost") o.reflex = o.boost = true;
