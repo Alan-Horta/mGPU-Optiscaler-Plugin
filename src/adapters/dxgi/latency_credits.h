@@ -13,7 +13,6 @@ public:
     void setLimit(UINT frames);
     // Nunca deja más permisos que el límite, aunque el juego no espere el objeto.
     void release(unsigned frames);
-    void refill() { release(DXGI_MAX_SWAP_CHAIN_BUFFERS); }
     HANDLE duplicate() const;
 
 private:

@@ -12,7 +12,7 @@
 namespace {
 
 struct Context {
-    ComPtr<GameSwapChain> swapchain;  // vacío en el contexto de generación
+    std::shared_ptr<GameOutput> output;  // vacía en el contexto de generación
     // Solo en el de generación:
     UINT32 generationFlags = 0;
     FfxApiResource hudless{};  // la imagen sin interfaz de hudlessFrame; vale hasta su Present
@@ -20,19 +20,18 @@ struct Context {
 };
 
 // La salida en uso. Prepare llega por el contexto de generación, que no dice a cuál pertenece.
-// Su contexto la mantiene viva mientras esté aquí.
 std::mutex activeMutex;
-GameSwapChain* active = nullptr;
+std::shared_ptr<GameOutput> active;
 
-void setActive(GameSwapChain* swapchain) {
+void setActive(const std::shared_ptr<GameOutput>& output) {
     std::lock_guard lock(activeMutex);
-    active = swapchain;
+    active = output;
 }
-void clearActive(GameSwapChain* swapchain) {
+void clearActive(const std::shared_ptr<GameOutput>& output) {
     std::lock_guard lock(activeMutex);
-    if (active == swapchain) active = nullptr;
+    if (active == output) active.reset();
 }
-ComPtr<GameSwapChain> getActive() {
+std::shared_ptr<GameOutput> getActive() {
     std::lock_guard lock(activeMutex);
     return active;
 }
@@ -44,9 +43,10 @@ ffxReturnCode_t createSwapChain(ffxContext* out, const std::optional<SwapChainRe
         HMODULE self = nullptr;
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&createSwapChain), &self);
         auto context = std::make_unique<Context>();
-        context->swapchain = assembleSwapChain(*request);
-        *request->out = ComPtr<GameSwapChain>(context->swapchain).Detach();
-        setActive(context->swapchain.Get());
+        ComPtr<GameSwapChain> swapchain = assembleSwapChain(*request);
+        context->output = swapchain->output();
+        *request->out = swapchain.Detach();
+        setActive(context->output);
         *out = context.release();
         return FFX_API_RETURN_OK;
     } catch (const std::exception& e) {
@@ -83,9 +83,9 @@ __declspec(dllexport) ffxReturnCode_t ffxDestroyContext(ffxContext* context, con
     if (!context) return FFX_API_RETURN_ERROR_PARAMETER;
     const std::unique_ptr<Context> owned(static_cast<Context*>(*context));
     *context = nullptr;
-    if (owned && owned->swapchain) {
-        clearActive(owned->swapchain.Get());
-        owned->swapchain->shutdown();
+    if (owned && owned->output) {
+        clearActive(owned->output);
+        owned->output->shutdown();
     }
     return FFX_API_RETURN_OK;
 }
@@ -109,10 +109,10 @@ __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context, const ffx
     if (desc && desc->type == FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE) {
         const auto& prepare = *reinterpret_cast<const ffxDispatchDescFrameGenerationPrepare*>(desc);
         logInputs(prepare);
-        if (const auto swapchain = getActive()) {
+        if (const auto output = getActive()) {
             const Context* const generation = context ? static_cast<const Context*>(*context) : nullptr;
             const bool hasHudless = generation && generation->hudlessFrame == prepare.frameID;
-            swapchain->captureInputs(inputTextures(prepare, generation ? generation->generationFlags : 0,
+            output->captureInputs(inputTextures(prepare, generation ? generation->generationFlags : 0,
                                                    hasHudless ? generation->hudless : FfxApiResource{}, wantsHudless()));
         }
     }

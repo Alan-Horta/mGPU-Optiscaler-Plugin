@@ -5,7 +5,7 @@
 // transporte saca el frame busyUntil. La cola del juego espera a eso antes de volver a escribirla.
 #pragma once
 
-#include "adapters/d3d12/gpu_work.h"
+#include "adapters/d3d12/input_copier.h"
 #include "domain/frame_packet.h"
 
 #include <array>
@@ -14,12 +14,9 @@
 
 // Los originales, sus datos y la lista del juego donde grabar la copia.
 struct InputTextures {
-    ID3D12GraphicsCommandList* list = nullptr;
-    ID3D12Resource* depth = nullptr;
-    ID3D12Resource* motion = nullptr;
-    ID3D12Resource* hudless = nullptr;  // solo si values.separateUi; puede faltar
-    D3D12_RESOURCE_STATES depthState = D3D12_RESOURCE_STATE_COMMON, motionState = D3D12_RESOURCE_STATE_COMMON,
-                          hudlessState = D3D12_RESOURCE_STATE_COMMON;
+    void* list = nullptr;        // de la API del juego: la que entiende su InputCopier
+    InputImage depth, motion;
+    InputImage hudless;  // solo si values.separateUi; puede faltar
     ImageSize render;    // la parte que el juego dibujó de verdad; en cero es toda la textura
     bool motionAtOutput = false;  // los vectores vienen al tamaño de la pantalla, no al de render
     FrameInputs values;  // los números; los tamaños los pone record()
@@ -27,6 +24,8 @@ struct InputTextures {
 
 class GameInputs {
 public:
+    // copier tiene que vivir más.
+    explicit GameInputs(InputCopier& copier) : copier_(copier) {}
     // Olvida las copias. La GPU del juego y la cola de copia ya no las usan. El máximo es el tamaño de
     // la pantalla: así la resolución dinámica no obliga a crear texturas a media partida. color: el formato de la pantalla.
     void reset(ImageSize max, DXGI_FORMAT color);
@@ -34,7 +33,7 @@ public:
 
     // false si no se pueden usar; el motivo queda en el registro. Crea las copias la primera vez que llega cada formato.
     // Sin la imagen sin interfaz sí se puede seguir: eso no lo decide.
-    bool accept(ID3D12Device* device, const InputTextures& t);
+    bool accept(const InputTextures& t);
     // Frame que tiene que salir antes de grabar; 0 si está libre.
     UINT64 busyUntil() const { return images_[index_].busyUntil; }
     // Deja los originales en el estado en que llegaron.
@@ -58,11 +57,12 @@ private:
         UINT64 busyUntil = 0;
     };
     ID3D12Resource* data(DataFormat f, std::size_t i) const { return images_[i].data[static_cast<std::size_t>(f)].Get(); }
-    void create(ID3D12Device* device, DataFormat f);
+    void create(DataFormat f);
     const char* problem(const InputTextures& t) const;
     // Tiene copia donde dejar la imagen sin interfaz de t. La crea la primera vez.
-    bool acceptHudless(ID3D12Device* device, const InputTextures& t);
+    bool acceptHudless(const InputTextures& t);
 
+    InputCopier& copier_;
     std::array<Image, 3> images_;
     std::size_t index_ = 0;
     ImageSize max_;

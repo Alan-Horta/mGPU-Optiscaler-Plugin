@@ -1,41 +1,27 @@
-// La swapchain que ve el juego: traduce lo que pide DXGI al recorrido de los frames.
+// La swapchain que ve un juego de DXGI: traduce lo que pide a GameOutput.
 //
-// Dueños: el contexto de ffx y el juego la comparten por conteo de referencias. Ella es dueña
-// de los buffers del juego, de las copias de sus datos, de la salida real y del recorrido entre las dos. shutdown() cierra
-// la salida aunque alguien conserve una referencia, para poder crear otra en la misma ventana.
+// Dueños: la comparte el juego por conteo de referencias, y GameOutput, con el contexto de ffx. Ella es dueña de los
+// buffers del juego. Si se destruye, cierra la salida: usa esos buffers.
 #pragma once
 
-#include "adapters/d3d12/game_inputs.h"
-#include "adapters/d3d12/game_queue.h"
 #include "adapters/dxgi/game_buffers.h"
+#include "adapters/dxgi/game_output.h"
 #include "adapters/dxgi/latency_credits.h"
-#include "adapters/dxgi/second_gpu_output.h"
-#include "application/frame_pipeline.h"
 
 #include <atomic>
-#include <functional>
 #include <memory>
-#include <mutex>
-
-// Arma el recorrido para los buffers actuales. Lo decide quien arma el plugin, no la swapchain.
-using PipelineFactory = std::function<std::unique_ptr<FramePipeline>(GameQueue& game, const GameBuffers& buffers, const GameInputs& inputs,
-                                                                     SecondGpuOutput& output, std::function<void(unsigned)> onConsumed)>;
 
 class GameSwapChain final : public IDXGISwapChain4 {
 public:
-    GameSwapChain(std::unique_ptr<GameQueue> game, std::unique_ptr<SecondGpuOutput> output, const DXGI_SWAP_CHAIN_DESC1& desc,
-                  PipelineFactory makePipeline);
-    void shutdown();
-    // Graba en la lista del juego la copia de los datos del frame que sigue. El juego la envía a su
-    // cola antes del Present de ese frame. Entre las dos cosas nadie puede cambiar el tamaño ni cerrar:
-    // OptiScaler lo asegura con su propio mutex (UseMutexForSwapchain, encendido por defecto).
-    void captureInputs(const InputTextures& textures);
+    // desc: como la pidió el juego.
+    GameSwapChain(std::shared_ptr<GameOutput> output, const DXGI_SWAP_CHAIN_DESC1& desc);
+    const std::shared_ptr<GameOutput>& output() const { return output_; }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override;
     ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs_)); }
     ULONG STDMETHODCALLTYPE Release() override;
 
-    HRESULT STDMETHODCALLTYPE GetDevice(REFIID id, void** out) override { return game_->device()->QueryInterface(id, out); }
+    HRESULT STDMETHODCALLTYPE GetDevice(REFIID id, void** out) override { return output_->gameDevice()->QueryInterface(id, out); }
     HRESULT STDMETHODCALLTYPE GetBuffer(UINT i, REFIID id, void** out) override;
     UINT STDMETHODCALLTYPE GetCurrentBackBufferIndex() override { return buffers_.current(); }
     HRESULT STDMETHODCALLTYPE Present(UINT sync, UINT flags) override { return showPaced(sync, flags); }
@@ -79,42 +65,19 @@ public:
     HRESULT STDMETHODCALLTYPE SetHDRMetaData(DXGI_HDR_METADATA_TYPE t, UINT n, void* d) override { return forward([&](auto* s) { return s->SetHDRMetaData(t, n, d); }); }
 
 private:
-    ~GameSwapChain();
+    ~GameSwapChain() { output_->shutdown(); }
 
     template <class F>
-    HRESULT forward(F&& call) {
-        ComPtr<IDXGISwapChain4> real;
-        {
-            std::lock_guard lock(realMutex_);
-            real = real_;
-        }
-        return real ? call(real.Get()) : DXGI_ERROR_INVALID_CALL;
-    }
+    HRESULT forward(F&& call) { return output_->forward(std::forward<F>(call)); }
     HRESULT show(UINT sync, UINT flags);
-    // Además detiene al juego si la salida va más lenta. Fuera del mutex: otro hilo puede cerrar o cambiar el tamaño.
     HRESULT showPaced(UINT sync, UINT flags);
-    template <class F>
-    HRESULT changeMode(const char* name, F&& call);
     void build();
-    void releaseInputs();
 
     LONG refs_ = 1;
-    const std::unique_ptr<GameQueue> game_;
-    const PipelineFactory makePipeline_;
-
-    std::recursive_mutex mutex_;  // Present, cambios de tamaño y cierre no se cruzan
-    DXGI_SWAP_CHAIN_DESC1 desc_;  // como lo pidió el juego
+    const std::shared_ptr<GameOutput> output_;
+    // Lo de aquí abajo, con output_->lock()
+    DXGI_SWAP_CHAIN_DESC1 desc_;
     GameBuffers buffers_;
-    GameInputs inputs_;
-    UINT64 frame_ = 0;
-    double nextPresent_ = 0;  // cuándo puede volver el juego de su Present
-    UINT64 lastSent_ = 0;  // último que aceptó el recorrido actual
-    unsigned modeChanges_ = 0;  // en curso: mientras, no se presenta
     std::atomic<UINT> maxLatency_;
     LatencyCredits credits_;
-    std::unique_ptr<SecondGpuOutput> output_;
-    std::unique_ptr<FramePipeline> pipeline_;  // se destruye antes que output_ y que las imágenes
-
-    std::mutex realMutex_;
-    ComPtr<IDXGISwapChain4> real_;  // la misma de output_, para las llamadas que pasan directo
 };

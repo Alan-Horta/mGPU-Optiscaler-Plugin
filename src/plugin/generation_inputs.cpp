@@ -36,17 +36,16 @@ D3D12_RESOURCE_STATES stateOf(uint32_t s) {
     }
 }
 
+InputImage describe(const FfxApiResource& r) { return D3D12InputCopier::describe(static_cast<ID3D12Resource*>(r.resource), stateOf(r.state)); }
+
 }  // namespace
 
 InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d, UINT32 contextFlags, const FfxApiResource& hudless, bool separateUi) {
     InputTextures t;
-    t.list = static_cast<ID3D12GraphicsCommandList*>(d.commandList);
-    t.depth = static_cast<ID3D12Resource*>(d.depth.resource);
-    t.motion = static_cast<ID3D12Resource*>(d.motionVectors.resource);
-    t.depthState = stateOf(d.depth.state);
-    t.motionState = stateOf(d.motionVectors.state);
-    t.hudless = separateUi ? static_cast<ID3D12Resource*>(hudless.resource) : nullptr;
-    t.hudlessState = stateOf(hudless.state);
+    t.list = d.commandList;
+    t.depth = describe(d.depth);
+    t.motion = describe(d.motionVectors);
+    if (separateUi) t.hudless = describe(hudless);
     t.render = {d.renderSize.width, d.renderSize.height};
     t.motionAtOutput = (contextFlags & FFX_FRAMEGENERATION_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) != 0;
     FrameInputs& v = t.values;

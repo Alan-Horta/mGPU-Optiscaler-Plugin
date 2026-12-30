@@ -119,13 +119,15 @@ struct Bench {
         if (!device || !output) throw std::runtime_error("hacen falta una GPU NVIDIA y una AMD");
         const D3D12_COMMAND_QUEUE_DESC qd{};
         HR(device->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue)));
-        game = std::make_unique<GameQueue>(queue.Get());
+        game = std::make_unique<D3D12GameQueue>(queue.Get());
+        copier.emplace(device.Get());
+        inputs.emplace(*copier);
         constexpr DXGI_FORMAT kFormat = DXGI_FORMAT_R10G10B10A2_UNORM;
         frames = std::make_shared<OutputFrames>(output.Get(), kFormat, ImageSize{kWidth, kHeight}, 1);
         HR(output->CreateCommandQueue(&qd, IID_PPV_ARGS(&outputQueue)));
         color = createTexture(device.Get(), kFormat, kWidth, kHeight, D3D12_RESOURCE_STATE_COMMON);
-        inputs.reset({kWidth, kHeight}, kFormat);
-        transport = std::make_unique<FrameTransport>(*game, frames, std::vector{color.Get()}, inputs, kSlots);
+        inputs->reset({kWidth, kHeight}, kFormat);
+        transport = std::make_unique<FrameTransport>(*game, frames, std::vector{color.Get()}, *inputs, kSlots);
         onGame = std::make_unique<Copier>(device.Get(), queue.Get());
         onOutput = std::make_unique<Copier>(output.Get(), outputQueue.Get());
         list.create(device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
@@ -136,25 +138,24 @@ struct Bench {
     void capture(ID3D12Resource* depth, ID3D12Resource* motion, D3D12_RESOURCE_STATES state, bool separateUi = false, ID3D12Resource* hudless = nullptr, ImageSize render = {}) {
         InputTextures t;
         t.list = list.list.Get();
-        t.depth = depth;
-        t.motion = motion;
-        t.hudless = hudless;
+        t.depth = D3D12InputCopier::describe(depth, state);
+        t.motion = D3D12InputCopier::describe(motion, state);
+        t.hudless = D3D12InputCopier::describe(hudless, state);
         t.render = render;
-        t.depthState = t.motionState = t.hudlessState = state;
         t.values.separateUi = separateUi;
-        if (!inputs.accept(game->device(), t)) throw std::runtime_error("no aceptó los datos");
-        if (const UINT64 busy = inputs.busyUntil()) transport->holdGameUntilSent(busy);
+        if (!inputs->accept(t)) throw std::runtime_error("no aceptó los datos");
+        if (const UINT64 busy = inputs->busyUntil()) transport->holdGameUntilSent(busy);
         list.begin();
-        inputs.record(t);
+        inputs->record(t);
         list.submit(queue.Get());
     }
     // Como FramePipeline, sin hilos: aquí cada frame termina antes del siguiente.
     void cross() {
         ++seq;
         game->markDrawn(seq);
-        const FramePacket packet{0, inputs.take()};
+        const FramePacket packet{0, inputs->take()};
         transport->send(seq % kSlots, packet, seq);
-        if (packet.inputs) inputs.markSent(seq);
+        if (packet.inputs) inputs->markSent(seq);
         const Handle arrived = makeEvent(false);
         transport->notifyWhenArrived(seq, arrived.get());
         if (WaitForSingleObject(arrived.get(), 5000) != WAIT_OBJECT_0) throw std::runtime_error("no llegó");
@@ -170,7 +171,8 @@ struct Bench {
     ComPtr<ID3D12CommandQueue> outputQueue;
     std::shared_ptr<OutputFrames> frames;
     ComPtr<ID3D12Resource> color;
-    GameInputs inputs;
+    std::optional<D3D12InputCopier> copier;
+    std::optional<GameInputs> inputs;
     std::unique_ptr<FrameTransport> transport;
     std::unique_ptr<Copier> onGame, onOutput;
     Commands list;

@@ -50,6 +50,7 @@ set(CRUCE
     adapters/d3d12/game_inputs.cpp
     adapters/d3d12/game_queue.cpp
     adapters/d3d12/gpu_work.cpp
+    adapters/d3d12/input_copier.cpp
     adapters/d3d12/output_frames.cpp
     adapters/d3d12_cross_adapter/frame_transport.cpp
     adapters/d3d12_cross_adapter/shared_buffers.cpp
@@ -67,6 +68,7 @@ add_library(plugin SHARED
     adapters/dxgi/second_gpu_output.cpp
     adapters/dxgi/discreet_queue.cpp
     adapters/dxgi/game_buffers.cpp
+    adapters/dxgi/game_output.cpp
     adapters/dxgi/game_swapchain.cpp
     adapters/dxgi/latency_credits.cpp
     plugin/assembly.cpp

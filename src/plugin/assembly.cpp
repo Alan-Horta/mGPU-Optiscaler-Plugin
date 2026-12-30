@@ -9,13 +9,13 @@
 
 namespace {
 
-std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const GameBuffers& buffers, const GameInputs& inputs, SecondGpuOutput& output,
+std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const std::vector<ID3D12Resource*>& buffers, const GameInputs& inputs, SecondGpuOutput& output,
                                                 std::function<void(unsigned)> onConsumed) {
     DXGI_SWAP_CHAIN_DESC1 d{};
     HR(output.swapchain()->GetDesc1(&d));
     const auto frames = std::make_shared<OutputFrames>(output.device(), d.Format, ImageSize{d.Width, d.Height}, FramePipeline::kFrames);
     PipelineParts parts;
-    parts.transport = std::make_unique<FrameTransport>(game, frames, buffers.images(), inputs, FramePipeline::kSlots);
+    parts.transport = std::make_unique<FrameTransport>(game, frames, buffers, inputs, FramePipeline::kSlots);
     parts.generator = std::make_unique<GenerationStage>(frames, FramePipeline::kFrames, createXefg);
     parts.presenter = std::make_unique<FramePresenter>(output, frames, FramePipeline::kFrames);
     parts.wanted = [] { return Generation{limitTest().wanted(generatedPerFrame()), lowLatency()}; };
@@ -72,12 +72,13 @@ std::atomic<bool>& lowLatency() {
 }
 
 ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request) {
-    auto game = std::make_unique<GameQueue>(request.gameQueue);
+    auto game = std::make_unique<D3D12GameQueue>(request.gameQueue);
+    auto copier = std::make_unique<D3D12InputCopier>(game->device());
     auto output = std::make_unique<SecondGpuOutput>(request.factory, game->device()->GetAdapterLuid(), request.window, request.desc,
                                                     request.fullscreen ? &*request.fullscreen : nullptr);
     statusBoard().opened(gpuName(request.factory, game->device()->GetAdapterLuid()), gpuName(request.factory, output->device()->GetAdapterLuid()),
                          refreshRate(request.window));
     ComPtr<GameSwapChain> swapchain;
-    swapchain.Attach(new GameSwapChain(std::move(game), std::move(output), request.desc, assemblePipeline));
+    swapchain.Attach(new GameSwapChain(std::make_shared<GameOutput>(std::move(game), std::move(copier), std::move(output), assemblePipeline), request.desc));
     return swapchain;
 }
