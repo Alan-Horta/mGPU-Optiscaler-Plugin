@@ -4,6 +4,8 @@
 
 **Resultado:** la 3080 perdía ~0.55 ms por frame al generar (4 %); ahora de 0.04 a 0.09. Tablas en `docs/mediciones.md`.
 
+**Instalado** (2026-12-30) en GTA V Enhanced, Crysis Remastered y FFXVI: solo se cambiaron `dxgi.dll` y `mgpu-xefg.dll`, sin tocar los ajustes; `quitar.ps1` sigue sirviendo. Requiem sigue con el plugin 0.9.0 (`paquete-022`) hasta que el usuario corra el comando.
+
 ## Cambio
 `SharedHeap` (`adapters/d3d12_cross_adapter/shared_heap`) reserva la memoria que cruza con `VirtualAlloc` y cada GPU la abre por su dirección. Antes se creaba un heap compartido en la 3080 y la 6600 lo abría por handle. Lo usan `SharedTextures` y `SharedBuffers`.
 
