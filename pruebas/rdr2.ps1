@@ -3,6 +3,7 @@ param(
     [string]$Juego = 'D:\Juegos\Rockstar Games\Red Dead Redemption 2',
     [string]$Paquete = (Join-Path $PSScriptRoot '..\paquete-032'),
     [string]$Base = (Join-Path $PSScriptRoot '..\..\optiscaler\x64\Release\a'),
+    [string]$Respaldo = (Join-Path $PSScriptRoot '..\..\respaldo-rdr2\dlsstweaks'),
     [switch]$Quitar
 )
 $ErrorActionPreference = 'Stop'
@@ -10,6 +11,17 @@ if ($Quitar) {
     & (Join-Path $Paquete 'quitar.ps1') -Juego $Juego
     & (Join-Path $Paquete 'poner-optiscaler.ps1') -Juego $Juego -Quitar
     return
+}
+
+# DLSSTweaks fuera: su xinput9_1_0.dll tira el juego al cerrar el menú de OptiScaler. Se mueve al respaldo.
+$tweaks = Join-Path $Juego 'xinput9_1_0.dll'
+if ((Test-Path -LiteralPath $tweaks) -and (Get-Item -LiteralPath $tweaks).VersionInfo.FileDescription -like 'DLSSTweaks*') {
+    New-Item -ItemType Directory -Force $Respaldo | Out-Null
+    foreach ($n in 'xinput9_1_0.dll', 'dlsstweaks.ini', 'dlsstweaks.log', 'DLSSTweaksConfig.exe') {
+        $archivo = Join-Path $Juego $n
+        if (Test-Path -LiteralPath $archivo) { Move-Item -LiteralPath $archivo $Respaldo -Force }
+    }
+    'DLSSTweaks quitado del juego'
 }
 
 # Entra como version.dll: dxgi.dll no la carga este juego al arrancar.
