@@ -23,7 +23,10 @@ HelixSR y ANR se presentan como `nvngx_dlssg.dll`. Un adaptador que cargue la co
 Que OptiScaler llame a Reflex por su cuenta después de cada Present cuando el juego no lo hace. Serviría cuando los fps suben y bajan y no hay un límite fijo que alcance. Fuera del juego, sin límite: 72.5 → 51.3 ms en 2x; un límite bien puesto da 41.1. Antes de escribirlo hay que medir en Crysis, y arreglar que en DX11 Reflex se reinicia cientos de veces.
 
 ### Vulkan
-El plugin solo habla DirectX 12. OptiScaler carga los generadores de Vulkan por otra puerta (`ffx_fg_vk`), así que hace falta otro adaptador: pasar los frames del juego de Vulkan a la segunda GPU y presentar ahí. Para probar hay Red Dead Redemption 2 instalado, con DLSS.
+Plan en `docs/tareas/026-vulkan.md`, con Red Dead Redemption 2. Esperando aprobación.
+
+### Crysis sin límite: la 6600 tarda más en generar
+Sin límite de fps, cada generado tarda ~10.6 ms en vez de 6.3 y se pierden frames; con el límite de 138 va bien. Solo pasa en Crysis: el usuario lo comprobó también en Requiem (6.5 ms con la 0.9.4). Causa sin confirmar. Para saberla hay que leer el uso y la frecuencia de la 6600 con el juego abierto. Sin prisa. Medidas en `docs/mediciones.md`.
 
 ### Multiplicador que se adapta
 Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder frames, y volver a subir cuando quepa. En los menús de Requiem, con 6x y el juego a 100-118 fps, se pierden 485 a 589 frames por 10 s.
