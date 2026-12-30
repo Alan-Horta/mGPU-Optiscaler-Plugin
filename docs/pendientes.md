@@ -8,11 +8,14 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 **Red a 1/2** (tarea 019). Falta verla en Requiem.
 
 ## Propuesto, sin aprobar
+### XeFG se apaga un cuarto de segundo al cambiar la cámara
+OptiScaler recrea el contexto de generación cuando el juego alterna la profundidad infinita. 26 veces en 13 minutos de Requiem. Nuestro plugin no usa esa opción: con un proveedor propio que lo declare, OptiScaler podría no recrearlo. Es un cambio a OptiScaler, para `docs/arreglos-optiscaler.md`.
+
 ### Multiplicador que se adapta
 Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder frames, y volver a subir cuando quepa. En los menús de Requiem, con 6x y el juego a 100-118 fps, se pierden 485 a 589 frames por 10 s.
 
 ### Interfaz del juego aparte
-Pasar a XeFG la imagen sin HUD, para que la interfaz no se deforme. Cruzarla cuesta otra copia por frame. Solo si el HUD se ve mal.
+Pasar a XeFG la imagen sin HUD, para que la interfaz no se deforme. Cruzarla cuesta otra copia por frame. Solo si el HUD se ve mal. Por esto "UI interpolation" sale fija y el menú dice que el juego no da la imagen sin HUD: es el plugin el que no la pasa. Falta comprobar que Requiem la entregue, y corregir ese texto.
 
 ### Otros generadores de frames
 Más ligeros que XeFG, como FSR 3 o Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md`.

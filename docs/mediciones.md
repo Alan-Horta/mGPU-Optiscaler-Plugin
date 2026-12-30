@@ -583,3 +583,17 @@ Fuera del juego, 3440x1440, 10 bits. Ahorra 0.65 ms más que "3/4, half on side 
 | 6x a 61 | sin medir | 24 |
 
 Una corrida por caso.
+
+### Partida en Requiem con la 0.8.2 (2026-12-29, 19:52 a 20:07)
+3x, red en Full, tope de 138 fps. Unos 13 minutos jugando, 2 frames descartados, sin errores ni cierres. El usuario sintió latencia a ratos y que XeFG se apagaba en momentos de acción. **Sí se apagaba**, por dos causas (`OptiScaler.log`):
+
+| Quién lo apaga | Veces | Duración | Total |
+|---|---|---|---|
+| El juego pide DLSSG `eOff` | 18 | de 0.9 a 99 s, mediana 3.9 | 195 s |
+| OptiScaler recrea el contexto | 26 | de 0.22 a 0.42 s | 7 s |
+
+- **La segunda** pasa cuando el juego alterna la profundidad infinita (opciones 0x8 ↔ 0x18). Va por pares, separados de 0.8 a 3.5 s. OptiScaler destruye el contexto, lo crea y espera 10 frames. Nuestro plugin no usa esa opción.
+- **Latencia:** 47 a 48 ms con 46 fps reales. Hasta las 19:56 el juego no llegaba a 46: con 37.6 a 44 reales fueron 50 a 58 ms. Sin generar baja a 11 a 21 ms, así que cada apagón también cambia la respuesta de golpe.
+- Tres tirones de 177, 186 y 287 ms sin que el plugin perdiera frames.
+
+Qué pasaba en el juego en cada apagón no se sabe: el registro no lo dice.
