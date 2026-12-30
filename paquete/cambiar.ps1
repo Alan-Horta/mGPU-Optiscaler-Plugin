@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$Juego,
     [string]$Proxy = 'version.dll',
-    [switch]$ConReShade
+    [switch]$ConReShade,
+    [switch]$Dx11
 )
 $ErrorActionPreference = 'Stop'
 $carpeta = (Resolve-Path -LiteralPath $Juego).ProviderPath.TrimEnd('\')
@@ -28,7 +29,7 @@ foreach ($linea in Get-Content -LiteralPath $ini -Encoding UTF8) {
     if ($linea -match '^\s*(\w+)\s*=' -and $multiplicador.Contains("$seccion $($Matches[1])")) { $multiplicador["$seccion $($Matches[1])"] = $linea }
 }
 if (Get-ChildItem -LiteralPath $carpeta -Filter '*.antes-mgpu') { & (Join-Path $PSScriptRoot 'quitar.ps1') -Juego $carpeta }
-& (Join-Path $PSScriptRoot 'instalar.ps1') -Juego $carpeta -Proxy $Proxy -ConReShade:$ConReShade
+& (Join-Path $PSScriptRoot 'instalar.ps1') -Juego $carpeta -Proxy $Proxy -ConReShade:$ConReShade -Dx11:$Dx11
 $lineas = [Collections.Generic.List[string]](Get-Content -LiteralPath $ini -Encoding UTF8)
 foreach ($k in $multiplicador.Keys) {
     if (-not $multiplicador[$k]) { continue }

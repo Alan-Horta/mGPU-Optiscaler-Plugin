@@ -647,3 +647,6 @@ Fuera del juego, 3440x1440, 10 bits, por OptiScaler. Tabla en `docs/tareas/022-e
 
 ### La espera de Reflex en FFXVI, medida dentro del juego (2026-12-29)
 Mover la espera no cambia nada: 40.10 ms contra 40.13 hasta acabar la GPU, 2x a unos 60 fps reales. La mejora de la sección anterior era solo del juego de prueba, que no imitaba el orden real. Tabla y causa en `docs/tareas/022-esperar-antes-de-simular.md`.
+
+### DirectX 11 a través de OptiScaler (2026-12-29)
+Fuera del juego con `juego_dx11.exe`: 60.0 → 119.8 fps en 2x y 34.2 → 129.2 en 4x, con los generados en su posición exacta. Pantalla completa exclusiva: rechazada, igual que en DX12. Tabla en `docs/tareas/023-directx-11.md`.

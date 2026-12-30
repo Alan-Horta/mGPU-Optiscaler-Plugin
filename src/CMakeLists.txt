@@ -79,6 +79,10 @@ target_link_options(plugin PRIVATE /OPT:NOICF)
 add_executable(juego pruebas/juego.cpp)
 target_include_directories(juego SYSTEM PRIVATE "${FAKE}/src")  # solo optiscaler_plugin.h
 target_include_directories(juego SYSTEM PRIVATE "${OPTI}/external/nvapi")  # Reflex, MIT
+# Un juego de DirectX 11 con DLSS, para la ruta de OptiScaler que pasa por DirectX 12.
+add_executable(juego_dx11 pruebas/juego_dx11.cpp)
+target_include_directories(juego_dx11 SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk")  # solo encabezados
+target_link_libraries(juego_dx11 PRIVATE d3d11 dxgi dxguid user32)
 # Cuándo llega a la pantalla cada frame de juego.exe --latencia.
 add_executable(lector_pantalla pruebas/lector_pantalla.cpp)
 target_link_libraries(lector_pantalla PRIVATE d3d11 dxgi user32)
@@ -99,7 +103,7 @@ foreach(t plugin juego prueba_cruce prueba_generador)
     target_link_libraries(${t} PRIVATE d3d12 dxgi dxguid user32)
     target_include_directories(${t} SYSTEM PRIVATE "${FFX}")
 endforeach()
-foreach(t plugin juego lector_pantalla prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador)
+foreach(t plugin juego juego_dx11 lector_pantalla prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador)
     target_include_directories(${t} PRIVATE "${CMAKE_SOURCE_DIR}")
     target_compile_features(${t} PRIVATE cxx_std_20)
     set_target_properties(${t} PROPERTIES CXX_EXTENSIONS OFF MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
