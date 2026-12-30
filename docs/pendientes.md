@@ -7,14 +7,16 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **Red a 1/2** (tarea 019). Falta verla en Requiem.
 
-**Apagones e interfaz aparte** (tarea 020). Falta comprobar en Requiem que ya no se apague, que dé la imagen sin interfaz y cómo se ve con ReShade y RenoDX.
+**FFXVI.** Instalado el paquete 022 el 2026-12-29, sin probar. Entra como `dxgi.dll`. Se quitó mgpu-xessmfg y se restauró el fix de Lyall; el respaldo está en `../respaldo-ffxvi`. Es otro motor y otra versión de Streamline (2.4.10).
+
+**Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
 ## Propuesto, sin aprobar
 ### Multiplicador que se adapta
 Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder frames, y volver a subir cuando quepa. En los menús de Requiem, con 6x y el juego a 100-118 fps, se pierden 485 a 589 frames por 10 s.
 
 ### Otros generadores de frames
-Más ligeros que XeFG, como FSR 3 o Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md`.
+Más ligeros que XeFG, como FSR 3 o ANR de Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md` y `docs/analisis/anr.md`.
 
 ### Proponer los cambios a OptiScaler
 Propuestas separadas, con lo que falta para cada una, en `docs/arreglos-optiscaler.md`. Nada se publica sin que el usuario lo pida.

@@ -36,6 +36,6 @@ Más ligeros que XeFG. No son parte de la fase 4, pero el puerto debe permitirlo
 | Candidato | Qué se sabe |
 |---|---|
 | FSR 3 | Código abierto de AMD. Por revisar: usar solo su interpolación, sin su swapchain |
-| Apex | Aparece en comentarios de OptiScaler, al parecer como reemplazo de Nvngx. Por revisar: qué es, licencia y si corre en la 6600 |
+| ANR FG, de Apex | Sin código ni licencia todavía. Promete ser más rápido que XeFG en la 6600. Análisis en `docs/analisis/anr.md` |
 
 Lo modular tiene límite: un puerto y una elección en `assembly`. Sin sistema de plugins propio mientras haya un solo generador.

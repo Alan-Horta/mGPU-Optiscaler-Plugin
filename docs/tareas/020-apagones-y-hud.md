@@ -1,6 +1,6 @@
 # Tarea 020: sin apagones cortos, y la interfaz aparte
 
-**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario tras la partida en Requiem. **Falta probarla en Requiem.** Plugin 0.9.0 y OptiScaler nuevo, en `paquete-022`.
+**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario tras la partida en Requiem. **Funciona en Requiem**, según el usuario, con "UI interpolation" encendida. Plugin 0.9.0 y OptiScaler nuevo, en `paquete-022`.
 
 ## 1. XeFG ya no se apaga al cambiar la cámara
 **Por qué pasaba:** en FidelityFX, "profundidad infinita" solo se puede decir al crear el generador. Si el juego la cambia, OptiScaler lo destruye, lo crea y espera 10 frames. Para el FSR de AMD es lo correcto. A XeFG no se le pasa ese dato, así que reiniciarlo no servía de nada.
@@ -52,7 +52,10 @@ Fences, estados y dueños: bien. OptiScaler: sin cambios para FSR normal. Se cor
 - El cruce llega bit a bit igual, también con formatos sin tipo. Si la imagen no mide lo que la pantalla o tiene otro formato, no se usa.
 - Capa de depuración: 0 errores en las dos GPUs, cambiando la opción en marcha y recreando la salida.
 
+## En Requiem
+En los dos últimos registros (2026-12-29, 20:43 a 20:54) el generador se creó una sola vez en cada uno. El juego sí da la imagen sin interfaz: 3440x1440, 10 bits.
+
 ## Sin probar
 - Cortes de cámara: antes, el reinicio tapaba el corte. Ahora puede salir una imagen que mezcle las dos escenas.
-- Que Requiem dé la imagen sin interfaz, y cómo se ve con ReShade y RenoDX.
+- Apagar "UI interpolation" en Requiem, con ReShade y RenoDX. En los registros siguió encendida.
 - HDR de 16 bits: la imagen pesa el doble.
