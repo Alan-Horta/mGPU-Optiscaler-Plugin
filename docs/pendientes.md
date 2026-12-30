@@ -5,7 +5,7 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 ## Sigue
 **Requiem.** Ya funcionó en SDR, con ReShade y sin él, sin bloquear el overlay. Con el código ordenado (tarea 008), el HDR sin ReShade se vio bien. Con ReShade y RenoDX también se vio bien. Falta una partida larga.
 
-**Network resolution** (tarea 019). Falta verla en Requiem: bordes de lo que se mueve, pelo y rejas.
+**Red completa a 1/2** (tarea 019). En el código de Valarck ahorra ~0.7 ms más que "3/4, half on side frames" en 4x y 6x. Falta decidir si se agrega.
 
 ## Propuesto, sin aprobar
 ### Multiplicador que se adapta

@@ -1,6 +1,8 @@
 # Tarea 019: generador al día y red a menos resolución
 
-**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario tras el análisis de `docs/analisis/valarck.md`. **Falta probarla en Requiem.** Plugin 0.8.0, en `paquete-019`.
+**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario tras el análisis de `docs/analisis/valarck.md`. Plugin 0.8.0, en `paquete-019`.
+
+**En Requiem (2026-12-29): funciona.** El usuario no notó diferencia de imagen entre los tres niveles. El tope sube de 61 a 74 fps reales en 4x y de 38 a 48 en 6x. Tabla en `docs/mediciones.md`.
 
 ## Qué cambia
 1. **dlssg-to-xefg pasa de b69320e (build 33) a c2ee449 (build 36).** Mismo tiempo; arreglos de imagen en marcadores que se mueven, Cleaner UI con RenoDX y Monster Hunter Wilds. FakeMichau quitó de su menú "Quality tweaks" y "Performance tweaks": ahora van siempre.
@@ -36,5 +38,5 @@ Milisegundos hasta la última imagen, con la calidad del peor caso en 10 bits:
 - `prueba_generador` acepta 1.5 px y 1.5 dB más de error por cada nivel de reducción: es la pérdida que ya se midió. Vigila que no empeore.
 
 ## Sin probar
-- En un juego. La escena de prueba es suave: puede verse peor en pelo, rejas y texto.
+- En otros juegos, y buscando a propósito pelo, rejas y texto en movimiento.
 - 1080p y 4K, que usan otros shaders de los mismos.

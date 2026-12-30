@@ -560,3 +560,14 @@ Fuera del juego, 3440x1440, 10 bits. Tabla de tiempos y topes en `docs/tareas/01
 
 ### Causa probable del pantallazo azul (2026-12-29)
 El volcado se cae en el registro de Windows (`nt!HvpMapEntryGetBinAddress`, al abrir una clave), con un índice de celda inválido. No aparece ningún controlador de video. El Visor de eventos tiene además un error irrecuperable del procesador (WHEA 18, Cache Hierarchy Error, núcleo 0) el 2026-12-28 a las 21:55, con otro reinicio inesperado. La RAM (4 módulos Crucial BL8G32C16U4B, de 3200) corre a 3533. Supuesto: inestabilidad de la memoria o del procesador. Sin confirmar.
+
+### Network resolution en Requiem (2026-12-29)
+Plugin 0.8.0, 4x, sin tope de fps la mayor parte. El usuario no notó diferencia de imagen entre los tres niveles. 0 frames perdidos en toda la partida. Topes en fps reales según "Test FG limit":
+
+| | 2x | 3x | 4x | 5x | 6x |
+|---|---|---|---|---|---|
+| Full | 146 | 85 | 61 | 47 | 38 |
+| 3/4 | 157 | 93 | 67 | 52 | 42 |
+| 3/4 y lados a la mitad | 157 | 100 | 74 | 56 | 48 |
+
+Una prueba por nivel. Los fps reales (38.2, 39.3 y 40.7 en las capturas) variaron igual dentro de un mismo nivel: no se puede decir que la opción los suba.
