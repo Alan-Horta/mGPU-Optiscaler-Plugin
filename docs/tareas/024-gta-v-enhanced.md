@@ -1,6 +1,6 @@
 # Tarea 024: GTA V Enhanced
 
-**Estado:** **arreglado fuera del juego, falta que el usuario lo confirme** con el plugin 0.9.4, `paquete-030`. Con 0.9.2 cargó una vez, y con 0.9.3 volvió a quedarse cargando (2026-12-30): el arreglo anterior solo tapaba la mitad del choque con el overlay de Rockstar. Solo modo historia y sin BattlEye.
+**Estado:** **funciona**, probado por el usuario (2026-12-30) con el plugin 0.9.4, `paquete-030`. Con 0.9.2 cargó una vez, y con 0.9.3 volvió a quedarse cargando (2026-12-30): el arreglo anterior solo tapaba la mitad del choque con el overlay de Rockstar. Solo modo historia y sin BattlEye.
 
 - DirectX 12, con DLSS Frame Generation y Reflex propios (Streamline 2.9.1): entra igual que FFXVI, `FGInput=dlssg`.
 - Entra como `dxgi.dll`. El juego nunca había tenido OptiScaler, así que se puso completo con `poner-optiscaler.ps1` (nuevo) y luego `cambiar.ps1`, desde `paquete-027`. Los binarios son los de `paquete-023`.
@@ -52,7 +52,9 @@ Con 0.9.4 también pasan: con datos, 4x, cambios de tamaño y recreaciones, pant
 
 **Revisión aparte** (regla 5): conteo de referencias, orden de cierre y fences, correctos. Dudó que el arreglo actuara por la ruta de OptiScaler. Sí actúa: el registro del plugin lo dice en la prueba, y el del GTA que falló muestra que Streamline envolvía esa misma salida.
 
-**Instalado** el 2026-12-30 en GTA V Enhanced desde `paquete-030`; solo cambia `mgpu-xefg.dll`. En una partida buena, `mgpu-xefg.log` debe decir "la salida venía envuelta por Streamline".
+**Instalado** el 2026-12-30 en GTA V Enhanced desde `paquete-030`; solo cambia `mgpu-xefg.dll`. El mismo día, también en Crysis Remastered y FFXVI; Requiem, por comando.
+
+**Confirmado en el juego:** cargó bien. El registro del overlay queda en 0 fallos (antes 6029) y el del plugin dice "la salida venía envuelta por Streamline". En 2x, 69 fps reales y 138 en pantalla, con 0 a 1 perdidos por 10 s. Es una partida; el overlay se enganchó una vez.
 
 **Aviso de la capa de depuración:** con `--debug`, Streamline y cambios de tamaño, a veces se pierde la 6600 por "Command lists must be closed". Pasa igual con 0.9.3. La pila muestra que la manda un hilo interno de la propia capa, a través del gancho de RTSS y sin código del plugin. Sin `--debug` no se ha visto.
 

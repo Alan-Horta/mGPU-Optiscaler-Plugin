@@ -11,7 +11,7 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **Crysis Remastered, DX11** (tarea 023). Funciona. Falta sentir la latencia con el límite en 120.
 
-**GTA V Enhanced, DX12** (tarea 024). Con el 029 volvió la carga infinita; el 030 la arregla fuera del juego y falta que el usuario lo confirme. Falta medir ahí lo que le quita a la 3080 (tarea 025). Sigue Vulkan, en espera por el usuario.
+**GTA V Enhanced, DX12** (tarea 024). Funciona con el paquete 030, que arregla la carga infinita (2026-12-30). Falta medir ahí lo que le quita a la 3080 (tarea 025). Sigue Vulkan, en espera por el usuario.
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
