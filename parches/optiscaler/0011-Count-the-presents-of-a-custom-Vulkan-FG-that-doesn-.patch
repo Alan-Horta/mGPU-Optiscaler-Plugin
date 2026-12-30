@@ -1,0 +1,98 @@
+From 272e7e7fd32bdd86a8913ba15f988bfc82ee89a3 Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 14:49:46 -0600
+Subject: [PATCH] Count the presents of a custom Vulkan FG that doesn't present
+ with Vulkan
+
+The menu's FPS only counted vkQueuePresentKHR, so such a provider showed the game's rate with FG on and a broken average.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/framegen/ffx/FSRFG_Vk.cpp | 5 +++++
+ OptiScaler/proxies/FfxApi_Proxy.h    | 7 +++++++
+ plugin_sdk/README.md                 | 2 +-
+ plugin_sdk/optiscaler_plugin.h       | 6 ++++++
+ 4 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+index e1e13b4..5635deb 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include <State.h>
+ #include <hooks/Vulkan_Hooks.h>
++#include <menu/menu_common.h>
+ #include <fsr4/FSR4DriverProviderVk.h>
+ #include <misc/CustomVulkan.h>
+ 
+@@ -544,6 +545,10 @@ bool FSRFG_Vk::CreateSwapchain(VkDevice device, const VkSwapchainCreateInfoKHR*
+     if (_custom != nullptr && _custom->setWindow != nullptr)
+         _custom->setWindow(VulkanHooks::SurfaceWindow(pCreateInfo->surface));
+ 
++    // Its presents don't go through vkQueuePresentKHR, where the others are counted for the menu's FPS
++    if (_custom != nullptr && _custom->setPresentCallback != nullptr)
++        _custom->setPresentCallback(+[] { MenuCommon::FGOutputPresent(); });
++
+     auto result = _ffxSwapchain->CreateContext(&_swapChainContext, &desc.header, nullptr);
+     LOG_INFO("Swapchain context creation result: {}", FfxApiProxy::ReturnCodeToString(result));
+ 
+diff --git a/OptiScaler/proxies/FfxApi_Proxy.h b/OptiScaler/proxies/FfxApi_Proxy.h
+index 078b88f..dc96920 100644
+--- a/OptiScaler/proxies/FfxApi_Proxy.h
++++ b/OptiScaler/proxies/FfxApi_Proxy.h
+@@ -72,6 +72,9 @@ struct CustomFfxModule
+ 
+     // Only of a Vulkan FG that wants the window of its swapchain
+     PFN_OptiFgSetWindow setWindow = nullptr;
++
++    // Only of a Vulkan FG that presents without Vulkan
++    PFN_OptiFgSetPresentCallback setPresentCallback = nullptr;
+ };
+ 
+ class FfxApiProxy
+@@ -2573,7 +2576,11 @@ class FfxApiProxy
+             GetMethods(module, exports);
+ 
+             if (kind == CustomProviders::Kind::FfxFgVk)
++            {
+                 it->second.setWindow = (PFN_OptiFgSetWindow) exports(OPTI_FG_SET_WINDOW_NAME);
++                it->second.setPresentCallback =
++                    (PFN_OptiFgSetPresentCallback) exports(OPTI_FG_SET_PRESENT_CALLBACK_NAME);
++            }
+ 
+             if (kind == CustomProviders::Kind::FfxFg || kind == CustomProviders::Kind::FfxFgVk)
+             {
+diff --git a/plugin_sdk/README.md b/plugin_sdk/README.md
+index 0a6c5a8..3330b2b 100644
+--- a/plugin_sdk/README.md
++++ b/plugin_sdk/README.md
+@@ -76,7 +76,7 @@ if (OPTI_API_HAS(api, RegisterProvider))
+ - The name shows up in the upscaler or FG lists like a `custom/<name>` folder and can be put in `OptiScaler.ini` (`Dx12Upscaler=My Upscaler`). A registered name replaces a folder with the same name.
+ - `OptiProvider_Ffx` and `OptiProvider_Dlss` also run in DX11 games through DX12, `OptiProvider_Ffx` in Vulkan games too.
+ - `OptiProvider_FfxFg` and `OptiProvider_FfxFgVk` are picked as the FSR FG Provider. They create the frame generation swapchain context as well, so the plugin runs its own swapchain. To go over 2X, export `OptiFgMaxGeneratedFrames` and `OptiFgSetGeneratedFrames` too (custom `ffx_fg` dlls can as well): the game's and the menu's multiplier then reach the provider. `OptiFgUnusedCreateFlags` avoids recreating the context when the game changes a flag the provider ignores.
+-- `OptiProvider_FfxFgVk` can export `OptiFgSetWindow` to get the window of the swapchain it's about to create, when it presents without Vulkan.
++- `OptiProvider_FfxFgVk` can export `OptiFgSetWindow` to get the window of the swapchain it's about to create, when it presents without Vulkan. Such a provider can also export `OptiFgSetPresentCallback` and call what it gets after each frame it shows, OptiScaler's FPS counter only sees Vulkan presents.
+ - `OptiProvider_Dlssd` runs the game's ray reconstruction, it's picked as the RR upscaler (`RRUpscaler=<name>`).
+ - Vulkan FFX providers take the FFX SDK 2.x backend type, `FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_V2`.
+ 
+diff --git a/plugin_sdk/optiscaler_plugin.h b/plugin_sdk/optiscaler_plugin.h
+index 96491d7..e110ba2 100644
+--- a/plugin_sdk/optiscaler_plugin.h
++++ b/plugin_sdk/optiscaler_plugin.h
+@@ -215,6 +215,12 @@ extern "C"
+ #define OPTI_FG_SET_WINDOW_NAME "OptiFgSetWindow"
+     typedef void (*PFN_OptiFgSetWindow)(void* window);
+ 
++    // Optional export of a custom ffx_fg_vk dll that presents without Vulkan: gets what to call after every frame it
++    // shows, real or generated, for the FPS counter. Called before every creation of its swapchain context.
++    // onPresented returns right away and can be called from any thread
++#define OPTI_FG_SET_PRESENT_CALLBACK_NAME "OptiFgSetPresentCallback"
++    typedef void (*PFN_OptiFgSetPresentCallback)(void (*onPresented)(void));
++
+ #define OPTI_PLUGIN_INIT_NAME "OptiPluginInit"
+ 
+ #ifdef __cplusplus
+-- 
+2.39.2.windows.1
+

@@ -64,7 +64,8 @@ ComPtr<IDXGISwapChain4> behindStreamline(const ComPtr<IDXGISwapChain1>& created)
 }  // namespace
 
 SecondGpuOutput::SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND window, const DXGI_SWAP_CHAIN_DESC1& wanted,
-                                 const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen) {
+                                 const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen, std::function<void()> onPresented)
+    : onPresented_(std::move(onPresented)) {
     const LUID monitorGpu = gpuOfMonitor(window);
     if (sameLuid(monitorGpu, gameGpu)) {
         throw HrError(DXGI_ERROR_UNSUPPORTED, "el monitor está conectado a la misma GPU que usa el juego; tiene que estar en la otra");
@@ -138,6 +139,7 @@ bool SecondGpuOutput::present(const PresentMode& mode) {
     if (hr == DXGI_ERROR_INVALID_CALL) return false;
     check(hr, "Present en la segunda GPU");
     turnHeld_ = false;
+    if (onPresented_) onPresented_();
     return true;
 }
 

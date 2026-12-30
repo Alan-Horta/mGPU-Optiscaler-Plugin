@@ -51,9 +51,10 @@ unsigned refreshRate(HWND window) {
 }
 
 std::shared_ptr<GameOutput> assembleOutput(IDXGIFactory* factory, std::unique_ptr<GameQueue> game, std::unique_ptr<InputCopier> copier, HWND window,
-                                           const DXGI_SWAP_CHAIN_DESC1& desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen) {
+                                           const DXGI_SWAP_CHAIN_DESC1& desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen,
+                                           std::function<void()> onPresented = {}) {
     const LUID gameGpu = game->device()->GetAdapterLuid();
-    auto output = std::make_unique<SecondGpuOutput>(factory, gameGpu, window, desc, fullscreen);
+    auto output = std::make_unique<SecondGpuOutput>(factory, gameGpu, window, desc, fullscreen, std::move(onPresented));
     statusBoard().opened(gpuName(factory, gameGpu), gpuName(factory, output->device()->GetAdapterLuid()), refreshRate(window));
     return std::make_shared<GameOutput>(std::move(game), std::move(copier), std::move(output), assemblePipeline);
 }
@@ -100,6 +101,6 @@ std::unique_ptr<VulkanSwapchain> assembleVulkanSwapchain(const VulkanRequest& re
     auto game = std::make_unique<VulkanGameQueue>(request.device, device, request.game, request.acquire);
     VulkanGameQueue& queue = *game;
     auto copier = std::make_unique<VulkanInputCopier>(request.device, device, request.game.family);
-    return std::make_unique<VulkanSwapchain>(request.device, assembleOutput(factory.Get(), std::move(game), std::move(copier), request.window, request.desc, nullptr),
-                                             queue, request.window, request.client, request.info);
+    auto output = assembleOutput(factory.Get(), std::move(game), std::move(copier), request.window, request.desc, nullptr, request.onPresented);
+    return std::make_unique<VulkanSwapchain>(request.device, std::move(output), queue, request.window, request.client, request.info);
 }

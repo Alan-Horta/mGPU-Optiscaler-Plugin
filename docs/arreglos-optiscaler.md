@@ -16,6 +16,7 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 | `0008` | FSR FG en Vulkan se cae si la profundidad trae stencil | A todos, con una o dos GPUs |
 | `0009` | Un proveedor de Vulkan no podía saber la ventana | Solo a plugins que presentan por su cuenta |
 | `0010` | En Vulkan, un proveedor propio no podía pasar de 2x | A quien use un proveedor propio |
+| `0011` | En Vulkan, el contador de fps no veía los frames que un plugin presenta por su cuenta | Solo a plugins que presentan por su cuenta |
 
 ## 0001. Dos tarjetas
 **Problema:** si el plugin presenta desde otra GPU, OptiScaler guardaba la cola y el dispositivo de esa GPU como si fueran los del juego.
@@ -136,6 +137,11 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
+
+### 0011: el contador de fps en Vulkan
+OptiScaler cuenta los frames generados en `vkQueuePresentKHR`; los nuestros salen por DXGI en la otra GPU. Mostraba solo los reales y un promedio absurdo.
+- **Medido** (juego de prueba): antes `53/48, Avg 2301` con 108 en pantalla; con el parche, `120/60` en 2x, `120/40` en 3x y `60` apagado, igual que el registro del plugin.
+- **Cómo:** el plugin exporta `OptiFgSetPresentCallback` y llama a lo que recibe tras cada `Present` que sale. Si no la exporta, nada cambia.
 
 ### Sin parche: cierre al ocultar el menú con DLSSTweaks
 Visto en Red Dead Redemption 2 con DLSSTweaks como `xinput9_1_0.dll`. Ese envoltorio exporta `XInputGetKeystroke`, pero la DLL de Windows que envuelve no la tiene: salta a la dirección 0. OptiScaler la llama en cada cierre del menú para vaciar las teclas del control.

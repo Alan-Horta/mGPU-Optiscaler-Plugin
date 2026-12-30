@@ -10,14 +10,16 @@
 
 #include <dxgi1_6.h>
 
+#include <functional>
 #include <optional>
 #include <vector>
 
 class SecondGpuOutput {
 public:
     // Falla si el monitor de la ventana no está en una GPU distinta a la del juego.
+    // onPresented (opcional): tras cada imagen que sale, en el hilo que presenta; tiene que volver enseguida.
     SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND window, const DXGI_SWAP_CHAIN_DESC1& wanted,
-                    const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen);
+                    const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen, std::function<void()> onPresented);
 
     // Ver Presenter.
     bool waitTurn(HANDLE stop);
@@ -35,6 +37,7 @@ private:
     void fetchBackbuffers();
     UINT realFlags(UINT gameFlags) const;
 
+    const std::function<void()> onPresented_;
     ComPtr<ID3D12Device> device_;
     ComPtr<ID3D12CommandQueue> queue_;
     std::optional<DiscreetQueue> discreet_;  // para los overlays; dura más que la swapchain, que al soltarse aún puede usar la cola

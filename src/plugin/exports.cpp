@@ -31,6 +31,7 @@ struct Active {
 std::mutex activeMutex;
 Active active;
 std::atomic<HWND> vulkanWindow = nullptr;  // ver OptiFgSetWindow
+std::atomic<void (*)()> vulkanPresented = nullptr;  // ver OptiFgSetPresentCallback
 
 void setActive(const Context& c) {
     std::lock_guard lock(activeMutex);
@@ -83,9 +84,13 @@ ffxReturnCode_t createForVulkan(ffxContext* out, const VulkanRequest& request) {
 
 extern "C" {
 
-// Opcional, en plugin_sdk/optiscaler_plugin.h de OptiScaler (parche 0008): la ventana de la swapchain de Vulkan que va a
+// Opcional, en plugin_sdk/optiscaler_plugin.h de OptiScaler (parche 0009): la ventana de la swapchain de Vulkan que va a
 // crear. FFX no la pide, y a una VkSurfaceKHR no se le puede preguntar.
 __declspec(dllexport) void OptiFgSetWindow(void* window) { vulkanWindow = static_cast<HWND>(window); }
+
+// Opcional, parche 0011: a quién avisar de cada imagen que sale. OptiScaler cuenta los fps de Vulkan en
+// vkQueuePresentKHR, y por ahí no pasan las nuestras.
+__declspec(dllexport) void OptiFgSetPresentCallback(void (*presented)()) { vulkanPresented = presented; }
 
 __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext* context, ffxCreateContextDescHeader* desc, const ffxAllocationCallbacks*) {
     if (!context || !desc) return FFX_API_RETURN_ERROR_PARAMETER;
@@ -105,7 +110,10 @@ __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext* context, ffxC
         return FFX_API_RETURN_OK;
     }
     try {
-        if (const auto request = VulkanRequest::from(*desc, vulkanWindow)) return createForVulkan(context, *request);
+        if (auto request = VulkanRequest::from(*desc, vulkanWindow)) {
+            request->onPresented = vulkanPresented;
+            return createForVulkan(context, *request);
+        }
     } catch (const std::exception& e) {
         logLine("NO SE PUDO CREAR LA SALIDA: %s", e.what());
         return FFX_API_RETURN_ERROR_PARAMETER;
