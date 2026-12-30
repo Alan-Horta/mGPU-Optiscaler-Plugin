@@ -17,7 +17,9 @@ if (Get-ChildItem -LiteralPath $Juego -Filter '*.antes-mgpu') { throw 'Ya está 
 Move-Item -LiteralPath $proxyPath "$proxyPath.antes-mgpu"
 Copy-Item -LiteralPath $ini "$ini.antes-mgpu"
 Copy-Item (Join-Path $PSScriptRoot 'OptiScaler.dll') $proxyPath
-if ($Dx11 -or $Vulkan) { Copy-Item (Join-Path $PSScriptRoot 'OptiScaler.ini') $ini -Force }  # el original ya está respaldado
+# El original ya está respaldado. Si lo puso poner-optiscaler.ps1, ya es el nuestro.
+$nuestro = Test-Path -LiteralPath (Join-Path $Juego 'optiscaler-puesto-por-mgpu.txt')
+if (($Dx11 -or $Vulkan) -and -not $nuestro) { Copy-Item (Join-Path $PSScriptRoot 'OptiScaler.ini') $ini -Force }
 $tipo = if ($Vulkan) { 'ffx_fg_vk' } else { 'ffx_fg' }
 $destino = Join-Path $Juego "OptiScaler\custom\mgpu-xefg\$tipo"
 New-Item -ItemType Directory -Force $destino | Out-Null

@@ -61,6 +61,11 @@ Entre un paso y otro se enseña lo medido.
 - Tiene DLSSTweaks como `xinput9_1_0.dll`, que cambia el DLSS por uno 3.6. Hay que ver si convive con OptiScaler.
 - También corre en DirectX 12. Con eso el plugin de hoy podría servir sin cambios. **Sin probar.**
 
+- **Instalación:** `pruebas/rdr2.ps1`, como administrador; con `-Quitar` se deshace. La carpeta es solo de administradores y el juego corre sin serlo, así que el script da permiso de escritura a `OptiScaler.ini`, `OptiScaler.log` y la carpeta del plugin, nada más.
+- Entra como `version.dll`: el juego no carga `dxgi.dll` al arrancar (leído en sus importaciones). Ensayado con `juego_vulkan.exe`: límite de 138, 69 reales.
+- La generación viene apagada; se enciende en el menú.
+- Respaldo de sus DLL y ajustes en `../respaldo-rdr2` (2026-12-30).
+
 ## Riesgos
 - **Overlay de Rockstar:** en Vulkan se mete como capa (`SocialClubVulkanLayer.dll`). No verá presentar al juego y no se sabe si eso le afecta. Fue lo que rompió GTA V.
 - **RTSS, Steam y OBS** también entran como capas: puede que no se vean sobre el juego.

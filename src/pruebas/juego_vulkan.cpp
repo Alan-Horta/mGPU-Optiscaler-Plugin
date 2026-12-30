@@ -2,6 +2,7 @@
 //   juego_vulkan.exe [--plugin <dll>] [--datos] [--hudless] [--multi <2 a 6>] [--dlss] [--formato <bgra8|srgb|rgba8|10bits|hdr10|scrgb>]
 //                    [--modo <fifo|mailbox|immediate>] [--imagenes <n>] [--grande] [--ciclos] [--ventana] [--carga <ms>] [--latencia <csv>]
 //                    [--vulkan11] [--sin-stencil] [--debug] [--fps <n>] [--seconds <s>]
+// Con --version como primera opción, OptiScaler entra como version.dll en vez de dxgi.dll.
 // Sin --plugin presenta por Vulkan normal; ahí se engancha OptiScaler si está en su carpeta como dxgi.dll. Con --plugin llama a la
 // interfaz ffx como lo haría OptiScaler. --datos entrega profundidad, vectores y, con --hudless, la imagen sin interfaz.
 // Con --dlss usa DLSS por las funciones NGX que OptiScaler exporta (FGInput=upscaler).
@@ -169,11 +170,13 @@ private:
     ffxContext swapchain_ = nullptr, generation_ = nullptr;
 };
 
+const wchar_t* optiName = L"dxgi.dll";  // con qué nombre entra OptiScaler
+
 // DLSS por NGX, como lo pide un juego.
 class DlssSide {
 public:
     DlssSide(TestVulkan& v, VkExtent2D render, VkExtent2D output) : render_(render), output_(output) {
-        const HMODULE opti = GetModuleHandleW(L"dxgi.dll");
+        const HMODULE opti = GetModuleHandleW(optiName);
         using Init = NVSDK_NGX_Result (*)(const char*, NVSDK_NGX_EngineType, const char*, const wchar_t*, VkInstance, VkPhysicalDevice, VkDevice, PFN_vkGetInstanceProcAddr,
                                           PFN_vkGetDeviceProcAddr, NVSDK_NGX_Version, const NVSDK_NGX_FeatureCommonInfo*);
         ngx(function<Init>(opti, "NVSDK_NGX_VULKAN_Init_ProjectID_Ext")("a0f57b54-1daf-4934-90ae-c4035c19df04", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", L".", v.instance, v.gpu, v.device,
@@ -543,7 +546,8 @@ private:
 
 int wmain(int argc, wchar_t** argv) try {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    LoadLibraryW(L"dxgi.dll");  // OptiScaler, si está: antes que Vulkan, como cuando el juego la importa
+    if (argc > 1 && !std::wcscmp(argv[1], L"--version")) optiName = L"version.dll", --argc, ++argv;
+    LoadLibraryW(optiName);  // OptiScaler, si está: antes que Vulkan, como cuando el juego la importa
     Options o;
     for (int i = 1; i < argc; ++i) {
         const std::wstring a = argv[i];
