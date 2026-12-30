@@ -683,3 +683,19 @@ Plugin 0.9.2, 3440x1440, 8 bits, vectores de 1720x720. Del registro del plugin.
 | 2x, lo más alto visto | 95.6 | 190.1 | 4 |
 
 "Test FG limit", tres corridas: 2x 138, 134 y 135 fps reales; 3x 84, 80 y 80; 4x 61, 59 y 59; 5x 48, 47 y 46; 6x 39, 38 y 37.
+
+## "Allow Async" y "Overlap" de OptiScaler (2026-12-30)
+Las dos opciones son para una sola GPU: que el juego no espere mientras se genera. Con el plugin no hacen falta: se genera en la 6600 y la 3080 solo espera si el buffer que le toca aún se está copiando.
+
+- **Allow Async** (FSRFG): OptiScaler la pasa al plugin y el plugin no la usa. Cambiarla con el juego abierto reinicia la generación.
+- **FG Overlap**: solo sale con DLSSG por Nvngx, o con las salidas DLSSG y Flip Meter. Con `dlssg` → `fsrfg` ni aparece.
+
+`juego.exe`, 3440x1440, 10 bits, 12 ms de carga en la 3080, sin límite, dos corridas de 13 s por fila:
+
+| | fps reales | En pantalla |
+|---|---|---|
+| Sin generar | 83.2 y 83.8 | igual |
+| 2x, Async apagado | 77.6 y 78.3 | 154.7 y 155.2 |
+| 2x, Async encendido | 78.1 y 77.6 | 154.9 y 154.2 |
+
+Generar le cuesta a la 3080 cerca de 0.9 ms por frame (7 %). **Supuesto:** son las copias para cruzar los datos, que el overlap no quita.
