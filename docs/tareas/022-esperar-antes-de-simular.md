@@ -1,36 +1,42 @@
 # Tarea 022: esperar antes de simular (FFXVI)
 
-**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. **Falta probarla en FFXVI.** Solo cambia OptiScaler (parche `0007`), en `paquete-024`.
+**Estado:** descartada (2026-12-29). En FFXVI no cambia nada, y se entiende por qué. El cambio se quitó de OptiScaler y de los parches.
 
-## Qué pasa
-Reflex hace esperar al juego para que no se junten frames. Lo normal es esperar, leer el control, simular y dibujar. FFXVI lee y simula primero y espera después, ya dentro de su envío de render. Lo que leyó envejece mientras tanto, y más cuanto más se limitan los fps.
+## La idea
+FFXVI llama a la espera de Reflex dentro de su envío de render. Supuse que esperaba después de leer el control y que mover la espera antes de simular bajaría la latencia.
 
-## Cambio
-Casilla "Sleep before the simulation" en la pestaña Latency de OptiScaler, apagada por defecto. Encendida, OptiScaler espera justo antes de la marca de inicio de simulación y se salta la espera del juego.
+## Medido en FFXVI
+Paquete 025 (rama `medir-espera` de OptiScaler): cambia de modo solo cada 10 s y promedia los tiempos del driver. 2x, sin límite, unos 60 fps reales, desde que se estabilizó.
 
-- Solo aparece si el juego espera tarde 10 veces seguidas. En los demás no hace nada, aunque quede encendida en el ini.
-- Solo con salida Reflex en DX12. En Vulkan el juego espera su propio semáforo, XeLL necesita el número de frame, y con salida DLSSG espera Streamline.
-- Si no hubo inicio de simulación desde la última espera, la del juego se respeta.
-- Se puede cambiar jugando.
+| Promedio | Espera del juego | Espera movida |
+|---|---|---|
+| Entre frames | 16.56 ms | 16.57 |
+| Espera | 9.75 | 9.76 |
+| Simulation | 6.77 | 6.79 |
+| RenderSubmit | 15.99 | 16.01 |
+| Simulación a Present | 22.77 | 22.80 |
+| Total hasta acabar la GPU | **40.10** | **40.13** |
 
-**Dueños:** no toca fences ni recursos.
+9 tramos con la espera del juego y 6 con la movida, de unos 440 frames cada uno.
 
-## Medido fuera del juego
-`juego.exe --duerme-tarde`, por OptiScaler. Del inicio del frame a la pantalla:
+## Por qué
+Todas las marcas y la espera salen del mismo hilo. Simulation más espera da 16.5 ms, justo el tiempo entre frames. Eso solo cuadra con este orden:
 
-| | Espera bien | Espera tarde | Tarde, con el arreglo |
-|---|---|---|---|
-| 6x, límite 138, 23 reales | 85.8 ms | 125.8 | **85.9** |
-| 2x, límite 138, 54 reales | 44.1 | 59.1 | **44.1** |
-| 2x, sin límite, 54 reales | 44.1 | 59.3 | **44.1** |
+1. Empieza el envío del frame N.
+2. **Espera.**
+3. Empieza la simulación del frame N+1.
+4. Dibuja y presenta el frame N, unos 6 ms.
 
-Mismos fps en todos. Una corrida por caso; dos en 2x y 6x tarde.
+La espera ya estaba pegada al inicio de la simulación siguiente. El cambio la movía al mismo sitio.
 
-## En FFXVI
-Primera prueba (2026-12-29), paquete 024: el usuario no notó cambio en dos sesiones. OptiScaler sí detectó la espera tardía. Los registros muestran casi todo el tiempo 2x a unos 60 fps reales y sin límite de Reflex, y no dicen cuándo estuvo encendida la casilla ni cuánto duró la espera. **Causa sin determinar.**
+FFXVI simula un frame mientras dibuja el anterior. Entre leer y presentar pasa siempre un periodo completo más un dibujo, y la espera cae dentro la ponga donde la ponga en ese hilo. **Desde OptiScaler no se puede quitar cambiándola de lugar.**
 
-`paquete-025-medicion` (rama `medir-espera` de OptiScaler, no es para quedarse) cambia de modo solo cada 10 s y escribe líneas `sleep probe` en `OptiScaler.log`. Fuera del juego distingue bien los dos modos.
+6x con límite no se midió con esta versión. Los tiempos que dio el usuario antes (Simulation 6.9, RenderSubmit 44.0, 45 ms entre frames) cuadran con el mismo orden.
 
-## Sin probar
-- **FFXVI.** Parece simular y dibujar en hilos distintos: en 2x sus tiempos suman 28.8 ms con frames de 19.6. El juego de prueba usa uno solo. La ganancia puede ser menor, y podrían bajar los fps.
-- Que FFXVI lea el control después de su marca de inicio de simulación. Se supone.
+## Qué estuvo mal
+- El cálculo de "hasta 24 ms menos en 6x" suponía otro orden de hilos.
+- `juego.exe --duerme-tarde` ponía el orden supuesto, no el de FFXVI. Bajó de 126 a 86 ms, pero solo probaba esa suposición. También se quitó.
+- Lección: medir el orden dentro del juego antes de escribir el arreglo.
+
+## Qué sí baja la latencia
+Más fps reales: menos multiplicador o menos carga gráfica. El periodo entero cuenta en la latencia, y en 6x con límite 138 es de unos 45 ms contra 16.6 en 2x a 60.

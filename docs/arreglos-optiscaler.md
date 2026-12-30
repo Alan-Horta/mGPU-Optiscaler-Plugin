@@ -85,15 +85,6 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 **Falta:** verlo en Requiem. En Vulkan no se cambió.
 
-## 0007. Esperar antes de simular
-**Problema:** FFXVI llama a la espera de Reflex después de leer el control. En OptiScaler ya estaba anotado, pero solo se atendía para XeLL.
-
-**Cambio:** ajuste `SleepBeforeSimulation` en `[fakenvapi]`, apagado por defecto, y su casilla en la pestaña Latency. Detalle en `docs/tareas/022-esperar-antes-de-simular.md`. Archivos: `input_common`, `Config`, `menu_common`.
-
-**Dueños:** no toca fences ni recursos.
-
-**Falta:** probarlo en FFXVI.
-
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
 

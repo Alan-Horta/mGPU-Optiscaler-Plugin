@@ -11,8 +11,6 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
-**Esperar antes de simular** (tarea 022). Instalado en FFXVI con el paquete 024, sin probar. Comparar con la casilla de la pestaña Latency.
-
 ## Propuesto, sin aprobar
 ### Adaptador para generadores externos
 HelixSR y ANR se presentan como `nvngx_dlssg.dll`. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. Primero hay que probar si esas DLL aceptan una GPU que no es la del juego. Análisis en `docs/analisis/helixsr.md`.

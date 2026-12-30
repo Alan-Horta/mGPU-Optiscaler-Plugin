@@ -644,3 +644,6 @@ En 6x la espera del límite cae dentro de `RenderSubmit`, después de simular. E
 
 ### Esperar a Reflex antes de simular (2026-12-29)
 Fuera del juego, 3440x1440, 10 bits, por OptiScaler. Tabla en `docs/tareas/022-esperar-antes-de-simular.md`. En un juego que espera tarde, como FFXVI, mover la espera baja de 125.8 a 85.9 ms en 6x y de 59.1 a 44.1 en 2x, con los mismos fps. Falta FFXVI.
+
+### La espera de Reflex en FFXVI, medida dentro del juego (2026-12-29)
+Mover la espera no cambia nada: 40.10 ms contra 40.13 hasta acabar la GPU, 2x a unos 60 fps reales. La mejora de la sección anterior era solo del juego de prueba, que no imitaba el orden real. Tabla y causa en `docs/tareas/022-esperar-antes-de-simular.md`.
