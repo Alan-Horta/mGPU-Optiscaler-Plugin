@@ -26,6 +26,11 @@ Casilla "Sleep before the simulation" en la pestaña Latency de OptiScaler, apag
 
 Mismos fps en todos. Una corrida por caso; dos en 2x y 6x tarde.
 
+## En FFXVI
+Primera prueba (2026-12-29), paquete 024: el usuario no notó cambio en dos sesiones. OptiScaler sí detectó la espera tardía. Los registros muestran casi todo el tiempo 2x a unos 60 fps reales y sin límite de Reflex, y no dicen cuándo estuvo encendida la casilla ni cuánto duró la espera. **Causa sin determinar.**
+
+`paquete-025-medicion` (rama `medir-espera` de OptiScaler, no es para quedarse) cambia de modo solo cada 10 s y escribe líneas `sleep probe` en `OptiScaler.log`. Fuera del juego distingue bien los dos modos.
+
 ## Sin probar
 - **FFXVI.** Parece simular y dibujar en hilos distintos: en 2x sus tiempos suman 28.8 ms con frames de 19.6. El juego de prueba usa uno solo. La ganancia puede ser menor, y podrían bajar los fps.
 - Que FFXVI lea el control después de su marca de inicio de simulación. Se supone.
