@@ -136,7 +136,7 @@ On the RTX 3080 it fails the same with DLSS and with FSR 2.2 as the upscaler. De
 
 **Not covered:** I haven't tested it in a real game. FFX's own barriers still use only the depth aspect on these images (`VUID-VkImageMemoryBarrier-image-03320`), with and without this change. It didn't cause any trouble here.
 
-Written with AI assistance (Claude). Reviewed and tested by me.
+Written with AI assistance (Claude), which also ran these tests on my PC. I reviewed the change.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 </details>
