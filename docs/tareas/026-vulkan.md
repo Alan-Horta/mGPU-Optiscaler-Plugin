@@ -63,7 +63,8 @@ Entre un paso y otro se enseña lo medido.
 
 - **Instalación:** `pruebas/rdr2.ps1`, como administrador; con `-Quitar` se deshace. La carpeta es solo de administradores y el juego corre sin serlo, así que el script da permiso de escritura a `OptiScaler.ini`, `OptiScaler.log` y la carpeta del plugin, nada más.
 - Entra como `version.dll`: el juego no carga `dxgi.dll` al arrancar (leído en sus importaciones). Ensayado con `juego_vulkan.exe`: límite de 138, 69 reales.
-- La generación viene apagada; se enciende en el menú.
+- La generación ya viene encendida (`paquete-032`).
+- **Primera prueba en el juego (0.10.0, `paquete-031`):** el plugin presentó por la 6600 sin errores, 80 a 90 fps reales en la partida. No generó: el registro no muestra que la generación se encendiera, y venía apagada. El juego se cayó las dos veces al cerrar el menú; era de OptiScaler con DLSSTweaks, arreglado en el parche 0011. Falta repetir.
 - Respaldo de sus DLL y ajustes en `../respaldo-rdr2` (2026-12-30).
 
 ## Riesgos

@@ -1,0 +1,33 @@
+From c2b804d7af1a36e0890a6153300c23d83313c510 Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 14:08:58 -0600
+Subject: [PATCH] Don't use XInputGetKeystroke of xinput9_1_0.dll
+
+XInput 9.1.0 doesn't have it. A wrapper that exports it anyway, DLSSTweaks' for example, jumps to null, and draining the
+keystrokes crashed the game every time the menu was closed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/menu/input/input_system_xinput.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/OptiScaler/menu/input/input_system_xinput.cpp b/OptiScaler/menu/input/input_system_xinput.cpp
+index 344a470..e5eb6f9 100644
+--- a/OptiScaler/menu/input/input_system_xinput.cpp
++++ b/OptiScaler/menu/input/input_system_xinput.cpp
+@@ -139,6 +139,12 @@ void InstallXInputModuleHooks(std::size_t index, HMODULE module)
+         reinterpret_cast<XInputGetState_t>(KernelBaseProxy::GetProcAddress_()(module, MAKEINTRESOURCEA(100)));
+     hooks.GetKeystroke = reinterpret_cast<XInputGetKeystroke_t>(
+         KernelBaseProxy::GetProcAddress_()(module, XInputGetKeystrokeExportName));
++
++    // XInput 9.1.0 doesn't have it. A wrapper that exports it anyway (DLSSTweaks) jumps to null, and the drain when the
++    // menu closes would call it without the game ever doing it.
++    if (std::wstring_view(XInputModuleNames[index]) == L"xinput9_1_0.dll")
++        hooks.GetKeystroke = nullptr;
++
+     hooks.SetState =
+         reinterpret_cast<XInputSetState_t>(KernelBaseProxy::GetProcAddress_()(module, XInputSetStateExportName));
+ 
+-- 
+2.39.2.windows.1
+

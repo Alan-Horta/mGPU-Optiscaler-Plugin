@@ -16,6 +16,7 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 | `0008` | FSR FG en Vulkan se cae si la profundidad trae stencil | A todos, con una o dos GPUs |
 | `0009` | Un proveedor de Vulkan no podía saber la ventana | Solo a plugins que presentan por su cuenta |
 | `0010` | En Vulkan, un proveedor propio no podía pasar de 2x | A quien use un proveedor propio |
+| `0011` | El juego se cae al cerrar el menú si hay un `xinput9_1_0.dll` envuelto (DLSSTweaks) | A todos, con una o dos GPUs |
 
 ## 0001. Dos tarjetas
 **Problema:** si el plugin presenta desde otra GPU, OptiScaler guardaba la cola y el dispositivo de esa GPU como si fueran los del juego.
@@ -136,6 +137,12 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
+
+### 0011: cierre al ocultar el menú
+Visto en Red Dead Redemption 2 con DLSSTweaks como `xinput9_1_0.dll`. Ese envoltorio exporta `XInputGetKeystroke`, pero la DLL de Windows que envuelve no la tiene: salta a la dirección 0. OptiScaler la llama en cada cierre del menú para vaciar las teclas del control.
+- **Medido:** los dos volcados del juego caen en esa llamada. Fuera del juego, con la misma DLL: 2 de 2 cierres sin el arreglo, 0 de 2 con él.
+- **Arreglo:** no usar esa función en `xinput9_1_0.dll`. Si el juego la pide, la recibe igual que sin OptiScaler.
+- No depende del plugin, de Vulkan ni de la segunda GPU: buen candidato para proponerlo aparte.
 
 Leído en el código, sin provocar (revisión de la tarea 026):
 - **Vulkan, dos cambios de tamaño seguidos:** solo recuerda la última swapchain retirada. Si el juego destruye una más vieja, le llega al driver una dirección ya liberada.
