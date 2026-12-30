@@ -39,7 +39,7 @@ De la versión anterior, medida por otros, con su propio kit y en Linux: RX 6650
 Las comparaciones de calidad contra DLSS son de su página. Nadie de este proyecto las comprobó.
 
 ## Qué hacer
-1. **Esperar la licencia.** Sin ella no se incluye la DLL ni se copian sus headers o su código, tampoco el de `nr-record`. Preguntarles es decisión del usuario.
+1. **Esperar la licencia.** Sin ella no se incluye la DLL ni se copian sus headers o su código, tampoco el de `nr-record`. El usuario les va a preguntar (2026-12-30): licencia y uso desde un proyecto GPL-3.0, si acepta una GPU que no es la del juego, y cómo saber cuándo está lista la imagen.
 2. **Si la publican y lo permite:** prueba chica fuera del juego, en la 6600, con frames iguales a los de `prueba_generador`. Mirar si arranca, cuántos ms tarda y cuándo queda lista la imagen.
 3. **Si pasa:** un adaptador en `adapters/anr/`, junto al de XeFG. El cruce y el ritmo no cambian.
 

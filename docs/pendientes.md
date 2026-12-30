@@ -17,6 +17,15 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
+## Para publicarlo
+Hecho el 2026-12-30: `README.md` en inglés y `README.es.md` en español. Los pasos para compilar se probaron desde una copia limpia, y los 11 parches entran en el OptiScaler original con `git am` y dan la rama `dos-gpus`. No hay correos personales, rutas de usuario ni DLL ajenas en el repositorio.
+
+Falta, por decisión del usuario:
+- **Dónde y con qué nombre** se sube.
+- **Qué hacer con OptiScaler:** publicar un fork, proponerles los parches, o las dos.
+- **Descargas.** Si se publican compilados, tienen que llevar las licencias (GPL-3.0 y los avisos de FidelityFX, Vulkan-Headers y dxil-spirv), el código exacto y ninguna DLL de Intel que no permita su licencia.
+- **Mensajes en español:** el registro, los scripts de `paquete/` y sus parámetros. El menú ya está en inglés.
+
 ## Propuesto, sin aprobar
 ### Adaptador para generadores externos
 HelixSR se presenta como `nvngx_dlssg.dll`; ANR también, aunque desde la 0.2.0 trae su propio SDK. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. Primero hay que probar si esas DLL aceptan una GPU que no es la del juego. Análisis en `docs/analisis/helixsr.md`.
