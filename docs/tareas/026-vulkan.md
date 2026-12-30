@@ -11,6 +11,8 @@
 - OptiScaler ya comparte texturas y fences entre Vulkan y DirectX 12 en la misma GPU, para otros usos (`IFeature_VkwDx12.cpp`). Los dos drivers anuncian las extensiones.
 - OptiScaler tiene ajustes para RDR2, incluida la forma en que pide cada imagen.
 
+- **dlssg-to-xefg sí soporta Vulkan**, pero en una sola GPU: genera en el dispositivo del juego, dentro de sus listas (`D3D12OnVk`), y ni presenta ni pasa nada a otra tarjeta. Aquí no hace falta esa parte: en la 6600 XeFG sigue en DirectX 12, que ya funciona. Sirve de referencia su tabla de formatos entre Vulkan y DirectX.
+
 ## Lo que falta
 | Falta | Dónde |
 |---|---|
