@@ -2,7 +2,7 @@
 // es del transporte.
 #pragma once
 
-#include "adapters/d3d12/gpu_work.h"
+#include "adapters/d3d12_cross_adapter/shared_heap.h"
 
 #include <vector>
 
@@ -17,9 +17,6 @@ private:
     struct Pair {
         ComPtr<ID3D12Resource> onGame, onOutput;
     };
-    ComPtr<ID3D12Heap> heapOnGame_, heapOnOutput_;
+    std::unique_ptr<const SharedHeap> heap_;
     std::vector<Pair> textures_;
 };
-
-// Abre en la otra GPU un heap o un fence creado como compartido.
-void openOnOther(ID3D12Device* owner, ID3D12DeviceChild* object, ID3D12Device* other, REFIID id, void** opened);

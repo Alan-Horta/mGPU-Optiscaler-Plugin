@@ -53,6 +53,7 @@ set(CRUCE
     adapters/d3d12/output_frames.cpp
     adapters/d3d12_cross_adapter/frame_transport.cpp
     adapters/d3d12_cross_adapter/shared_buffers.cpp
+    adapters/d3d12_cross_adapter/shared_heap.cpp
     adapters/d3d12_cross_adapter/shared_textures.cpp
 )
 set(GENERACION
@@ -100,6 +101,7 @@ add_executable(prueba_generador pruebas/prueba_generador.cpp ${NUCLEO} ${CRUCE} 
 
 target_link_libraries(plugin PRIVATE xefg)
 target_link_libraries(prueba_generador PRIVATE xefg d3dcompiler)
+target_link_libraries(juego PRIVATE d3dcompiler)
 
 foreach(t plugin juego prueba_cruce prueba_generador)
     target_link_libraries(${t} PRIVATE d3d12 dxgi dxguid user32)

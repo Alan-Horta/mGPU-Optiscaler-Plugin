@@ -85,6 +85,15 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 **Falta:** verlo en Requiem. En Vulkan no se cambió.
 
+## 0007. Esconder "Allow Async" si no se usa
+**Problema:** con el plugin esa casilla no hace nada, y moverla reinicia la generación.
+
+**Cambio:** si el proveedor declara la opción de async en `OptiFgUnusedCreateFlags` (0006), el menú no la muestra. Con FSR normal o un proveedor que no lo declara, sigue igual. Archivos: `menu_common`, `plugin_sdk`.
+
+**Dueños:** no toca fences ni recursos.
+
+**Probado** con capturas de `juego.exe`: con el plugin 0.9.3 no sale; con el 0.9.2, que no lo declara, sí.
+
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
 

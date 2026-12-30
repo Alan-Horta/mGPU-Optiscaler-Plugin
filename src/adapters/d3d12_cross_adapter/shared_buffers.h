@@ -4,7 +4,7 @@
 // cuesta de más a la RX 6600, y de un buffer no.
 #pragma once
 
-#include "adapters/d3d12/gpu_work.h"
+#include "adapters/d3d12_cross_adapter/shared_heap.h"
 #include "domain/frame_packet.h"
 
 #include <vector>
@@ -32,7 +32,7 @@ private:
         ComPtr<ID3D12Resource> onGame, onOutput;
     };
     const UINT64 bytes_;
-    ComPtr<ID3D12Heap> heapOnGame_, heapOnOutput_;
+    const SharedHeap heap_;
     std::vector<Pair> buffers_;
 };
 

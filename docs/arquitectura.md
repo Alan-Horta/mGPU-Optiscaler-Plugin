@@ -11,7 +11,7 @@ application/  FramePipeline: el recorrido de un frame. PipelineStats: el resumen
 ports/        Transport (cruzar a la otra GPU), Generator (inventar un frame), Presenter (la pantalla)
 adapters/
   d3d12/                 cola del juego, copias de sus datos, OutputFrames, GenerationStage, Interpolator
-  d3d12_cross_adapter/   FrameTransport: el color por SharedTextures, profundidad y vectores por SharedBuffers
+  d3d12_cross_adapter/   FrameTransport: el color por SharedTextures, profundidad y vectores por SharedBuffers, los dos sobre SharedHeap
   xefg/                  XeFG, sobre dlssg-to-xefg
   dxgi/                  GameSwapChain, GameBuffers, LatencyCredits, SecondGpuOutput, FramePresenter
 plugin/       exports (facade), swapchain_request, generation_inputs, assembly

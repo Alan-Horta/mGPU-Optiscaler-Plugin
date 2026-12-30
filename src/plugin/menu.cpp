@@ -201,7 +201,10 @@ extern "C" __declspec(dllexport) void OptiFgSetGeneratedFrames(uint32_t count) {
 
 // Opcional, parche 0006: OptiScaler no recrea el contexto cuando el juego la cambia. Aquí no se usa: a
 // dlssg-to-xefg no se le pasa, y la red normal de XeFG da lo mismo con cualquier cámara (GetProjectionMatrix).
-extern "C" __declspec(dllexport) uint32_t OptiFgUnusedCreateFlags() { return FFX_FRAMEGENERATION_ENABLE_DEPTH_INFINITE; }
+// Async tampoco: no hay nada que activar, generar ya va en otra GPU. Con eso OptiScaler esconde la casilla (parche 0007).
+extern "C" __declspec(dllexport) uint32_t OptiFgUnusedCreateFlags() {
+    return FFX_FRAMEGENERATION_ENABLE_DEPTH_INFINITE | FFX_FRAMEGENERATION_ENABLE_ASYNC_WORKLOAD_SUPPORT;
+}
 
 extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, OptiPlugin* plugin) {
     if (!api || !plugin) return false;

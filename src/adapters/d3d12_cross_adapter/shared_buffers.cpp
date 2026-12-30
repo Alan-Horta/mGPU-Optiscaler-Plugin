@@ -1,7 +1,6 @@
 #include "adapters/d3d12_cross_adapter/shared_buffers.h"
 
 #include "adapters/d3d12/data_formats.h"
-#include "adapters/d3d12_cross_adapter/shared_textures.h"
 
 namespace {
 
@@ -25,15 +24,10 @@ UINT BufferImage::rowPitch() const { return static_cast<UINT>(alignUp(UINT64{siz
 UINT64 BufferImage::end() const { return alignUp(offset + UINT64{rowPitch()} * size.height, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT); }
 
 SharedBuffers::SharedBuffers(ID3D12Device* game, ID3D12Device* output, UINT64 bytes, std::size_t slots)
-    : bytes_(alignUp(bytes, D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT)), buffers_(slots) {
+    : bytes_(alignUp(bytes, D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT)),
+      heap_(game, output, bytes_ * slots, D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT),
+      buffers_(slots) {
     const UINT64 stride = bytes_;
-    D3D12_HEAP_DESC hd{};
-    hd.SizeInBytes = stride * slots;
-    hd.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
-    hd.Flags = D3D12_HEAP_FLAG_SHARED | D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER;  // con ALLOW_ONLY_BUFFERS, CreateHeap da E_INVALIDARG
-    HR(game->CreateHeap(&hd, IID_PPV_ARGS(&heapOnGame_)));
-    openOnOther(game, heapOnGame_.Get(), output, IID_PPV_ARGS(&heapOnOutput_));
-
     D3D12_RESOURCE_DESC rd{};
     rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
     rd.Width = stride;
@@ -43,8 +37,8 @@ SharedBuffers::SharedBuffers(ID3D12Device* game, ID3D12Device* output, UINT64 by
     rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER;
     for (std::size_t i = 0; i < slots; ++i) {
         Pair& b = buffers_[i];
-        HR(game->CreatePlacedResource(heapOnGame_.Get(), stride * i, &rd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&b.onGame)));
-        HR(output->CreatePlacedResource(heapOnOutput_.Get(), stride * i, &rd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&b.onOutput)));
+        HR(game->CreatePlacedResource(heap_.onGame(), stride * i, &rd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&b.onGame)));
+        HR(output->CreatePlacedResource(heap_.onOutput(), stride * i, &rd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&b.onOutput)));
     }
 }
 

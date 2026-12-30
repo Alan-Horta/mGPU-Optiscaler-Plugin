@@ -1,0 +1,76 @@
+From 03e6f6937608a3e2dc50e136e4b987d758037707 Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 10:14:47 -0600
+Subject: [PATCH] Hide Allow Async for a custom FSR FG provider that doesn't
+ use it
+
+The provider says so with the async bit in OptiFgUnusedCreateFlags. Without it, the menu is the same as before.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/menu/menu_common.cpp | 29 +++++++++++++++++++----------
+ plugin_sdk/optiscaler_plugin.h  |  1 +
+ 2 files changed, 20 insertions(+), 10 deletions(-)
+
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index 9d67f8e..2dfdbad 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -5930,23 +5930,32 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
+             RenderFGModeSlider(ctx, "Frame Gen##fsrfg", maxCount,
+                                maxCount > 1 ? &config->FSRFGInterpolationCount : nullptr, nullptr, maxCount > 1);
+ 
+-            bool fgAsync = config->FGAsync.value_or_default();
+-            if (ImGui::Checkbox("Allow Async", &fgAsync))
+-            {
+-                config->FGAsync = fgAsync;
++            // A custom FG can say that it makes no use of async
++            const auto customFgDx12 = state.currentVkFG == nullptr ? FfxApiProxy::ActiveCustomFgDx12() : nullptr;
++            const bool showAsync = customFgDx12 == nullptr || (customFgDx12->unusedCreateFlags &
++                                                               FFX_FRAMEGENERATION_ENABLE_ASYNC_WORKLOAD_SUPPORT) == 0;
+ 
+-                if (config->IsFGEnabled())
++            if (showAsync)
++            {
++                bool fgAsync = config->FGAsync.value_or_default();
++                if (ImGui::Checkbox("Allow Async", &fgAsync))
+                 {
+-                    state.fgChanged = true;
+-                    state.scChanged = true;
+-                    LOG_DEBUG("Async set FGChanged");
++                    config->FGAsync = fgAsync;
++
++                    if (config->IsFGEnabled())
++                    {
++                        state.fgChanged = true;
++                        state.scChanged = true;
++                        LOG_DEBUG("Async set FGChanged");
++                    }
+                 }
++                ShowTooltip("Enable Async for better FG performance\nMight cause crashes, especially with HUD Fix!");
+             }
+-            ShowTooltip("Enable Async for better FG performance\nMight cause crashes, especially with HUD Fix!");
+ 
+             if (state.amdFlipMeterCreated)
+             {
+-                ImGui::SameLine(0.0f, 16.0f);
++                if (showAsync)
++                    ImGui::SameLine(0.0f, 16.0f);
+ 
+                 bool disableFlipMetering = config->FSRFGDisableFlipMetering.value_or_default();
+                 if (ImGui::Checkbox("Disable HW Flip Metering", &disableFlipMetering))
+diff --git a/plugin_sdk/optiscaler_plugin.h b/plugin_sdk/optiscaler_plugin.h
+index de94b51..8851e9d 100644
+--- a/plugin_sdk/optiscaler_plugin.h
++++ b/plugin_sdk/optiscaler_plugin.h
+@@ -205,6 +205,7 @@ extern "C"
+     // Optional export of a custom ffx_fg dll: the FFX_FRAMEGENERATION_ENABLE_* creation flags it makes no use of, ORed.
+     // FFX only takes those flags with a new context, so when the game changes one OptiScaler recreates it and pauses
+     // for some frames. Not for the ones returned here: the context keeps the flags it was created with.
++    // With ..._ENABLE_ASYNC_WORKLOAD_SUPPORT the menu also hides "Allow Async".
+ #define OPTI_FG_UNUSED_CREATE_FLAGS_NAME "OptiFgUnusedCreateFlags"
+     typedef uint32_t (*PFN_OptiFgUnusedCreateFlags)(void);
+ 
+-- 
+2.39.2.windows.1
+

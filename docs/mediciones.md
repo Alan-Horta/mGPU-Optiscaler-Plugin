@@ -699,3 +699,28 @@ Las dos opciones son para una sola GPU: que el juego no espere mientras se gener
 | 2x, Async encendido | 78.1 y 77.6 | 154.9 y 154.2 |
 
 Generar le cuesta a la 3080 cerca de 0.9 ms por frame (7 %). **Supuesto:** son las copias para cruzar los datos, que el overlap no quita.
+
+## Lo que generar le quita a la 3080 (2026-12-30)
+Corrige el "7 %" de la sección anterior y su supuesto. `juego.exe`, 3440x1440, 10 bits, sin límite, con una carga de shaders de 12 ms (`--shader`, nueva) en vez de puras copias.
+
+**Causa, medida con marcas de tiempo dentro del frame:** mientras la cola de copia manda la imagen fuera de la tarjeta, la 3080 trabaja más lento. La primera parte del frame pasa de 1.49 a 1.92 ms y las otras siete no cambian. Pasa también sin el plugin, con una copia cualquiera a memoria del sistema. No influyen la prioridad, el tipo de cola, el formato ni partir la copia.
+
+**No pasa** si la memoria la reserva el proceso y D3D12 la abre por su dirección (`OpenExistingHeapFromAddress`). Por qué, no se sabe: es cosa del driver.
+
+| Plugin directo, ms por frame | 1.ª corrida | 2.ª |
+|---|---|---|
+| Sin generar | 11.81 | 11.86 |
+| 0.9.2 | 12.39 | 12.41 |
+| 0.9.3 | 11.90 | 11.90 |
+
+| Con OptiScaler, ya en ritmo estable | Frames reales en 10 s |
+|---|---|
+| Sin generar | 839 |
+| 0.9.2 | 804 (-4 %) |
+| 0.9.3 | 843 (igual, dentro del ruido) |
+
+La segunda tabla es de una corrida por caso. Contando el arranque, 7 s: 84.2 fps sin generar, 77.8 con 0.9.2 y 81.0 con 0.9.3 (media de tres). Cruzar tarda lo mismo que antes y las imágenes llegan idénticas bit a bit.
+
+**Por qué no se notó antes:** estaba medido (0.55 ms en el prototipo; 69.5 a 66.4 fps con los limitadores), pero no se destacó. Casi todas las pruebas iban con límite de fps, donde no se ve. El 7 % salía inflado por la carga de copias y por contar el arranque.
+
+**Falta:** medirlo en un juego.

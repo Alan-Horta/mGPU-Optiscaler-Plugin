@@ -18,6 +18,8 @@ Qué aguanta la combinación RTX 3080 + RX 6600 a 3440x1440. El detalle de cada 
 | Generar en la 6600 | 7.4 ms por frame generado (medido) | resolución. En 3x, el segundo cuesta 4.25 ms |
 | Cruzar de una GPU a la otra | 6.15 ms por frame real (medido) | resolución, formato y fps reales; no con 3x |
 
+Generar casi no le quita a la 3080: de 0.04 a 0.09 ms por frame desde la 0.9.3 (antes ~0.55), medido fuera del juego.
+
 Con PCIe más lento que el 4.0 x4 actual, el cruce pesaría más. Sin medir.
 
 ## El monitor

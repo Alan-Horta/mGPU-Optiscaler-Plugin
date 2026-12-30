@@ -1,5 +1,5 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--overlay] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--cpu <ms>] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--overlay] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--shader] [--cpu <ms>] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
@@ -13,10 +13,11 @@
 // --fps limita al juego después de su Present y, con --antes, antes. --salida limita lo que sale a pantalla, como RTSS o el driver.
 // Con --varia cada frame tarda distinto.
 // Con --latencia pinta el número de cada frame y anota cuándo empezó; lector_pantalla.exe lo busca en la pantalla.
-// Con --reflex habla Reflex como un juego; con --boost, en "On + Boost". --carga y --cpu son los milisegundos de trabajo por frame en su GPU y su CPU.
+// Con --reflex habla Reflex como un juego; con --boost, en "On + Boost". --carga y --cpu son los milisegundos de trabajo por frame en su GPU y su CPU. La carga son copias; con --shader, cómputo, más parecido a un juego.
 // Con --overlay se engancha a media corrida un overlay como el de Rockstar, que usa la primera cola que ve trabajar.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
+#include "pruebas/carga_shader.h"
 #include "pruebas/codigo_de_frame.h"
 #include "pruebas/comun.h"
 #include "pruebas/menu_falso.h"
@@ -50,6 +51,7 @@ struct Options {
     int network = 0;  // NetworkDetail
     double fps = 60.0, seconds = 10.0, outputFps = 0;
     double gpuMs = 0, cpuMs = 0;
+    bool shaderLoad = false;
     std::wstring latencyFile;
     bool reflex = false, boost = false;
     bool limitBefore = false, varies = false;
@@ -558,23 +560,34 @@ private:
             d.SampleDesc.Count = 1;
             D3D12_HEAP_PROPERTIES heap{};
             heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-            HR(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, &texture == &load_[0] ? D3D12_RESOURCE_STATE_COPY_SOURCE : D3D12_RESOURCE_STATE_COPY_DEST,
+            const bool from = &texture == &load_[0];
+            if (o_.shaderLoad && !from) d.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            const auto copying = from ? D3D12_RESOURCE_STATE_COPY_SOURCE : D3D12_RESOURCE_STATE_COPY_DEST;
+            const auto computing = from ? D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+            HR(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &d, o_.shaderLoad ? computing : copying,
                                                 nullptr, IID_PPV_ARGS(&texture)));
         }
+        if (o_.shaderLoad) shaderLoad_.create(device_.Get(), load_[0].Get(), load_[1].Get());
+        const UINT tries = o_.shaderLoad ? 10 : 200;
         double perCopy = 0;
         for (int round = 0; round < 20; ++round) {  // las primeras suben el reloj de la GPU
             HR(allocators_[0]->Reset());
             HR(list_->Reset(allocators_[0].Get(), nullptr));
-            for (int i = 0; i < 200; ++i) list_->CopyResource(load_[1].Get(), load_[0].Get());
+            addLoad(tries);
             HR(list_->Close());
             ID3D12CommandList* lists[] = {list_.Get()};
             const auto start = Clock::now();
             queue_->ExecuteCommandLists(1, lists);
             idle();
-            perCopy = std::chrono::duration<double, std::milli>(Clock::now() - start).count() / 200;
+            perCopy = std::chrono::duration<double, std::milli>(Clock::now() - start).count() / tries;
         }
         copies_ = static_cast<UINT>(o_.gpuMs / perCopy);
-        std::printf("carga de %.1f ms: %u copias de %.3f ms\n", o_.gpuMs, copies_, perCopy);
+        std::printf("carga de %.1f ms: %u pasadas de %.3f ms\n", o_.gpuMs, copies_, perCopy);
+    }
+
+    void addLoad(UINT times) {
+        if (o_.shaderLoad) return shaderLoad_.record(list_.Get(), times);
+        for (UINT i = 0; i < times; ++i) list_->CopyResource(load_[1].Get(), load_[0].Get());
     }
 
     void draw(double t) {
@@ -608,7 +621,7 @@ private:
             list_->ClearRenderTargetView(rtv, black, 1, &area);
             list_->ClearRenderTargetView(rtv, white, static_cast<UINT>(cells.size()), cells.data());
         }
-        for (UINT i = 0; i < copies_; ++i) list_->CopyResource(load_[1].Get(), load_[0].Get());
+        if (copies_) addLoad(copies_);
         const auto out = transition(target.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
         list_->ResourceBarrier(1, &out);
         HR(list_->Close());
@@ -650,6 +663,7 @@ private:
     std::vector<LONGLONG> started_;
     ComPtr<ID3D12Resource> load_[2];
     UINT copies_ = 0;
+    ShaderLoad shaderLoad_;
 };
 
 }  // namespace
@@ -677,6 +691,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--boost") o.reflex = o.boost = true;
         else if (a == L"--latencia" && i + 1 < argc) o.latencyFile = argv[++i];
         else if (a == L"--carga" && i + 1 < argc) o.gpuMs = std::wcstod(argv[++i], nullptr);
+        else if (a == L"--shader") o.shaderLoad = true;
         else if (a == L"--cpu" && i + 1 < argc) o.cpuMs = std::wcstod(argv[++i], nullptr);
         else if (a == L"--varia") o.varies = true;
         else if (a == L"--antes") o.limitBefore = true;
