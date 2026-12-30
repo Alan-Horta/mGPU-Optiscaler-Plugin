@@ -49,7 +49,7 @@ struct Options {
     double fps = 60.0, seconds = 10.0, outputFps = 0;
     double gpuMs = 0, cpuMs = 0;
     std::wstring latencyFile;
-    bool reflex = false, boost = false;
+    bool reflex = false, boost = false, sleepsLate = false;
     bool limitBefore = false, varies = false;
 };
 
@@ -200,8 +200,9 @@ private:
                 else resize(s % 2 ? 1024 : width_, s % 2 ? 576 : height_);
             }
             if (waitable_ && WaitForSingleObject(waitable_, 1000) != WAIT_OBJECT_0) ++timeouts_;
-            reflex_.sleep();
+            if (!o_.sleepsLate) reflex_.sleep();
             beginFrame();
+            if (o_.sleepsLate) reflex_.sleep();
             draw(t);
             if (o_.inputs) sendInputs(static_cast<UINT>(t));
             shownBar_ = bar_;
@@ -667,6 +668,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--menu") o.menu = true;
         else if (a == L"--reflex") o.reflex = true;
         else if (a == L"--boost") o.reflex = o.boost = true;
+        else if (a == L"--duerme-tarde") o.reflex = o.sleepsLate = true;  // como FFXVI: espera a Reflex ya simulado el frame
         else if (a == L"--latencia" && i + 1 < argc) o.latencyFile = argv[++i];
         else if (a == L"--carga" && i + 1 < argc) o.gpuMs = std::wcstod(argv[++i], nullptr);
         else if (a == L"--cpu" && i + 1 < argc) o.cpuMs = std::wcstod(argv[++i], nullptr);

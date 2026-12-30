@@ -641,3 +641,6 @@ SDR de 8 bits, 3440x1440, datos de 1720x720, 10 minutos. Del registro del plugin
 | 6x | 22.2 | 6.9 | 44.0 | 18.9 | 69.8 |
 
 En 6x la espera del límite cae dentro de `RenderSubmit`, después de simular. En Requiem cae antes: 13.6 ms antes del Present en 6x, contra 51 aquí.
+
+### Esperar a Reflex antes de simular (2026-12-29)
+Fuera del juego, 3440x1440, 10 bits, por OptiScaler. Tabla en `docs/tareas/022-esperar-antes-de-simular.md`. En un juego que espera tarde, como FFXVI, mover la espera baja de 125.8 a 85.9 ms en 6x y de 59.1 a 44.1 en 2x, con los mismos fps. Falta FFXVI.
