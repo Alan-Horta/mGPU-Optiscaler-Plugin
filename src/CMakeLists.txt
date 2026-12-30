@@ -5,10 +5,27 @@ project(mgpu_xefg LANGUAGES CXX)
 set(OPTI "${CMAKE_SOURCE_DIR}/../../optiscaler" CACHE PATH "Carpeta de OptiScaler")
 set(FFX "${OPTI}/external/FidelityFX-SDK/ffx-api/include/ffx_api")
 
-# El generador de dlssg-to-xefg (FakeMichau, GPL-3.0), sin modificar. Fuera: su entrada NGX y su registro.
+# El generador de dlssg-to-xefg (FakeMichau, GPL-3.0). Fuera: su entrada NGX y su registro. Su carpeta no se toca:
+# los cambios, para poder generar después del frame real, se hacen en una copia, al configurar.
 set(FAKE "${CMAKE_SOURCE_DIR}/../terceros/dlssg-to-xefg")
 file(GLOB GENERADOR "${FAKE}/src/*.cpp")
 list(FILTER GENERADOR EXCLUDE REGEX "/(Exports|Log)\\.cpp$")
+function(cambiar archivo antes despues)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FAKE}/src/${archivo}")
+    file(READ "${FAKE}/src/${archivo}" fuente)
+    string(FIND "${fuente}" "${antes}" donde)
+    if(donde EQUAL -1)
+        message(FATAL_ERROR "${archivo} de dlssg-to-xefg cambió: revisar qué hace ahora en lugar de: ${antes}")
+    endif()
+    string(REPLACE "${antes}" "${despues}" fuente "${fuente}")
+    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generado/${archivo}" CONTENT "${fuente}" @ONLY)
+    list(REMOVE_ITEM GENERADOR "${FAKE}/src/${archivo}")
+    set(GENERADOR ${GENERADOR} "${CMAKE_BINARY_DIR}/generado/${archivo}" PARENT_SCOPE)
+endfunction()
+# El momento a generar: 0 es el real anterior y 1 el actual. De 1 a 2 cae después.
+cambiar(FrameGenerator.cpp "time > 0.0f && time < 1.0f && XeFG::SupportsTime()" "time > 0.0f && time < 2.0f && XeFG::SupportsTime()")
+# Que diga si de verdad se puede elegir, no solo si se encontró dónde: si no, saldrían imágenes de antes del real.
+cambiar(XeFG.cpp "bool XeFG::SupportsTime() { return timeSite != nullptr; }" "bool XeFG::SupportsTime() { return PatchTime(); }")
 add_library(xefg STATIC ${GENERADOR} adapters/xefg/registro.cpp adapters/xefg/reporte.cpp adapters/xefg/sin_vulkan.cpp)
 target_include_directories(xefg SYSTEM PUBLIC "${FAKE}/src" "${FAKE}/third_party/Vulkan-Headers/include" "${FAKE}/third_party/dxil-spirv")
 target_include_directories(xefg PRIVATE "${CMAKE_SOURCE_DIR}")
@@ -33,6 +50,7 @@ set(CRUCE
     adapters/d3d12/gpu_work.cpp
     adapters/d3d12/output_frames.cpp
     adapters/d3d12_cross_adapter/frame_transport.cpp
+    adapters/d3d12_cross_adapter/shared_buffers.cpp
     adapters/d3d12_cross_adapter/shared_textures.cpp
 )
 set(GENERACION

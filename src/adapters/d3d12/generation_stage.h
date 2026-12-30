@@ -16,23 +16,27 @@ public:
     GenerationStage(std::shared_ptr<OutputFrames> frames, std::size_t count, InterpolatorFactory factory);
     ~GenerationStage() override;
 
-    unsigned prepare(std::size_t frame, const FrameInputs* inputs, bool follows, unsigned wanted, std::uint64_t value) override;
+    Generation prepare(std::size_t frame, const FrameInputs* inputs, bool follows, Generation wanted, std::uint64_t value) override;
+    std::uint64_t received() const override { return completed(frames_->received()); }
     std::uint64_t ready() const override { return (completed(frames_->ready()) + kMaxGenerated - 1) / kMaxGenerated; }
     std::uint64_t finished() const override { return completed(frames_->ready()) / kMaxGenerated; }
-    bool isReady(std::uint64_t value, unsigned image) const override { return completed(frames_->ready()) >= signalOf(value, image); }
-    void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) override {
-        HR(frames_->ready()->SetEventOnCompletion(signalOf(value, image), event));
+    bool isReady(std::uint64_t value, unsigned image) const override {
+        return image == kRealImage ? received() >= value : completed(frames_->ready()) >= signalOf(value, image);
     }
+    void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) override {
+        if (image == kRealImage) HR(frames_->received()->SetEventOnCompletion(value, event));
+        else HR(frames_->ready()->SetEventOnCompletion(signalOf(value, image), event));
+    }
+    void notifyWhenFinished(std::uint64_t value, HANDLE event) override { HR(frames_->ready()->SetEventOnCompletion(lastSignalOf(value), event)); }
     double workMs(std::size_t frame) const override;
     void drain() override;
 
 private:
     enum class State { Idle, Creating, Ready, Failed };
-    // Cada frame tiene kMaxGenerated valores del fence ready, uno por imagen. Al terminar se señala siempre el
+    // Cada frame tiene kMaxGenerated valores del fence ready, uno por imagen generada. Al terminar se señala siempre el
     // último: si se generaron menos, cubre los que sobran.
-    static std::uint64_t signalOf(std::uint64_t value, unsigned image) {
-        return image == kRealImage ? value * kMaxGenerated : (value - 1) * kMaxGenerated + image;
-    }
+    static std::uint64_t signalOf(std::uint64_t value, unsigned generated) { return (value - 1) * kMaxGenerated + generated; }
+    static std::uint64_t lastSignalOf(std::uint64_t value) { return value * kMaxGenerated; }
     bool canRecord(const FrameInputs& inputs);
     void create(FrameInputs inputs);
 
@@ -48,6 +52,7 @@ private:
     std::atomic<State> state_ = State::Idle;
     // Del hilo que lo crea hasta que state_ pasa a Ready; después, del que genera.
     std::unique_ptr<Interpolator> interpolator_;
+    bool canGoAhead_ = false;
     std::thread creates_;
     bool hasPrevious_ = false;
 };

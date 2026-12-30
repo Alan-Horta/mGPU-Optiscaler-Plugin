@@ -17,8 +17,9 @@ struct OptiPlugin {};
 class FakeMenu {
 public:
     enum class Mode { Settings, SpeedTest, LimitTest, Still };
-    void load(HMODULE dll, Mode mode, int multiplier) {
+    void load(HMODULE dll, Mode mode, int multiplier, bool lowLatency) {
         saved_["Multiplier"] = multiplier;
+        saved_["LowLatency"] = lowLatency;
         const auto init = reinterpret_cast<PFN_OptiPluginInit>(reinterpret_cast<void*>(GetProcAddress(dll, OPTI_PLUGIN_INIT_NAME)));
         if (!init) throw std::runtime_error("el plugin no exporta " OPTI_PLUGIN_INIT_NAME);
         if (mode == Mode::Settings) actions_ = settings();
@@ -65,7 +66,7 @@ private:
         int value;
     };
     static std::vector<Action> settings() {
-        return {{"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Variant", 0},      {"Variant", 2},           {"Variant", 1},          {"Quality tweaks", 0},   {"Quality tweaks", 1}, {"Performance tweaks", 0},
+        return {{"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Low latency", 1}, {"Low latency", 0}, {"Low latency", 1}, {"Variant", 0},      {"Variant", 2},           {"Variant", 1},          {"Quality tweaks", 0},   {"Quality tweaks", 1}, {"Performance tweaks", 0},
                 {"Performance tweaks", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100}, {"Show", 1}, {"Show", 0},           {"Debug lines", 1},
                 {"Debug lines", 0}};
     }
@@ -108,7 +109,7 @@ private:
             return true;
         };
         a.IsMenuOpen = [] { return true; };
-        a.GetBool = [](OptiPlugin*, const char*, bool byDefault) { return byDefault; };
+        a.GetBool = [](OptiPlugin*, const char* key, bool byDefault) { return saved_.contains(key) ? saved_[key] != 0 : byDefault; };
         a.GetInt = [](OptiPlugin*, const char* key, int32_t byDefault) { return saved_.contains(key) ? saved_[key] : byDefault; };
         a.SetBool = [](OptiPlugin*, const char* key, bool v) { saved_[key] = v; };
         a.SetInt = [](OptiPlugin*, const char* key, int32_t v) { saved_[key] = v; };

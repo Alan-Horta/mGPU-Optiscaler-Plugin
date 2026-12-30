@@ -1,8 +1,8 @@
-// Cuándo mostrar los frames generados y el real para que todos queden a la misma distancia.
+// Cuándo mostrar las imágenes de cada frame, los generados y el real, para que todas queden a la misma distancia.
 // C++ puro: los tiempos entran y salen en milisegundos.
 //
-// La distancia entre frames del juego se reparte en pasos iguales: dos en 2x, tres en 3x, seis en 6x. El primer generado
-// va un paso después del último real, y así hasta el real siguiente. Se deja un margen para que un frame que tarda un poco más no llegue tarde;
+// La distancia entre frames del juego se reparte en pasos iguales: dos en 2x, tres en 3x, seis en 6x. La primera imagen
+// de un frame va un paso después de la última del anterior. No importa si el real sale al final o al principio. Se deja un margen para que un frame que tarda un poco más no llegue tarde;
 // el margen crece con la variación que se mida y se corrige despacio, sin saltos.
 #pragma once
 
@@ -10,12 +10,13 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 class PacingPolicy {
 public:
     struct Plan {
-        double generatedAt = 0;  // el primero; los demás, cada step
-        double step = 0, realAt = 0;
+        double firstAt = 0;  // la primera imagen; las demás, cada step
+        double step = 0, lastAt = 0;
     };
 
     // Con cada frame, se genere o no: cuándo lo entregó el juego y qué número le toca. Los que se
@@ -31,16 +32,18 @@ public:
         seq_ = seq;
     }
 
-    // Vacío si todavía no se sabe a qué ritmo va el juego. ready: cuándo quedó listo de verdad el primer
-    // generado, aunque se mire después: de ahí sale cuánta espera sobra. generated: cuántos hay. tail: cuánto
-    // tarda el último en estar listo después del primero; si no cabe en sus pasos, se empieza más tarde.
-    std::optional<Plan> next(double ready, unsigned generated = 1, double tail = 0) {
+    // Vacío si todavía no se sabe a qué ritmo va el juego. ready: cuándo quedó lista de verdad la primera imagen,
+    // aunque se mire después: de ahí sale cuánta espera sobra. generated: cuántas hay además del real. after: cuánto
+    // después de la primera está lista cada una, en el orden en que salen; si alguna no llega a su paso, se empieza más tarde.
+    std::optional<Plan> next(double ready, unsigned generated = 1, std::span<const double> after = {}) {
         if (!interval_ || *interval_ > kSlowest) return std::nullopt;
         const double step = *interval_ / (generated + 1);
-        ready += std::max(0.0, tail - step * (generated - 1));
+        double wait = 0;
+        for (std::size_t i = 0; i < after.size(); ++i) wait = std::max(wait, after[i] - step * static_cast<double>(i));
+        ready += wait;
         double at = ready + margin(step);
-        if (real_ && ready - *real_ < *interval_ * 2) {
-            const double due = *real_ + step;
+        if (last_ && ready - *last_ < *interval_ * 2) {
+            const double due = *last_ + step;
             const double slack = due - ready;
             variation_ += kFollow * (std::abs(slack - slack_.value_or(slack)) - variation_);
             slack_ = slack;
@@ -49,15 +52,18 @@ public:
         } else {
             slack_.reset();
         }
-        real_ = at + step * generated;
-        return Plan{at, step, *real_};
+        last_ = at + step * generated;
+        return Plan{at, step, *last_};
     }
 
     // Cada cuánto entrega el juego; 0 si no se sabe.
     double interval() const { return interval_.value_or(0); }
 
     // El frame anterior no llevó generado: no hay ritmo que continuar.
-    void restart() { real_.reset(); }
+    void restart() { last_.reset(); }
+    // La primera imagen ya no es la misma, el real en vez de un generado o al revés: la espera que sobraba no se compara
+    // con la de antes. El ritmo sigue.
+    void reordered() { slack_.reset(); }
 
 private:
     static constexpr double kFollow = 0.1;    // qué tan rápido sigue los cambios
@@ -67,7 +73,7 @@ private:
 
     double margin(double step) const { return std::clamp(variation_ * 2, 0.5, std::max(0.5, step / 2)); }
 
-    std::optional<double> submitted_, interval_, real_, slack_;
+    std::optional<double> submitted_, interval_, last_, slack_;
     std::uint64_t seq_ = 0;
     double variation_ = 0.5;
 };

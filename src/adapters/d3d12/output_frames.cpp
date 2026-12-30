@@ -6,7 +6,7 @@
 
 OutputFrames::OutputFrames(ID3D12Device* device, DXGI_FORMAT format, ImageSize size, std::size_t count)
     : device_(device), format_(format), size_(size), frames_(count) {
-    for (FrameImages& f : frames_) f.real = createTexture(device, format, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
+    for (FrameImages& f : frames_) f.real = createTexture(device, format, size.width, size.height, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS);
     HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&received_)));
     HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&ready_)));
     HR(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&shown_)));

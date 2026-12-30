@@ -81,7 +81,7 @@ public:
     ~Bench() { stage_->drain(); }
 
     // El frame t, por el mismo camino que en el plugin. Devuelve si hay generado y cuánto tardó.
-    bool step(float t, float speed, ImageSize in, bool follows, unsigned wanted = 1, double* ms = nullptr) {
+    bool step(float t, float speed, ImageSize in, bool follows, Generation wanted = {1}, double* ms = nullptr) {
         const std::size_t f = ++value_ % 3;
         if (!frames_->prepareGeneration(f, in, in)) throw std::runtime_error("sin imágenes para generar");
         const FrameImages& to = (*frames_)[f];
@@ -100,18 +100,18 @@ public:
         inputs.cameraFov = 1;
         inputs.depthInverted = true;
         const double start = nowMs();
-        const unsigned generated = stage_->prepare(f, &inputs, follows, wanted, value_);
-        for (unsigned image = 1; image <= wanted; ++image) {
+        const Generation made = stage_->prepare(f, &inputs, follows, wanted, value_);
+        for (unsigned image = 1; image <= wanted.count; ++image) {
             stage_->notifyWhenReady(value_, image, nullptr);
             if (ms) ms[image - 1] = nowMs() - start;
         }
-        return generated == wanted;
+        return made == wanted;
     }
     // Espera a que el generador esté listo, con frames de verdad que mientras tanto pasan sin generar.
     void warmUp(ImageSize in) {
         const double limit = nowMs() + 20'000;
         double longest = 0, ms = 0;
-        while (!step(0, 1, in, true, 1, &ms)) {
+        while (!step(0, 1, in, true, {1}, &ms)) {
             longest = std::max(longest, ms);
             if (nowMs() > limit) throw std::runtime_error("el generador no quedó listo: ver mgpu-xefg.log");
         }
@@ -271,13 +271,13 @@ Point object(const Image& i) {
 
 // first: resolución del primer frame, si el juego la cambia sin cortar.
 bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize first = {}, unsigned wanted = 1) {
-    b.step(0, speed, first.width ? first : in, false, wanted);
+    b.step(0, speed, first.width ? first : in, false, {wanted});
     Image before = b.real();
     double worstGood = 99, bestRepeat = 0, worstError = 0;
     bool all = true;
     for (int n = 1; n <= 5; ++n) {
         const float t = static_cast<float>(n);
-        all = b.step(t, speed, in, true, wanted) && all;
+        all = b.step(t, speed, in, true, {wanted}) && all;
         const Image now = b.real();
         for (unsigned image = 1; image <= wanted; ++image) {
             const float when = t - 1 + static_cast<float>(image) / static_cast<float>(wanted + 1);
@@ -297,12 +297,37 @@ bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize fi
     return ok;
 }
 
+// Adelantando: lo generado va después del real. Se compara con repetir ese real, que es lo que se vería sin generar.
+// Se admiten los errores que ya se le conocen (docs/analisis/latencia.md); lo que se vigila es que vaya hacia adelante.
+bool compareAhead(Bench& b, unsigned wanted) {
+    b.step(0, 1, {1720, 720}, false, {wanted, true});
+    double worst = 99, gain = 99, error = 0;
+    bool all = true;
+    for (int n = 1; n <= 3; ++n) {
+        const float t = static_cast<float>(n);
+        all = b.step(t, 1, {1720, 720}, true, {wanted, true}) && all;
+        const Image now = b.real();
+        for (unsigned image = 1; image <= wanted; ++image) {
+            const Image generated = b.generated(image), truth = b.truth(t + static_cast<float>(image) / static_cast<float>(wanted + 1), 1, {1720, 720});
+            const Point g = object(generated), c = object(truth);
+            const double good = psnr(generated, truth);
+            worst = std::min(worst, good);
+            gain = std::min(gain, good - psnr(now, truth));
+            error = std::max(error, std::hypot(g.x - c.x, g.y - c.y));
+        }
+    }
+    const bool ok = all && worst > 32 && gain > -1 && error < 15;
+    std::printf("%s  adelantando en %ux: generado %.1f dB, %.1f más que repetir el real, objeto a %.1f px de su sitio\n", ok ? "bien" : "MAL ", wanted + 1, worst,
+                gain, error);
+    return ok;
+}
+
 void measure(Bench& b) {
     for (unsigned wanted = 1; wanted <= kMaxGenerated; ++wanted) {
         std::vector<double> times[kMaxGenerated];
         for (int i = 0; i < 100; ++i) {
             double ms[kMaxGenerated]{};
-            b.step(static_cast<float>(i) / 10, 1, {1720, 720}, i > 0, wanted, ms);
+            b.step(static_cast<float>(i) / 10, 1, {1720, 720}, i > 0, {wanted}, ms);
             for (unsigned k = 0; k < wanted; ++k) times[k].push_back(ms[k]);
         }
         std::printf("      %ux:", wanted + 1);
@@ -335,6 +360,8 @@ int main(int argc, char** argv) {
                 ok = compare(b, name.c_str(), {1720, 720}, 1, {}, wanted) && ok;
                 if (wanted == 2 || wanted == kMaxGenerated) ok = compare(b, (name + ", movimiento rápido").c_str(), {1720, 720}, 2.5f, {}, wanted) && ok;
             }
+            for (unsigned wanted : {1u, 3u, 5u}) ok = compareAhead(b, wanted) && ok;
+            ok = compare(b, "interpolando otra vez", {1720, 720}, 1) && ok;
             measure(b);
         }
         std::printf(ok ? "todo bien\n" : "FALLÓ\n");

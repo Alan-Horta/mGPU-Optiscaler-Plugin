@@ -32,11 +32,11 @@ Result simulate(int frames, int skip, const std::function<double(int)>& interval
         const auto plan = policy.next(submitted + work(n));
         if (!plan) continue;
         if (n > skip) {
-            gaps.push_back(plan->generatedAt - shown);
-            gaps.push_back(plan->realAt - plan->generatedAt);
-            latency += plan->realAt - submitted;
+            gaps.push_back(plan->firstAt - shown);
+            gaps.push_back(plan->lastAt - plan->firstAt);
+            latency += plan->lastAt - submitted;
         }
-        shown = plan->realAt;
+        shown = plan->lastAt;
     }
     Result r;
     for (double g : gaps) r.mean += g;
@@ -102,7 +102,7 @@ int main() {
             const double submitted = newest * kInterval;
             policy.observe(submitted, static_cast<std::uint64_t>(newest));
             const auto plan = policy.next(submitted + kWork);
-            free = plan ? std::max(plan->realAt, free) : submitted + kWork;
+            free = plan ? std::max(plan->lastAt, free) : submitted + kWork;
             shown = newest;
         }
         std::printf("      al volver a alcanzar pierde %d de 300\n", lost);
@@ -116,11 +116,11 @@ int main() {
         const auto a = p.next(30);
         p.observe(1000, 3);
         const auto b = p.next(1014);
-        expect(a && b && b->generatedAt >= 1014 && b->generatedAt < 1020, "tras una pausa empieza de nuevo");
+        expect(a && b && b->firstAt >= 1014 && b->firstAt < 1020, "tras una pausa empieza de nuevo");
         p.observe(1016, 4);
         p.restart();
         const auto c = p.next(1030);
-        expect(c && c->generatedAt >= 1030 && c->realAt > c->generatedAt, "y tras un frame sin generar también");
+        expect(c && c->firstAt >= 1030 && c->lastAt > c->firstAt, "y tras un frame sin generar también");
     }
     {
         OverloadDetector d;
@@ -144,17 +144,42 @@ int main() {
         for (int n = 0; n < 400; ++n) {
             const double submitted = n * interval, ready = submitted + 14 + normal(random) * 0.3;
             p.observe(submitted, static_cast<std::uint64_t>(n));
-            const auto plan = p.next(ready, 2, tail);
+            const double after[] = {0, tail, 0};
+            const auto plan = p.next(ready, 2, after);
             if (!plan) continue;
             if (n > 100) {
-                worst = std::max({worst, std::abs(plan->generatedAt - shown - interval / 3), std::abs(plan->realAt - plan->generatedAt - 2 * plan->step)});
-                inTime = inTime && plan->generatedAt + plan->step >= ready + tail;
+                worst = std::max({worst, std::abs(plan->firstAt - shown - interval / 3), std::abs(plan->lastAt - plan->firstAt - 2 * plan->step)});
+                inTime = inTime && plan->firstAt + plan->step >= ready + tail;
             }
-            shown = plan->realAt;
+            shown = plan->lastAt;
         }
         std::printf("      3x a 40 fps: peor diferencia %.2f ms\n", worst);
         expect(worst < 0.5, "3x sale en tres pasos iguales");
         expect(inTime, "y ningún generado se planea antes de estar listo");
+    }
+    {
+        // Extrapolando a 60 fps: el real está listo a los 6 ms y su generado tarda 11 más, que no caben en un paso.
+        // Antes y después, interpolando. El cambio no debe dejar huecos ni hacer que se salgan de su ritmo.
+        PacingPolicy p;
+        const double interval = 1000.0 / 60, step = interval / 2;
+        double shown = 0, worst = 0, latency = 0;
+        bool inTime = true;
+        for (int n = 0; n < 900; ++n) {
+            const bool ahead = n >= 300 && n < 600;
+            const double submitted = n * interval, ready = submitted + (ahead ? 6 : 14);
+            p.observe(submitted, static_cast<std::uint64_t>(n));
+            if (n == 300 || n == 600) p.reordered();
+            const double after[] = {0, ahead ? 11.0 : -8.0};
+            const auto plan = p.next(ready, 1, after);
+            if (!plan) continue;
+            if ((n > 100 && n < 300) || (n > 400 && n < 600) || n > 700) worst = std::max(worst, std::abs(plan->firstAt - shown - step));
+            if (n == 599) latency = plan->firstAt - submitted;
+            if (ahead) inTime = inTime && plan->firstAt + step >= ready + 11;
+            shown = plan->lastAt;
+        }
+        std::printf("      extrapolando: el real sale a los %.1f ms, peor diferencia %.2f\n", latency, worst);
+        expect(worst < 0.1 && inTime, "extrapolar también sale parejo y espera lo justo a su generado");
+        expect(latency > 6 + 11 - step && latency < 6 + 11 - step + 1.5, "sin retener el real de más");
     }
     {
         // Salida de 7 ms por imagen, 4x: el juego quiere 20 ms por frame y necesita 28.

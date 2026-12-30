@@ -1,9 +1,11 @@
 // Los frames que ya están en la GPU que presenta. Cada uno tiene sus imágenes; quién es su dueño lo
 // decide el segundo LatestFrameRing de FramePipeline, con estos fences:
-//   received   lo señala la cola de copia al terminar de traerlo. Desde ahí es de la cola de cómputo.
+//   received   lo señala la cola de copia al terminar de traerlo. Desde ahí nadie escribe el real: lo pueden leer a la
+//              vez la cola de cómputo, para generar, y la que presenta. Por eso se crea para acceso simultáneo.
 //   ready      lo señala la cola de cómputo al terminar cada imagen generada (los valores, en GenerationStage).
-//              Con cada señal, esa imagen es de la cola que presenta; con la última del frame, también el real.
-//   shown      lo señala la cola que presenta cuando ya no lo lee. Desde ahí está libre.
+//              Con cada señal, esa imagen es de la cola que presenta. Con la última, la de cómputo ya no usa el frame.
+//   shown      lo señala la cola que presenta cuando ya no lo lee, y nunca antes de que termine la de cómputo. Desde
+//              ahí está libre.
 // Las imágenes pasan de una cola a otra en COMMON.
 #pragma once
 

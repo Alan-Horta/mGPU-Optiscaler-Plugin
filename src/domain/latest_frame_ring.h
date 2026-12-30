@@ -6,6 +6,7 @@
 //   Pending -> la GPU que lo hace, hasta que "ready" llega a seq; después, nadie: se entrega o se descarta.
 //              Si se entrega antes de que termine (takeNewest con un ready más adelantado que el de acquire),
 //              quien recibe tiene que esperarla.
+//   Dropped -> la GPU que lo hacía: se perdió sin entregarse, pero no se reutiliza hasta que "ready" llega a seq.
 //   Reading -> quien recibe y su GPU, hasta que "released" llega a releaseValue.
 #pragma once
 
@@ -40,6 +41,7 @@ public:
         for (std::size_t i = 0; i < N; ++i) {
             Slot& s = slots_[i];
             if (s.state == State::Reading && released >= s.releaseValue) s.state = State::Free;
+            if (s.state == State::Dropped && ready >= s.seq) s.state = State::Free;
             if (s.state != State::Free) continue;
             s.state = State::Filling;
             return {i, 0};
@@ -79,7 +81,7 @@ public:
         for (std::size_t i = 0; i < N; ++i) {
             if (i == *newest || !isReady(slots_[i], ready)) continue;
             onLost(slots_[i].payload);
-            slots_[i].state = State::Free;
+            slots_[i].state = State::Dropped;  // el ready de aquí puede ir adelantado: lo libera acquire(), con el suyo
             ++taken.dropped;
         }
         slots_[*newest].state = State::Reading;
@@ -121,7 +123,7 @@ public:
     }
 
 private:
-    enum class State { Free, Filling, Pending, Reading };
+    enum class State { Free, Filling, Pending, Dropped, Reading };
     struct Slot {
         State state = State::Free;
         std::uint64_t seq = 0;

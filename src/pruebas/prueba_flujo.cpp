@@ -38,6 +38,7 @@ struct Record {
     std::vector<UINT64> shown;      // reales
     std::vector<UINT64> generated;  // el que va antes de cada uno
     std::vector<double> times;      // de todos, en orden
+    std::vector<std::pair<UINT64, unsigned>> order;  // igual: qué frame y qué imagen
     UINT64 frames[FramePipeline::kFrames] = {};
     std::atomic<int> drains = 0;
     std::atomic<bool> refuse = false;
@@ -45,10 +46,13 @@ struct Record {
     PresentMode mode;
     std::atomic<UINT64> heldUntil = 0;
     std::atomic<unsigned> consumed = 0, early = 0, wanted = 1;
+    std::atomic<bool> ahead = false;
     // El fence del generador falso: kMaxGenerated valores por frame.
     std::atomic<UINT64> values[FramePipeline::kFrames] = {}, signal = 0;
-    static UINT64 signalOf(UINT64 value, unsigned image) { return image == kRealImage ? value * kMaxGenerated : (value - 1) * kMaxGenerated + image; }
-    bool finished(std::size_t frame, unsigned image) const { return signal >= signalOf(values[frame], image); }
+    static UINT64 signalOf(UINT64 value, unsigned image) { return (value - 1) * kMaxGenerated + image; }
+    static UINT64 lastSignalOf(UINT64 value) { return value * kMaxGenerated; }
+    bool finished(std::size_t frame) const { return signal >= lastSignalOf(values[frame]); }
+    bool ready(std::size_t frame, unsigned image) const { return image == kRealImage || signal >= signalOf(values[frame], image); }
 
     std::size_t count() {
         std::lock_guard lock(mutex);
@@ -77,7 +81,7 @@ public:
     bool receive(std::size_t slot, std::uint64_t, std::size_t frame, std::uint64_t value) override {
         std::lock_guard lock(r_.mutex);
         // El frame se reescribe: nadie debe estar leyéndolo.
-        if (r_.values[frame] && !r_.finished(frame, kRealImage)) ++r_.early;
+        if (r_.values[frame] && !r_.finished(frame)) ++r_.early;
         r_.frames[frame] = frames_[slot];
         released_ = value;
         return true;
@@ -111,31 +115,40 @@ public:
         SetEvent(stop_.get());
         worker_.join();
     }
-    unsigned prepare(std::size_t frame, const FrameInputs* inputs, bool follows, unsigned wanted, std::uint64_t value) override {
-        const unsigned generated = inputs && follows ? wanted : 0;
+    Generation prepare(std::size_t frame, const FrameInputs* inputs, bool follows, Generation asked, std::uint64_t value) override {
+        const unsigned wanted = asked.count, generated = inputs && follows ? wanted : 0;
         r_.values[frame] = value;
         std::lock_guard lock(mutex_);
+        received_ = value;
+        std::erase_if(waitingReal_, [&](const auto& w) { return w.first <= value && SetEvent(w.second); });
         // Sin par también trabaja, y lee el frame hasta terminar.
         const unsigned images = inputs && (generated || wanted > 1) ? wanted : 0;
         if (images && ms > 0) {
             // Uno a la vez, como la GPU.
             for (unsigned image = 1; image <= images; ++image) {
                 lastEnd_ = std::max(lastEnd_, nowMs()) + ms;
-                jobs_.push_back({image < images ? signalOf(value, image) : signalOf(value, kMaxGenerated), lastEnd_});
+                jobs_.push_back({image < images ? signalOf(value, image) : Record::lastSignalOf(value), lastEnd_});
             }
             SetEvent(wake_.get());
         } else {
-            finish(signalOf(value, kMaxGenerated));
+            finish(Record::lastSignalOf(value));
         }
-        return generated;
+        return generated ? asked : Generation{};
     }
+    std::uint64_t received() const override { return received_; }
     std::uint64_t ready() const override { return (ready_ + kMaxGenerated - 1) / kMaxGenerated; }
     std::uint64_t finished() const override { return ready_ / kMaxGenerated; }
-    bool isReady(std::uint64_t value, unsigned image) const override { return ready_ >= signalOf(value, image); }
+    bool isReady(std::uint64_t value, unsigned image) const override { return image == kRealImage ? received_ >= value : ready_ >= signalOf(value, image); }
     void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) override {
         std::lock_guard lock(mutex_);
         if (isReady(value, image)) SetEvent(event);
+        else if (image == kRealImage) waitingReal_.push_back({value, event});
         else waiting_.push_back({signalOf(value, image), event});
+    }
+    void notifyWhenFinished(std::uint64_t value, HANDLE event) override {
+        std::lock_guard lock(mutex_);
+        if (finished() >= value) SetEvent(event);
+        else waiting_.push_back({Record::lastSignalOf(value), event});
     }
     double workMs(std::size_t) const override { return ms; }
     void drain() override { ++r_.drains; }
@@ -168,9 +181,9 @@ private:
     Record& r_;
     std::mutex mutex_;
     std::vector<std::pair<std::uint64_t, double>> jobs_;
-    std::vector<std::pair<std::uint64_t, HANDLE>> waiting_;
+    std::vector<std::pair<std::uint64_t, HANDLE>> waiting_, waitingReal_;
     double lastEnd_ = 0;
-    std::atomic<std::uint64_t> ready_ = 0;
+    std::atomic<std::uint64_t> ready_ = 0, received_ = 0;
     const PreciseTimer timer_;
     const Handle stop_ = makeEvent(true), wake_ = makeEvent(false);
     std::thread worker_;
@@ -190,9 +203,10 @@ public:
         if (r_.refuse) return false;
         check(r_.answer, "Present falso");
         // Con una GPU de verdad sería leer una imagen a medio hacer.
-        if (!r_.finished(frame, image)) ++r_.early;
+        if (!r_.ready(frame, image)) ++r_.early;
         (image == kRealImage ? r_.shown : r_.generated).push_back(r_.frames[frame]);
         r_.times.push_back(nowMs());
+        r_.order.push_back({r_.frames[frame], image});
         return true;
     }
     void release(std::uint64_t value) override { released_ = value; }
@@ -211,7 +225,7 @@ struct Bench {
         transport = t.get();
         auto g = std::make_unique<FakeGenerator>(record);
         generator = g.get();
-        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get()), [this] { return test.wanted(record.wanted); }, [this](unsigned n, double ms) { test.observe(n, ms * n); }, {}};
+        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get()), [this] { return Generation{test.wanted(record.wanted), record.ahead}; }, [this](unsigned n, double ms) { test.observe(n, ms * n); }, {}};
         pipeline = std::make_unique<FramePipeline>(std::move(parts), [this](unsigned n) { record.consumed += n; });
     }
     void giveTurns(LONG n) { ReleaseSemaphore(turns.get(), n, nullptr); }
@@ -444,6 +458,70 @@ int main() {
         const double deviation = std::sqrt(squares / static_cast<double>(t.size() - 60));
         std::printf("      %ux a 40 fps: desviación %.2f ms\n", generated + 1, deviation);
         expect(b.record.count() == 60 && b.record.consumed == 60 && b.record.early == 0 && ordered && deviation < 1, "4x o más: completo, en orden y parejo");
+    }
+    // Extrapolando: el real sale antes que sus generados, y casi al llegar.
+    for (unsigned generated : {1u, 3u, 5u}) {
+        Bench b(true);
+        b.generator->ms = 3;
+        b.record.wanted = generated;
+        b.record.ahead = true;
+        b.pipeline->start();
+        b.giveTurns(1000);
+        const PreciseTimer timer;
+        std::vector<double> given;
+        const double start = nowMs() + 1;
+        for (UINT64 seq = 1; seq <= 80; ++seq) {
+            timer.waitUntil(start + static_cast<double>(seq) * 25, nullptr);
+            given.push_back(nowMs());
+            b.play(seq, seq, 0);
+        }
+        soon([&] { return b.record.consumed == 80 && b.record.generated.size() == std::size_t{79} * generated; });
+        std::vector<std::pair<UINT64, unsigned>> right{{1, kRealImage}};
+        for (UINT64 seq = 2; seq <= 80; ++seq)
+            for (unsigned image = 0; image <= generated; ++image) right.push_back({seq, image});
+        double squares = 0, latency = 0;
+        const std::vector<double>& t = b.record.times;
+        const std::size_t each = generated + 1, from = 1 + 39 * each;
+        const bool complete = b.record.order == right && t.size() == right.size();
+        for (std::size_t i = from; complete && i < t.size(); ++i) {
+            squares += std::pow(t[i] - t[i - 1] - 25.0 / static_cast<double>(each), 2);
+            if (right[i].second == kRealImage) latency = std::max(latency, t[i] - given[right[i].first - 1]);
+        }
+        const double deviation = std::sqrt(squares / static_cast<double>(t.size() - from));
+        std::printf("      extrapolando en %ux a 40 fps: desviación %.2f ms, el real sale como mucho a los %.1f ms\n", generated + 1, deviation, latency);
+        expect(complete && b.record.early == 0, "extrapolando sale primero el real y luego sus generados, sin faltar ninguno");
+        expect(deviation < 1 && latency < 5, "a ritmo parejo y sin retener el real");
+    }
+    {
+        // Cambiar de modo a media partida, y que la GPU no alcance: se descarta lo que todavía se está generando.
+        Bench b(true, 20000);
+        b.generator->ms = 4;
+        b.record.wanted = 2;
+        b.pipeline->start();
+        b.giveTurns(20000);
+        for (UINT64 n = 0; n < 6; ++n) {
+            b.record.ahead = n % 2 == 1;
+            b.play(1 + n * 30, 30 + n * 30, 25);
+        }
+        soon([&] { return b.record.consumed == 180; });
+        std::printf("      cambiando de modo cada 30 frames: %zu reales de 180\n", b.record.count());
+        // Al empezar a extrapolar sobra lo que se retenía: se pierde uno o dos por cada vez.
+        expect(b.record.count() >= 174 && b.record.early == 0, "se puede cambiar de modo jugando");
+        b.record.ahead = true;
+        b.generator->ms = 11;
+        b.play(181, 480, 9);
+        const double end = nowMs();
+        soon([&] { return b.record.consumed == 480; });
+        std::printf("      extrapolando sin alcanzar: %zu reales de 300, termina %.0f ms después\n", b.record.count() - 180, nowMs() - end);
+        expect(b.record.early == 0, "sin alcanzar, nunca se reescribe un frame que la GPU aún usa");
+        expect(b.record.consumed == 480 && nowMs() - end < 300, "ni se pierden permisos ni se acumula atraso");
+        for (UINT64 seq = 500; seq < 560; seq += 4) {
+            b.play(seq, seq + 3, 9);
+            b.pipeline->stop();
+            b.pipeline->start();
+        }
+        soon([&] { return b.record.consumed == 540; });
+        expect(b.record.early == 0 && b.record.consumed == 540, "ni al parar a media generación");
     }
     {
         Bench b(true);

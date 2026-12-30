@@ -4,6 +4,7 @@
 //   hilo del juego:     submit(), sin esperar a la GPU que presenta.
 //   hilo que genera:    toma el frame más nuevo que llegó, lo recibe y manda generar.
 //   hilo que presenta:  toma el más nuevo ya preparado y muestra los generados y el real, cada uno a su hora.
+//                       Extrapolando, el real sale primero, mientras sus generados aún se hacen.
 //
 // Entre un hilo y el siguiente hay un LatestFrameRing: si el de adelante no alcanza, se pierden frames viejos.
 #pragma once
@@ -27,7 +28,7 @@ struct PipelineParts {
     std::unique_ptr<Transport> transport;
     std::unique_ptr<Generator> generator;
     std::unique_ptr<Presenter> presenter;
-    std::function<unsigned()> wanted;  // cuántos generar por frame real; vacío es 1. Lo llama el hilo que genera
+    std::function<Generation()> wanted;  // qué generar por frame real; vacío es 2x. Lo llama el hilo que genera
     std::function<void(unsigned generated, double ms)> onGenerated;  // opcional: lo que trabajó la GPU en un frame; el mismo hilo
     SummaryListener everySecond;  // opcional; se llama desde el hilo que presenta
 };
@@ -68,15 +69,15 @@ private:
         PresentMode mode;
         double submittedAt = 0;
         UINT64 seq = 0;
-        unsigned generated = 0;
+        Generation generation;
     };
     // Lo que falta por apuntar en readyAt_. Solo el hilo que genera.
     struct Generating {
         UINT64 value = 0;
-        unsigned next = 1, last = 0;
+        unsigned next = kRealImage, last = 0;
     };
     // Permisos que faltan por devolver al juego. Al generar se devuelven antes: ver prepare().
-    static unsigned owed(const Prepared& p) { return p.generated ? 0 : 1; }
+    static unsigned owed(const Prepared& p) { return p.generation.count ? 0 : 1; }
     using SentRing = LatestFrameRing<Sent, kSlots>;
     using PreparedRing = LatestFrameRing<Prepared, kFrames>;
 
@@ -93,14 +94,15 @@ private:
     };
     std::optional<ToShow> waitPrepared();
     void show(const ToShow& next);
-    bool showGenerated(const PreparedRing::Taken& taken);
+    bool showPaced(const PreparedRing::Taken& taken);
+    bool showReal(const PreparedRing::Taken& taken);
     // Los del Presenter, contando lo que la salida hace esperar.
     bool waitTurn();
     bool present(const PreparedRing::Taken& taken, unsigned image);
     void govern(const Prepared& frame, bool complete);
     bool waitImage(UINT64 value, unsigned image);
     void waitFinished(UINT64 value);
-    void observeTail(std::size_t frame, unsigned generated);
+    void observeReady(std::size_t frame, const Prepared& prepared);
     void countDropped(unsigned frames);
     void fail(const std::exception& e);
 
@@ -118,13 +120,13 @@ private:
     const Handle stop_ = makeEvent(true), published_ = makeEvent(false), arrived_ = makeEvent(false), taken_ = makeEvent(false);
     const Handle readyToShow_ = makeEvent(false), readyToStamp_ = makeEvent(false), imageReady_ = makeEvent(false);
     std::atomic<UINT64> lastTaken_ = 0;
-    std::atomic<bool> generatingNow_ = false;
+    std::atomic<bool> generatingNow_ = false, aheadNow_ = false;
     std::atomic<HRESULT> failure_ = S_OK;
-    std::atomic<double> readyAt_[kFrames][kMaxGenerated] = {};  // cuándo terminó cada imagen; 0 si aún no se sabe
+    std::atomic<double> readyAt_[kFrames][1 + kMaxGenerated] = {};  // cuándo se pudo mostrar cada imagen; 0 si aún no se sabe
     Generating generating_[kFrames] = {};
     UINT64 preparations_ = 0, lastWithInputs_ = 0;  // solo el hilo que genera
     UINT64 releases_ = 0;                           // solo el hilo que presenta, como los dos siguientes
-    double tail_ = 0;                               // cuánto tarda la última imagen después de la primera
-    unsigned tailOf_ = 0;                           // con cuántas se midió
+    double after_[1 + kMaxGenerated] = {};          // cuánto después de la primera está lista cada imagen, en orden de salida
+    Generation afterOf_;                            // con qué se midió
     std::thread generates_, presents_;
 };

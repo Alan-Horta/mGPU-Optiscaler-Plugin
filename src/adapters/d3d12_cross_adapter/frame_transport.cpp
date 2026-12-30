@@ -6,7 +6,9 @@
 
 namespace {
 
-D3D12_BOX boxOf(ImageSize s) { return {0, 0, 0, s.width, s.height, 1}; }
+// Los vectores van justo después de la profundidad.
+BufferImage depthAt(ImageSize size) { return {0, GameInputs::kDepthFormat, size}; }
+BufferImage motionAt(ImageSize depth, ImageSize size) { return {depthAt(depth).end(), GameInputs::kMotionFormat, size}; }
 
 SharedTextures shareLike(ID3D12Device* game, ID3D12Device* output, ID3D12Resource* image, std::size_t slots) {
     const D3D12_RESOURCE_DESC d = image->GetDesc();
@@ -41,14 +43,11 @@ FrameTransport::FrameTransport(GameQueue& gameQueue, std::shared_ptr<OutputFrame
 
 // Solo al llegar los primeros datos: sin generación no se gasta esa memoria. Si falla, el color sigue.
 bool FrameTransport::prepareInputs() {
-    if (shared_) return true;
+    if (data_) return true;
     if (inputsFailed_) return false;
     try {
-        ID3D12Device* const game = game_.device();
-        ID3D12Device* const output = frames_->device();
-        const auto [w, h] = inputs_.max();
-        shared_.reset(new SharedInputs{{game, output, GameInputs::kDepthFormat, w, h, slots_.size()},
-                                       {game, output, GameInputs::kMotionFormat, w, h, slots_.size()}});
+        const ImageSize max = inputs_.max();
+        data_ = std::make_unique<SharedBuffers>(game_.device(), frames_->device(), motionAt(max, max).end(), slots_.size());
         logLine("la profundidad y los vectores cruzan a la GPU que presenta");
         return true;
     } catch (const std::exception& e) {
@@ -63,14 +62,15 @@ bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint
     s.inputs = packet.inputs && prepareInputs() ? packet.inputs : std::nullopt;
     HR(sendQueue_->Wait(game_.drawn(), seq));
     if (s.inputs) {
-        s.send[kInputs].begin();
-        ID3D12GraphicsCommandList* const list = s.send[kInputs].list.Get();
-        const D3D12_BOX depth = boxOf(s.inputs->depth), motion = boxOf(s.inputs->motion);
-        copyRegion(list, shared_->depth.onGame(slot), inputs_.depth(s.inputs->image), &depth);
-        copyRegion(list, shared_->motion.onGame(slot), inputs_.motion(s.inputs->image), &motion);
-        s.send[kInputs].submit(sendQueue_.Get());
+        s.send[kDepth].begin();
+        copyToBuffer(s.send[kDepth].list.Get(), data_->onGame(slot), depthAt(s.inputs->depth), inputs_.depth(s.inputs->image));
+        s.send[kDepth].submit(sendQueue_.Get());
+        HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kDepth)));
+        s.send[kMotion].begin();
+        copyToBuffer(s.send[kMotion].list.Get(), data_->onGame(slot), motionAt(s.inputs->depth, s.inputs->motion), inputs_.motion(s.inputs->image));
+        s.send[kMotion].submit(sendQueue_.Get());
     }
-    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kInputs)));  // también sin datos: los valores van seguidos
+    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kMotion)));  // también sin datos: cada frame gasta sus tres valores
     // Entero: por regiones, la GPU que lee tarda 1.3 ms más.
     s.send[kColor].begin();
     s.send[kColor].list->CopyResource(color_.onGame(slot), buffers_[packet.buffer]);
@@ -84,13 +84,14 @@ bool FrameTransport::receive(std::size_t slot, std::uint64_t seq, std::size_t fr
     const bool withInputs = s.inputs && frames_->prepareGeneration(frame, s.inputs->depth, s.inputs->motion);
     const FrameImages& to = (*frames_)[frame];
     if (withInputs) {
-        s.receive[kInputs].begin();
-        ID3D12GraphicsCommandList* const list = s.receive[kInputs].list.Get();
-        const D3D12_BOX depth = boxOf(s.inputs->depth), motion = boxOf(s.inputs->motion);
-        copyRegion(list, to.depth.Get(), shared_->depth.onOutput(slot), &depth);
-        copyRegion(list, to.motion.Get(), shared_->motion.onOutput(slot), &motion);
-        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kInputs)));
-        s.receive[kInputs].submit(receiveQueue_.Get());
+        s.receive[kDepth].begin();
+        copyFromBuffer(s.receive[kDepth].list.Get(), to.depth.Get(), data_->onOutput(slot), depthAt(s.inputs->depth));
+        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kDepth)));
+        s.receive[kDepth].submit(receiveQueue_.Get());
+        s.receive[kMotion].begin();
+        copyFromBuffer(s.receive[kMotion].list.Get(), to.motion.Get(), data_->onOutput(slot), motionAt(s.inputs->depth, s.inputs->motion));
+        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kMotion)));
+        s.receive[kMotion].submit(receiveQueue_.Get());
     }
     s.receive[kColor].begin();
     s.receive[kColor].list->CopyResource(to.real.Get(), color_.onOutput(slot));

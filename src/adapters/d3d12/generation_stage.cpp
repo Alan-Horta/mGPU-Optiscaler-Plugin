@@ -53,27 +53,28 @@ void GenerationStage::drain() {
     drainQueue(frames_->device(), queue_.Get(), "cola que genera");
 }
 
-unsigned GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs, bool follows, unsigned wanted, std::uint64_t value) {
+Generation GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs, bool follows, Generation wanted, std::uint64_t value) {
     HR(queue_->Wait(frames_->received(), value));
-    unsigned generated = 0;
-    if (inputs && canRecord(*inputs) && (wanted = frames_->prepareGenerated(frame, wanted)) > 0) {
+    Generation made;
+    if (inputs && canRecord(*inputs) && (wanted.count = frames_->prepareGenerated(frame, wanted.count)) > 0) {
+        wanted.ahead = wanted.ahead && canGoAhead_;
         // Si algo falla se siguen mostrando los reales: la lista no se envía y el real queda como llegó.
         try {
-            for (unsigned i = 0; i < wanted; ++i) {
+            for (unsigned i = 0; i < wanted.count; ++i) {
                 Commands& c = lists_[frame][i];
                 c.begin();
                 const UINT stamp = static_cast<UINT>(frame) * 2;
                 if (i == 0) c.list->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp);
                 interpolator_->record(c.list.Get(), (*frames_)[frame], *inputs, follows && hasPrevious_, i, wanted);
-                if (i + 1 == wanted) {
+                if (i + 1 == wanted.count) {
                     c.list->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp + 1);
                     c.list->ResolveQueryData(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp, 2, stampsRead_.Get(), stamp * sizeof(UINT64));
                 }
                 c.submit(queue_.Get());
-                if (i + 1 < wanted) HR(queue_->Signal(frames_->ready(), signalOf(value, i + 1)));
+                if (i + 1 < wanted.count) HR(queue_->Signal(frames_->ready(), signalOf(value, i + 1)));
             }
             hasPrevious_ = true;
-            if (interpolator_->succeeded()) generated = wanted;
+            if (interpolator_->succeeded()) made = wanted;
         } catch (const std::exception& e) {
             logLine("ERROR, se deja de generar: %s", e.what());
             state_ = State::Failed;
@@ -81,8 +82,8 @@ unsigned GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs, 
     } else {
         hasPrevious_ = false;
     }
-    HR(queue_->Signal(frames_->ready(), signalOf(value, kRealImage)));
-    return generated;
+    HR(queue_->Signal(frames_->ready(), lastSignalOf(value)));
+    return made;
 }
 
 bool GenerationStage::canRecord(const FrameInputs& inputs) {
@@ -93,7 +94,7 @@ bool GenerationStage::canRecord(const FrameInputs& inputs) {
     return state_ == State::Ready;
 }
 
-// Unos frames de mentira hacen que compile todo lo que usará con los de verdad, con cada multiplicador.
+// Unos frames de mentira hacen que compile todo lo que usará con los de verdad, con cada multiplicador y adelantando.
 void GenerationStage::create(FrameInputs inputs) {
     try {
         SetThreadDescription(GetCurrentThread(), L"mgpu-xefg crea el generador");
@@ -105,17 +106,26 @@ void GenerationStage::create(FrameInputs inputs) {
         const auto queue = computeQueue(device);
         Commands c;
         c.create(device, D3D12_COMMAND_LIST_TYPE_COMPUTE);
-        for (unsigned frame = 0; frame <= fits; ++frame) {
-            const bool follows = frame > 0;  // el primero no tiene par
-            const unsigned count = std::max(1u, frame);
-            for (unsigned i = 0; i < count; ++i) {
+        const auto pass = [&](bool follows, Generation what) {
+            for (unsigned i = 0; i < what.count; ++i) {
                 c.begin();
-                interpolator->record(c.list.Get(), images[0], inputs, follows, i, count);
+                interpolator->record(c.list.Get(), images[0], inputs, follows, i, what);
                 c.submit(queue.Get());
                 drainQueue(device, queue.Get(), "preparación del generador");
             }
             if (follows && !interpolator->succeeded()) logLine("ERROR, el generador no generó en la preparación; se sigue intentando");
+        };
+        pass(false, {1});  // el primero no tiene par
+        for (unsigned count = 1; count <= fits; ++count) pass(true, {count});
+        // Aparte: si esto falla se puede seguir interpolando.
+        try {
+            canGoAhead_ = interpolator->canGoAhead();
+            if (canGoAhead_) pass(true, {fits, true});
+        } catch (const std::exception& e) {
+            canGoAhead_ = false;
+            logLine("ERROR, no se puede extrapolar: %s", e.what());
         }
+        if (!canGoAhead_) logLine("latencia baja: no disponible con este generador");
         interpolator_ = std::move(interpolator);
         state_ = State::Ready;
         logLine("generador listo");

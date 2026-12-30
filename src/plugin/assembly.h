@@ -12,4 +12,6 @@ ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request);
 StatusBoard& statusBoard();
 // Cuántos frames generar por cada real: 1 es 2x. Lo cambia el menú y lo lee el hilo que genera.
 std::atomic<unsigned>& generatedPerFrame();
+// Extrapolar en vez de interpolar: ver Generation. Igual, del menú al hilo que genera.
+std::atomic<bool>& lowLatency();
 LimitTest& limitTest();

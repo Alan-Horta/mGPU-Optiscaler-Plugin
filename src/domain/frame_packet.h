@@ -7,8 +7,20 @@
 
 // Frames generados entre dos reales, como mucho: 6x, el tope de dlssg-to-xefg y de OptiScaler.
 constexpr unsigned kMaxGenerated = 5;
-// Qué imagen de un frame: el real o, de 1 en adelante, las generadas que van antes de él, en orden.
+// Qué imagen de un frame: el real o, de 1 en adelante, las generadas, en el orden en que se muestran.
 constexpr unsigned kRealImage = 0;
+
+// Qué inventar con cada frame real.
+struct Generation {
+    unsigned count = 0;
+    // false, interpolar: van entre el real anterior y este, que espera a que salgan.
+    // true, extrapolar: van después de este, que sale en cuanto llega. Menos latencia y más errores.
+    bool ahead = false;
+
+    // Las imágenes en el orden en que salen: position va de 0 a count.
+    unsigned imageAt(unsigned position) const { return ahead ? position : position < count ? position + 1 : kRealImage; }
+    bool operator==(const Generation&) const = default;
+};
 
 struct ImageSize {
     std::uint32_t width = 0, height = 0;

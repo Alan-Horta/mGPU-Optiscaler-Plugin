@@ -515,3 +515,16 @@ Dos vueltas en 2x y 4x para el plugin 0.6.0, las ondas de 64 y extrapolar, con m
 | 1.75 | 33.8; 29.9 | 26.9; 22.9 | 38.3; 31.3 |
 
 El objeto cae en su sitio, pero deja una estela donde destapa fondo (`docs/imagenes/extrapolar.png`). La escena se mueve a velocidad constante: **no mide** qué pasa al frenar o cambiar de dirección.
+
+### Plugin 0.7.0: latencia (2026-12-29)
+Misma prueba que "Qué baja la latencia", con la versión final. Dos corridas en 2x y 4x, una en 6x; coincide con los prototipos a menos de 0.5 ms.
+
+| | 2x, 60 → 120 | 4x, 34.5 → 138 | 6x, 23 → 138 |
+|---|---|---|---|
+| 0.6.0 | 39.98 ms | 62.72 | 88.8 (de antes) |
+| 0.7.0 | 38.14 y 38.05 | 61.32 y 61.18 | 86.93 |
+| 0.7.0 con Low latency | 23.11 y 23.18 | 32.74 y 32.65 | 44.95 |
+
+- Cruce con datos: 4.73 a 4.77 ms. Generar: 7.29 ms en 2x, 15.67 en 4x y 24.0 en 6x.
+- Carga variable a 40 fps, desviación entre imágenes: 2.16 ms en 2x y 2.07 en 4x; con Low latency, 2.06 y 1.97.
+- 6600 rebasada, fps en pantalla: 4x a 75 reales, 265 normal y 221 con Low latency; 6x a 110, 242 y 212.

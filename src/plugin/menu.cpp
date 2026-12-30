@@ -20,6 +20,7 @@ namespace {
 const OptiPluginApi* menu = nullptr;
 OptiPlugin* self = nullptr;
 constexpr char kMultiplierKey[] = "Multiplier";  // de 2 a 6, en [Plugin.mgpu-xefg]; solo si OptiScaler no lo elige
+constexpr char kLowLatencyKey[] = "LowLatency";
 // OptiScaler elige el multiplicador, por su menú o por el del juego. Las versiones sin ese cambio no llaman.
 std::atomic<bool> hostChooses = false;
 
@@ -97,6 +98,18 @@ void drawMultiplier() {
                       "It doesn't make the game respond faster. OptiScaler's own counter keeps saying x2.");
 }
 
+void drawLowLatency() {
+    bool on = lowLatency();
+    if (menu->Checkbox("Low latency", &on)) {
+        lowLatency() = on;
+        menu->SetBool(self, kLowLatencyKey, on);
+        logLine("latencia baja: %s", on ? "sí" : "no");
+    }
+    menu->ItemTooltip("Shows each real frame as soon as it arrives and predicts the ones after it, instead of holding it back.\n"
+                      "Latency gets close to having frame generation off. The cost: trails behind moving things,\n"
+                      "and it can overshoot when the camera stops or turns suddenly. Worse with few real fps.");
+}
+
 void drawLimitTest(unsigned refreshHz) {
     menu->Section("FG limit");
     const LimitTest::Status s = limitTest().read();
@@ -131,6 +144,7 @@ void drawTab(void*) {
         menu->Text(std::format("Generates and presents: {}", status.outputGpu).c_str());
     }
     drawMultiplier();
+    drawLowLatency();
     menu->TextDisabled(std::format("mgpu-xefg {}", kVersion).c_str());
     if (fresh) drawNumbers(status.summary);
     drawLimitTest(status.refreshHz);
@@ -153,6 +167,8 @@ extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, O
     menu = api;
     self = plugin;
     generatedPerFrame() = std::clamp(api->GetInt(plugin, kMultiplierKey, 2), 2, 1 + static_cast<int>(kMaxGenerated)) - 1;
+    lowLatency() = api->GetBool(plugin, kLowLatencyKey, false);
+    if (lowLatency()) logLine("latencia baja: sí");
     const bool own = api->RegisterTab(plugin, "mgpu-xefg", "Frame generation on the second GPU", drawTab, nullptr);
     static OptiPluginApi forGenerator;  // la guarda y la usa siempre
     forGenerator = {};

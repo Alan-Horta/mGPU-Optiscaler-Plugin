@@ -132,8 +132,8 @@ void FramePipeline::stampReady() {
     for (std::size_t i = 0; i < kFrames; ++i) {
         Generating& g = generating_[i];
         for (; g.next <= g.last && parts_.generator->isReady(g.value, g.next); ++g.next) {
-            readyAt_[i][g.next - 1] = nowMs();
-            if (g.next == g.last && parts_.onGenerated && parts_.generator->isReady(g.value, kRealImage)) parts_.onGenerated(g.last, parts_.generator->workMs(i));
+            readyAt_[i][g.next] = nowMs();
+            if (g.last && g.next == g.last && parts_.onGenerated && parts_.generator->finished() >= g.value) parts_.onGenerated(g.last, parts_.generator->workMs(i));
         }
     }
 }
@@ -142,6 +142,12 @@ void FramePipeline::stampReady() {
 std::optional<std::size_t> FramePipeline::waitFreeFrame() {
     for (;;) {
         stampReady();
+        // Interpolando, lo que no alcanza se pierde ya generado. Extrapolando el real no espera, y se perdería a medias: la
+        // GPU haría imágenes que nadie verá mientras las del siguiente esperan. Como mucho, un frame en marcha y otro en cola.
+        if (aheadNow_ && parts_.generator->finished() + 1 < preparations_) {
+            if (WaitForSingleObject(stop_.get(), 1) == WAIT_OBJECT_0) return std::nullopt;
+            continue;
+        }
         unsigned lost = 0;
         const auto acquired = prepared_.acquire(parts_.generator->finished(), parts_.presenter->released(), [&](const Prepared& p) { lost += owed(p); });
         stats_.dropped(acquired.dropped);
@@ -159,16 +165,19 @@ void FramePipeline::prepare(const SentRing::Taken& taken, std::size_t frame) {
     // Los vectores van del frame anterior del juego a este: si se perdió uno, no hay par.
     const bool follows = withInputs && lastWithInputs_ && taken.seq == lastWithInputs_ + 1;
     lastWithInputs_ = withInputs ? taken.seq : 0;
-    const unsigned wanted = parts_.wanted ? std::clamp(parts_.wanted(), 1u, kMaxGenerated) : 1;
-    const unsigned generated = parts_.generator->prepare(frame, withInputs ? &*sent.inputs : nullptr, follows, wanted, value);
-    generatingNow_ = generated > 0;
+    Generation wanted = parts_.wanted ? parts_.wanted() : Generation{1};
+    wanted.count = std::clamp(wanted.count, 1u, kMaxGenerated);
+    const Generation made = parts_.generator->prepare(frame, withInputs ? &*sent.inputs : nullptr, follows, wanted, value);
+    generatingNow_ = made.count > 0;
+    aheadNow_ = made.count > 0 && made.ahead;
     for (auto& at : readyAt_[frame]) at = 0;
-    generating_[frame] = {value, 1, generated};
-    for (unsigned image = 1; image <= generated; ++image) parts_.generator->notifyWhenReady(value, image, readyToStamp_.get());
-    prepared_.publish(frame, value, {sent.mode, sent.submittedAt, taken.seq, generated});
+    generating_[frame] = {value, kRealImage, made.count};
+    if (made.count && made.ahead) parts_.generator->notifyWhenReady(value, kRealImage, readyToStamp_.get());
+    for (unsigned image = 1; image <= made.count; ++image) parts_.generator->notifyWhenReady(value, image, readyToStamp_.get());
+    prepared_.publish(frame, value, {sent.mode, sent.submittedAt, taken.seq, made});
     SetEvent(readyToShow_.get());
     // Al generar, el frame tarda más en salir. Si el juego esperara a verlo, bajaría sus fps.
-    if (generated) onConsumed_(1);
+    if (made.count) onConsumed_(1);
 }
 
 // ---------------------------------------------------------- hilo que presenta
@@ -186,11 +195,13 @@ void FramePipeline::presentAll() {
 std::optional<FramePipeline::ToShow> FramePipeline::waitPrepared() {
     for (;;) {
         unsigned lost = 0;
-        if (const auto taken = prepared_.takeNewest(parts_.generator->ready(), releases_ + 1, [&](const Prepared& p) { lost += owed(p); })) {
+        // Extrapolando basta con que haya llegado. Si alguno era de antes del cambio no importa: cada imagen se espera al mostrarla.
+        const bool ahead = aheadNow_;
+        if (const auto taken = prepared_.takeNewest(ahead ? parts_.generator->received() : parts_.generator->ready(), releases_ + 1, [&](const Prepared& p) { lost += owed(p); })) {
             ++releases_;
             return ToShow{*taken, lost};
         }
-        if (const UINT64 next = prepared_.nextPending()) parts_.generator->notifyWhenReady(next, 1, readyToShow_.get());
+        if (const UINT64 next = prepared_.nextPending()) parts_.generator->notifyWhenReady(next, ahead ? kRealImage : 1, readyToShow_.get());
         const HANDLE handles[] = {stop_.get(), readyToShow_.get()};
         if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) return std::nullopt;
     }
@@ -205,34 +216,46 @@ void FramePipeline::show(const ToShow& next) {
     pacing_.observe(frame.submittedAt, frame.seq);
 
     bool goOn = true;
-    if (frame.generated) goOn = showGenerated(taken);
-    else pacing_.restart();
-    // También sin generados: el generador pudo leer el frame y no sacar nada.
-    if (goOn && waitImage(taken.seq, kRealImage)) stats_.presented(frame.submittedAt, false, present(taken, kRealImage));
+    if (frame.generation.count) {
+        goOn = showPaced(taken);
+    } else {
+        pacing_.restart();
+        goOn = showReal(taken);
+    }
     govern(frame, goOn);
-    waitFinished(taken.seq);  // si llegó stop puede quedar trabajo, y soltarlo permite reescribirlo
-    if (frame.generated) observeTail(taken.slot, frame.generated);
+    waitFinished(taken.seq);  // la GPU puede seguir leyendo el frame aunque ya se haya mostrado, y soltarlo permite reescribirlo
+    if (frame.generation.count) observeReady(taken.slot, frame);
     parts_.presenter->release(releases_);
     if (const unsigned consumed = next.owed + owed(frame)) onConsumed_(consumed);
 }
 
-// Vuelve cuando toca el real. false si llegó stop.
-bool FramePipeline::showGenerated(const PreparedRing::Taken& taken) {
+// Todas sus imágenes, en orden y a la misma distancia. false si llegó stop.
+bool FramePipeline::showPaced(const PreparedRing::Taken& taken) {
     const Prepared& frame = taken.payload;
-    const double stamp = readyAt_[taken.slot][0];
-    const double ready = stamp > 0 ? stamp : nowMs();
-    const auto plan = pacing_.next(ready, frame.generated, tailOf_ == frame.generated ? tail_ : 0);
-    if (!plan) return true;
-    stats_.generatedReady(ready - frame.submittedAt);
-    for (unsigned image = 1; image <= frame.generated; ++image) {
-        if (image > 1 && !waitTurn()) return false;
-        if (!timer_.waitUntil(plan->generatedAt + plan->step * (image - 1), stop_.get()) || !waitImage(taken.seq, image)) return false;
-        stats_.presented(frame.submittedAt, true, present(taken, image));
+    const Generation& what = frame.generation;
+    if (what.ahead != afterOf_.ahead) pacing_.reordered();
+    const double stamp = readyAt_[taken.slot][what.imageAt(0)];
+    const std::span<const double> after(after_, what == afterOf_ ? what.count + 1 : 0);
+    const auto plan = pacing_.next(stamp > 0 ? stamp : nowMs(), what.count, after);
+    if (!plan) return showReal(taken);
+    for (unsigned position = 0; position <= what.count; ++position) {
+        if (position > 0 && !waitTurn()) return false;
+        if (position == what.count) {
+            step_ = plan->step;
+            late_ = nowMs() - plan->lastAt;
+        }
+        const unsigned image = what.imageAt(position);
+        if (!timer_.waitUntil(plan->firstAt + plan->step * position, stop_.get()) || !waitImage(taken.seq, image)) return false;
+        stats_.presented(frame.submittedAt, image != kRealImage, present(taken, image));
     }
-    if (!waitTurn()) return false;
-    step_ = plan->step;
-    late_ = nowMs() - plan->realAt;
-    return timer_.waitUntil(plan->realAt, stop_.get());
+    return true;
+}
+
+// En cuanto se pueda. false si llegó stop.
+bool FramePipeline::showReal(const PreparedRing::Taken& taken) {
+    if (!waitImage(taken.seq, kRealImage)) return false;
+    stats_.presented(taken.payload.submittedAt, false, present(taken, kRealImage));
+    return true;
 }
 
 bool FramePipeline::waitTurn() {
@@ -252,7 +275,7 @@ bool FramePipeline::present(const PreparedRing::Taken& taken, unsigned image) {
 void FramePipeline::govern(const Prepared& frame, bool complete) {
     if (frame.mode.sync != governedSync_) governor_.reset();
     governedSync_ = frame.mode.sync;
-    const unsigned images = frame.generated + 1;
+    const unsigned images = frame.generation.count + 1;
     if (complete && step_ > 0) governor_.observe({nowMs(), images, step_, late_, blocked_, pacing_.interval()});
     else governor_.pause();
     gameInterval_ = step_ > 0 ? governor_.interval(images) : 0;
@@ -271,16 +294,27 @@ bool FramePipeline::waitImage(UINT64 value, unsigned image) {
 
 // Sin hacer caso a stop: son milisegundos.
 void FramePipeline::waitFinished(UINT64 value) {
-    while (!parts_.generator->isReady(value, kRealImage)) {
-        parts_.generator->notifyWhenReady(value, kRealImage, imageReady_.get());
+    while (parts_.generator->finished() < value) {
+        parts_.generator->notifyWhenFinished(value, imageReady_.get());
         if (WaitForSingleObject(imageReady_.get(), 5000) != WAIT_OBJECT_0) throw HrError(HRESULT_FROM_WIN32(ERROR_TIMEOUT), "la GPU que genera no termina");
     }
 }
 
-void FramePipeline::observeTail(std::size_t frame, unsigned generated) {
-    const double first = readyAt_[frame][0], last = readyAt_[frame][generated - 1];
-    if (first <= 0 || last < first) return;
-    const double tail = last - first;
-    tail_ = tailOf_ == generated ? tail_ + 0.1 * (tail - tail_) : tail;
-    tailOf_ = generated;
+// Con el frame ya terminado: cuándo quedó lista cada imagen, para el plan del siguiente.
+void FramePipeline::observeReady(std::size_t frame, const Prepared& prepared) {
+    const Generation& what = prepared.generation;
+    // Si el otro hilo aún no apunta alguna es porque acaba de terminar. Saltársela sería no aprender justo de las que llegan tarde.
+    const double now = nowMs();
+    const auto readyAt = [&](unsigned image) {
+        const double stamp = readyAt_[frame][image];
+        return stamp > 0 ? stamp : now;
+    };
+    const auto at = [&](unsigned position) { return readyAt(what.imageAt(position)); };
+    stats_.generatedReady(readyAt(1) - prepared.submittedAt);
+    const bool same = what == afterOf_;
+    for (unsigned position = 0; position <= what.count; ++position) {
+        const double after = at(position) - at(0);
+        after_[position] = same ? after_[position] + 0.1 * (after - after_[position]) : after;
+    }
+    afterOf_ = what;
 }

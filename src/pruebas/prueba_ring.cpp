@@ -41,6 +41,18 @@ int main() {
         expect(r.reset() == 1, "al parar cuenta solo los que no se entregaron");
         expect(r.nextPending() == 0 && r.acquire(0, 0).slot, "y queda como nuevo");
     }
+    {
+        // Quien recibe toma antes de que la GPU termine: lo que se descarta sigue siendo de ella.
+        Ring r;
+        for (std::uint64_t seq = 1; seq <= 3; ++seq) r.publish(*r.acquire(0, 0).slot, seq, 0);
+        const auto t = r.takeNewest(3, 1);
+        expect(t && t->seq == 3 && t->dropped == 2, "se puede tomar lo que la GPU aún no termina");
+        expect(!r.acquire(0, 0).slot, "pero lo descartado no se reescribe mientras ella lo usa");
+        const auto a = r.acquire(1, 0);
+        expect(a.slot && *a.slot != t->slot && a.dropped == 0, "y al terminar queda libre");
+        r.takeNewest(3, 2);
+        expect(r.reset() == 0, "lo descartado no se cuenta otra vez al parar");
+    }
     std::printf("%s\n", failures ? "FALLÓ" : "todo bien");
     return failures ? 1 : 0;
 }

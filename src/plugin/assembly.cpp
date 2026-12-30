@@ -18,7 +18,7 @@ std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const GameBuffe
     parts.transport = std::make_unique<FrameTransport>(game, frames, buffers.images(), inputs, FramePipeline::kSlots);
     parts.generator = std::make_unique<GenerationStage>(frames, FramePipeline::kFrames, createXefg);
     parts.presenter = std::make_unique<FramePresenter>(output, frames, FramePipeline::kFrames);
-    parts.wanted = [] { return limitTest().wanted(generatedPerFrame()); };
+    parts.wanted = [] { return Generation{limitTest().wanted(generatedPerFrame()), lowLatency()}; };
     parts.onGenerated = [](unsigned generated, double ms) {
         if (!limitTest().observe(generated, ms)) return;
         const LimitTest::Status s = limitTest().read();
@@ -64,6 +64,11 @@ LimitTest& limitTest() {
 std::atomic<unsigned>& generatedPerFrame() {
     static std::atomic<unsigned> count = 1;
     return count;
+}
+
+std::atomic<bool>& lowLatency() {
+    static std::atomic<bool> on = false;
+    return on;
 }
 
 ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request) {

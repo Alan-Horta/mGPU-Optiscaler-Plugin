@@ -5,13 +5,9 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 ## Sigue
 **Requiem.** Ya funcionó en SDR, con ReShade y sin él, sin bloquear el overlay. Con el código ordenado (tarea 008), el HDR sin ReShade se vio bien. Con ReShade y RenoDX también se vio bien. Falta una partida larga.
 
+**Low latency** (tarea 018). Falta verlo en Requiem: estelas, y giros y frenadas bruscas.
+
 ## Propuesto, sin aprobar
-### Recorte de latencia sin costo
-Ondas de 64 en la 6600 y datos por buffer: ~1.5 ms menos, con la imagen idéntica. El tamaño de onda conviene medirlo al preparar el generador, para que sirva con cualquier GPU. Detalle en `docs/analisis/latencia.md`.
-
-### Modo de latencia baja (extrapolar)
-Opción en el menú, apagada por defecto. Deja la latencia casi como sin framegen, a cambio de estelas en los bordes. Primero hay que verlo en Requiem.
-
 ### Multiplicador que se adapta
 Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder frames, y volver a subir cuando quepa. En los menús de Requiem, con 6x y el juego a 100-118 fps, se pierden 485 a 589 frames por 10 s.
 

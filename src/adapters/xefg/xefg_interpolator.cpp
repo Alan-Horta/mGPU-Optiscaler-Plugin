@@ -4,7 +4,10 @@
 #include "adapters/xefg/reporte.h"
 
 #include "FrameGenerator.h"
+#include "RealVendor.h"
+#include "Settings.h"
 #include "Util.h"
+#include "WaveMatrix.h"
 
 #include <filesystem>
 
@@ -29,11 +32,20 @@ void loadFromOptiScaler() {
     LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
 }
 
+// En RDNA2, dlssg-to-xefg usa ondas de 32. Con 64, la RX 6600 tarda 0.95 ms menos y la imagen sale idéntica. En las demás
+// GPUs no se midió y se queda lo suyo. La variable es su forma de elegirlo; si ya la puso el usuario, manda la de él.
+void preferWideWaves(ID3D12Device* device) {
+    const std::uint32_t ids = RealVendor::PciIds(device);
+    if (ids >> 16 != 0x1002 || !WaveMatrix::IsRdna2(ids & 0xFFFF) || Settings::Variable("DOT_WAVE")) return;
+    SetEnvironmentVariableA("DLSSG_TO_XEFG_DOT_WAVE", "64");
+}
+
 class XefgInterpolator final : public Interpolator {
 public:
     explicit XefgInterpolator(ID3D12Device* device) {
         loadFromOptiScaler();
         if (!XeFG::Load()) throw HrError(HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND), "falta libxess_fg.dll en la carpeta de OptiScaler, o es una versión no compatible");
+        preferWideWaves(device);
         std::lock_guard lock(usersMutex);
         generator_ = std::make_unique<FrameGenerator>(device);
         ++users;
@@ -53,12 +65,15 @@ public:
         WaveMatrix::DropReleased();
     }
 
-    void record(ID3D12GraphicsCommandList* list, const FrameImages& i, const FrameInputs& in, bool follows, unsigned index, unsigned count) override {
+    void record(ID3D12GraphicsCommandList* list, const FrameImages& i, const FrameInputs& in, bool follows, unsigned index, Generation what) override {
         ID3D12Resource* const output = i.generated[index].Get();
         setParameters(i, in, follows);
         parameters_.Set("DLSSG.OutputInterpolated", output);
-        parameters_.Set("DLSSG.MultiFrameCount", count);
+        parameters_.Set("DLSSG.MultiFrameCount", what.count);
         parameters_.Set("DLSSG.MultiFrameIndex", index + 1);
+        // El frame anterior está en 0 y este en 1: pasado el 1 XeFG adivina. Con 0, el lugar que toca entre los dos.
+        parameters_.Set("FrameInterpolation.InterpolationTime",
+                        what.ahead ? 1 + static_cast<float>(index + 1) / static_cast<float>(what.count + 1) : 0.0f);
         // Los estados que dlssg-to-xefg espera (FrameGenerator.cpp).
         constexpr auto kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         constexpr auto kInput = D3D12_RESOURCE_STATE_COPY_DEST;
@@ -76,6 +91,8 @@ public:
                                                 transition(i.motion.Get(), kInput, kRest), transition(output, kOutput, kRest)};
         list->ResourceBarrier(4, after);
     }
+    // Sin elegir el momento saldrían imágenes de antes del real, después de él.
+    bool canGoAhead() const override { return XeFG::SupportsTime(); }
     // Un fallo puede ser del ajuste que eligió el usuario: no es definitivo, dlssg-to-xefg reintenta al cambiarlo.
     // Evaluate informa del frame completo en la última imagen; antes, lo que cuenta es del frame anterior.
     bool succeeded() const override { return !lastWasRepeated(); }
