@@ -1,6 +1,6 @@
 # Tarea 026: juegos de Vulkan, con Red Dead Redemption 2
 
-**Estado:** aprobada (2026-12-30). Pasos 1, 2 y 3 hechos, fuera de un juego real. Sigue el 4, que necesita permiso.
+**Estado:** hecha y **funciona en Red Dead Redemption 2**, confirmado por el usuario (2026-12-30, plugin 0.10.1): se ve fluido.
 
 **Meta:** que un juego de Vulkan en la 3080 salga por la 6600 con frames generados, con el mismo plugin y el mismo menú.
 
@@ -66,6 +66,7 @@ Entre un paso y otro se enseña lo medido.
 - La generación ya viene encendida (`paquete-032`).
 - **Primera prueba en el juego (0.10.0, `paquete-031`):** el plugin presentó por la 6600 sin errores, 80 a 90 fps reales en la partida. No generó: el registro no muestra que la generación se encendiera, y venía apagada. El juego se cayó las dos veces al cerrar el menú; era OptiScaler con DLSSTweaks. Se quita DLSSTweaks (a `../respaldo-rdr2/dlsstweaks`) y no hace falta parche.
 - **Segunda prueba (sin DLSSTweaks):** sin cierres, con tres cierres del menú. El usuario reportó que no generaba, pero el registro muestra 2x: 68.2 reales y 136.4 en pantalla, y también 3x un par de segundos. El contador de OptiScaler solo mostraba los reales (arreglado: parche 0011, plugin 0.10.1). Sin generar iba a 80-86 fps reales; en 2x el límite de 138 lo deja en 69. **Falta que el usuario confirme a la vista que va fluido.**
+- **Tercera prueba (0.10.1): se ve fluido**, dicho por el usuario. 69 reales y 138 en pantalla, desviación de 0.2 a 0.5 ms casi siempre, y casi ningún frame perdido fuera de la prueba de límite. Tope de 139 fps reales en 2x con Ultra Quality; la calidad de DLSS no lo cambia (`docs/mediciones.md`).
 - Los contadores externos (RTSS) no se han comprobado en Vulkan; pueden contar solo los reales.
 - DLSSTweaks cambiaba el DLSS del juego (2.2.10) por el 3.6. Sin él se usa el 2.2.10, salvo que se ponga la ruta en `NvngxDlssPath`.
 - Respaldo de sus DLL y ajustes en `../respaldo-rdr2` (2026-12-30).

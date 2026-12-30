@@ -437,13 +437,46 @@ void measure(Bench& b) {
     }
 }
 
+// Cuánto tarda según la calidad de DLSS, que decide el tamaño de los datos. Los tamaños se turnan para que ninguno salga ganando por ir después.
+void measureDataSizes(Bench& b) {
+    struct Size {
+        const char* name;
+        ImageSize data;
+        std::vector<double> times[2];
+    };
+    Size sizes[] = {{"Performance", {1720, 720}, {}}, {"Quality", {2293, 960}, {}}, {"Ultra Quality", {2646, 1107}, {}}, {"DLAA", {3440, 1440}, {}}};
+    b.warmUp({1720, 720});
+    for (int round = 0; round < 3; ++round) {
+        for (Size& s : sizes) {
+            for (unsigned k = 0; k < 2; ++k) {
+                const unsigned wanted = k ? 3 : 1;
+                for (int i = 0; i < 70; ++i) {
+                    double ms[kMaxGenerated]{};
+                    b.step(static_cast<float>(i) / 10, 1, s.data, i > 0, {wanted}, ms);
+                    if (i >= 30) s.times[k].push_back(ms[wanted - 1]);  // antes puede estar preparando
+                }
+            }
+        }
+    }
+    for (Size& s : sizes) {
+        for (auto& t : s.times) std::sort(t.begin(), t.end());
+        std::printf("%-14s %ux%u: 2x %.2f ms, 4x %.2f ms\n", s.name, s.data.width, s.data.height, s.times[0][s.times[0].size() / 2], s.times[1][s.times[1].size() / 2]);
+    }
+}
+
 }  // namespace
 
+// Con --tamanos solo mide con los datos de cada calidad de DLSS.
 // Con --nvidia genera en ella, como si fuera la segunda GPU.
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     const UINT vendor = argc > 1 && !std::strcmp(argv[1], "--nvidia") ? 0x10DE : 0x1002;
     try {
+        if (argc > 1 && !std::strcmp(argv[1], "--tamanos")) {
+            Bench b(DXGI_FORMAT_R8G8B8A8_UNORM, vendor);
+            measureDataSizes(b);
+            return 0;
+        }
         bool ok = true;
         for (const auto format : {DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM}) {
             Bench b(format, vendor);

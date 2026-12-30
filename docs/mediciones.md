@@ -795,3 +795,23 @@ Suposición: Vulkan normal sale más caro porque el monitor está en la 6600 y e
 **No cubre:** un juego real; el HDR visto a ojo; cambiar el multiplicador en marcha desde el menú.
 
 **De paso, un fallo de OptiScaler:** su FSR FG normal en Vulkan pierde la GPU si la profundidad trae stencil: 7 de 7 sin el parche 0008, 0 de 5 con él. Detalles en `docs/arreglos-optiscaler.md`.
+
+## La calidad de DLSS y la 6600 (2026-12-30)
+El usuario notó que en RDR2 el tope de "Test FG limit" no cambia con la calidad de DLSS, cuando en otros juegos le había parecido que sí.
+
+**En RDR2** las dos pruebas del registro son con Ultra Quality (datos de 2646x1107): 6.61 y 6.63 ms, 139 fps reales en 2x las dos. La partida en Performance (1720x720) no dejó ninguna prueba de límite anotada.
+
+**Fuera del juego**, RX 6600, 3440x1440, medianas. Generar: `prueba_generador --tamanos`, 8 bits, dos corridas. Cruzar: `prueba_cruce --tamanos`, dos vueltas; las diferencias entre ellas no pasan de 0.02 ms.
+
+| DLSS | Datos | Generar 2x | Generar 4x | Cruzar color y datos |
+|---|---|---|---|---|
+| Performance | 1720x720 | 7.6 ms | 15.9 | 4.7 ms |
+| Quality | 2293x960 | 7.3 | 15.7 | 5.9 |
+| Ultra Quality | 2646x1107 | 7.4 | 15.7 | 6.8 |
+| DLAA | 3440x1440 | 7.5 | 15.9 | 9.4 |
+
+- **Generar no depende de la calidad:** 0.25 ms de diferencia y sin orden. Según el registro de RDR2, la red de XeFG trabaja al mismo tamaño en los dos casos (fusión a 1720x720).
+- **Cruzar sí:** 2.2 ms más de Performance a Ultra Quality. Es latencia, y no baja los fps mientras el cruce tarde menos que el frame. Con DLAA cabrían unos 107 por segundo (calculado).
+- **"Test FG limit" solo mide generar**, no el cruce. Con DLAA diría de más.
+- **Corrige un supuesto:** se creía que GTA V daba más tope que Requiem por mandar datos más chicos. No es eso; Requiem dio 146 con los mismos 1720x720 en una versión posterior del plugin.
+- **Crysis:** la única vez que bajó junto con la calidad (78 con datos de 2023x847, 130 con 1720x720), lo mismo pasó después sin cambiar la calidad, solo con el límite de fps: 83 a 88 sin él, 144 a 147 con él.

@@ -278,8 +278,7 @@ bool sameHudless(Bench& b) {
     return ok;
 }
 
-void measure(Bench& b, bool withInputs, bool withHudless = false) {
-    const ImageSize size{1720, 720};
+void measure(Bench& b, bool withInputs, bool withHudless = false, ImageSize size = {1720, 720}) {
     const auto depth = createTexture(b.game->device(), DXGI_FORMAT_R32_FLOAT, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
     const auto motion = createTexture(b.game->device(), DXGI_FORMAT_R16G16_FLOAT, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
     const auto hudless = createTexture(b.game->device(), DXGI_FORMAT_R10G10B10A2_UNORM, kWidth, kHeight, D3D12_RESOURCE_STATE_COMMON);
@@ -299,7 +298,8 @@ void measure(Bench& b, bool withInputs, bool withHudless = false) {
         return v[v.size() / 2];
     };
     const double a = median(out), c = median(in);
-    std::printf("%-26s se puede leer a los %.2f ms, leerlo en la 6600 %.2f ms, total %.2f ms\n", withHudless ? "y la imagen sin interfaz:" : withInputs ? "color + datos 1720x720:" : "solo color:", a, c, a + c);
+    const std::string data = "color + datos " + std::to_string(size.width) + "x" + std::to_string(size.height) + ":";
+    std::printf("%-26s se puede leer a los %.2f ms, leerlo en la 6600 %.2f ms, total %.2f ms\n", withHudless ? "y la imagen sin interfaz:" : withInputs ? data.c_str() : "solo color:", a, c, a + c);
 }
 
 UINT64 errors(ID3D12Device* device) {
@@ -321,13 +321,19 @@ UINT64 errors(ID3D12Device* device) {
 
 }  // namespace
 
-// Con --debug solo comprueba, con la capa de depuración.
+// Con --debug solo comprueba, con la capa de depuración. Con --tamanos solo mide con los datos de cada calidad de DLSS.
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     try {
         const bool debug = argc > 1 && !std::strcmp(argv[1], "--debug");
         if (ComPtr<ID3D12Debug> layer; debug && SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)))) layer->EnableDebugLayer();
         Bench b;
+        if (argc > 1 && !std::strcmp(argv[1], "--tamanos")) {
+            for (int round = 0; round < 2; ++round) {
+                for (const ImageSize size : {ImageSize{1720, 720}, ImageSize{2293, 960}, ImageSize{2646, 1107}, ImageSize{3440, 1440}}) measure(b, true, false, size);
+            }
+            return 0;
+        }
         bool ok = sameImages(b);
         ok = sameHudless(b) && ok;
         if (debug) {

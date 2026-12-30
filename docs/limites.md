@@ -15,8 +15,8 @@ Qué aguanta la combinación RTX 3080 + RX 6600 a 3440x1440. El detalle de cada 
 ## Qué lo define
 | Parte | Costo | Crece con |
 |---|---|---|
-| Generar en la 6600 | 7.4 ms por frame generado (medido) | resolución. En 3x, el segundo cuesta 4.25 ms |
-| Cruzar de una GPU a la otra | 6.15 ms por frame real (medido) | resolución, formato y fps reales; no con 3x |
+| Generar en la 6600 | 7.4 ms por frame generado (medido) | resolución de pantalla, no la calidad de DLSS (medido). En 3x, el segundo cuesta 4.25 ms |
+| Cruzar de una GPU a la otra | 6.15 ms por frame real (medido); 4.7 con la versión actual | resolución, calidad de DLSS (4.7 ms en Performance, 6.8 en Ultra Quality, 9.4 en DLAA), formato y fps reales; no con 3x |
 
 Generar casi no le quita a la 3080: de 0.04 a 0.09 ms por frame desde la 0.9.3 (antes ~0.55), medido fuera del juego.
 
@@ -47,7 +47,7 @@ Con PCIe más lento que el 4.0 x4 actual, el cruce pesaría más. Sin medir.
 **Medido** en `juego.exe`: en esos topes se pierde como mucho un frame en 10 s. 4x y 6x son de la 0.8.0; 5x, de antes. Cada imagen extra cuesta 4.2 ms, o 3.1 con la red reducida. Con este monitor, 5x y 6x piden bajar el juego a menos de 30 fps reales; tienen sentido con un monitor más rápido. Detalle en `docs/tareas/015-hasta-6x.md`.
 
 ## Medirlo en el juego
-El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem dio 127 y 77; en GTA V Enhanced, 134 a 138 y 80 a 84. Supuesto: ahí XeFG recibe los vectores a 1720x720 y le cuesta algo menos.
+El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem dio 127 y 77; en GTA V Enhanced, 134 a 138 y 80 a 84. Con versiones posteriores Requiem dio 146: no era el tamaño de los datos. La prueba solo mide generar, no el cruce.
 
 ## Contra Lossless Scaling
 | RX 6600 en PCIe 4.0 x4, 3440x1440, 2x | fps en pantalla | ms por generado | Origen |

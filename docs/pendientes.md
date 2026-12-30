@@ -13,7 +13,7 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **GTA V Enhanced, DX12** (tarea 024). Funciona con el paquete 030, que arregla la carga infinita (2026-12-30). Falta medir ahí lo que le quita a la 3080 (tarea 025). 
 
-**Vulkan** (tarea 026). Pasos 1 a 3 hechos: ya genera con el juego de prueba, de 2x a 6x y con el menú. Sigue Red Dead Redemption 2, que necesita permiso para instalar.
+**Vulkan** (tarea 026). Funciona en Red Dead Redemption 2 con la 0.10.1. Sin comprobar: HDR y contadores externos (RTSS).
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
