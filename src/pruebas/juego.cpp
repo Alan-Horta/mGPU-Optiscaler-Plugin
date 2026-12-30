@@ -44,6 +44,7 @@ struct Options {
     bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false;
     unsigned multiplier = 0;  // 0 deja el de siempre
     bool lowLatency = false;
+    int network = 0;  // NetworkDetail
     double fps = 60.0, seconds = 10.0, outputFps = 0;
     double gpuMs = 0, cpuMs = 0;
     std::wstring latencyFile;
@@ -285,7 +286,7 @@ private:
                                   wc.hInstance, nullptr);
         if (!window_) throw std::runtime_error("CreateWindow falló");
         if (!o_.plugin.empty()) plugin_.load(o_.plugin);
-        if (o_.menu || o_.multiplier || o_.lowLatency) menu_.load(plugin_.dll, o_.limitTest ? FakeMenu::Mode::LimitTest : o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.multiplier ? static_cast<int>(o_.multiplier) : 2, o_.lowLatency);
+        if (o_.menu || o_.multiplier || o_.lowLatency || o_.network) menu_.load(plugin_.dll, o_.limitTest ? FakeMenu::Mode::LimitTest : o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.multiplier ? static_cast<int>(o_.multiplier) : 2, o_.lowLatency, o_.network);
         if (o_.gpuMs > 0) prepareLoad();
         if (o_.reflex) reflex_.start(device_.Get(), o_.boost);
         started_.reserve(1 << 16);
@@ -647,6 +648,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--salida" && i + 1 < argc) o.outputFps = std::wcstod(argv[++i], nullptr);
         else if (a == L"--multi" && i + 1 < argc) o.multiplier = static_cast<unsigned>(std::wcstoul(argv[++i], nullptr, 10));
         else if (a == L"--adelanta") o.lowLatency = true;
+        else if (a == L"--red" && i + 1 < argc) o.network = _wtoi(argv[++i]);
         else if (a == L"--limite") o.menu = o.limitTest = true;
         else if (a == L"--prueba-velocidad") o.menu = o.speedTest = true;
         else if (a == L"--por-optiscaler") o.viaOptiScaler = true;

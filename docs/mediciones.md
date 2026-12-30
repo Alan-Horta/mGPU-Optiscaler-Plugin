@@ -547,3 +547,16 @@ RX 6600, 3440x1440, 10 bits, datos de 1720x720, fuera de un juego. Milisegundos 
 
 ### Pantallazo azul durante una medición (2026-12-29, 18:02)
 Error 0x1E (0xC0000005). La medición de latencia con las dos GPUs había empezado a las 18:02:18; el equipo volvió a arrancar a las 18:03:20. La misma medición corrió completa después, dos veces y sin fallar. No se sabe qué controlador falló: leer el volcado `C:\Windows\Minidump\122926-17218-01.dmp` pide administrador.
+
+### Plugin 0.8.0: red reducida y Low latency en Requiem (2026-12-29)
+Fuera del juego, 3440x1440, 10 bits. Tabla de tiempos y topes en `docs/tareas/019-red-reducida.md`. Latencia de punta a punta, una corrida por caso:
+
+| | Full | 3/4 y lados a la mitad |
+|---|---|---|
+| 4x, 34.5 → 138 | 61.23 ms | 59.91 |
+| 6x, 23 → 138 | 86.91 | 85.64 |
+
+**Low latency en Requiem** (0.7.0, 4x a 34.5 → 138): el usuario lo descartó por cómo se ve. El registro sale limpio: 0 descartados, desviación de 0.17 a 0.26 ms, y la espera media del real baja de 61.7 a 33.7 ms.
+
+### Causa probable del pantallazo azul (2026-12-29)
+El volcado se cae en el registro de Windows (`nt!HvpMapEntryGetBinAddress`, al abrir una clave), con un índice de celda inválido. No aparece ningún controlador de video. El Visor de eventos tiene además un error irrecuperable del procesador (WHEA 18, Cache Hierarchy Error, núcleo 0) el 2026-12-28 a las 21:55, con otro reinicio inesperado. La RAM (4 módulos Crucial BL8G32C16U4B, de 3200) corre a 3533. Supuesto: inestabilidad de la memoria o del procesador. Sin confirmar.

@@ -1,0 +1,2 @@
+# git apply no acepta parches con CRLF
+*.patch text eol=lf

@@ -270,7 +270,8 @@ Point object(const Image& i) {
 }
 
 // first: resolución del primer frame, si el juego la cambia sin cortar.
-bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize first = {}, unsigned wanted = 1) {
+// blur: con la red reducida, lo que ya se le midió de pérdida: hasta esos px más de error, y esos dB menos de margen.
+bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize first = {}, unsigned wanted = 1, double blur = 0) {
     b.step(0, speed, first.width ? first : in, false, {wanted});
     Image before = b.real();
     double worstGood = 99, bestRepeat = 0, worstError = 0;
@@ -291,7 +292,7 @@ bool compare(Bench& b, const char* name, ImageSize in, float speed, ImageSize fi
     }
     // XeFG acerca la primera y la última imagen al real vecino. De 4x en adelante se nota más: se admiten 3 px,
     // menos de medio paso del objeto en 6x (3.5): cada imagen sigue más cerca de su sitio que del de otra.
-    const bool ok = all && worstGood > bestRepeat + 6 && worstError < (wanted < 3 ? 2 : 3) * speed;
+    const bool ok = all && worstGood > bestRepeat + 6 - blur && worstError < (wanted < 3 ? 2 : 3) * speed + blur;
     std::printf("%s  %s: generado %.1f dB, repetir el anterior %.1f dB, objeto a %.2f px de su sitio\n", ok ? "bien" : "MAL ", name, worstGood,
                 bestRepeat, worstError);
     return ok;
@@ -322,6 +323,51 @@ bool compareAhead(Bench& b, unsigned wanted) {
     return ok;
 }
 
+// Qué imágenes van a la mitad: las lejanas al centro, y nunca en 2x.
+bool checkReduction() {
+    const auto row = [](unsigned count) {
+        std::string s;
+        for (unsigned i = 0; i < count; ++i) s += static_cast<char>('0' + reductionFor(NetworkDetail::Fast, i, count));
+        return s;
+    };
+    const bool ok = row(1) == "1" && row(2) == "12" && row(3) == "212" && row(4) == "2112" && row(5) == "22122" &&
+                    reductionFor(NetworkDetail::Full, 0, 5) == 0 && reductionFor(NetworkDetail::ThreeQuarters, 0, 5) == 1;
+    std::printf("%s  qué imágenes se reducen: 3x %s, 4x %s, 5x %s, 6x %s\n", ok ? "bien" : "MAL ", row(2).c_str(), row(3).c_str(), row(4).c_str(), row(5).c_str());
+    return ok;
+}
+
+// Con la red reducida: que genere, que tarde menos y que la imagen siga en su sitio.
+bool compareReduced(Bench& b) {
+    const auto lastReady = [&](unsigned wanted) {
+        std::vector<double> times;
+        for (int i = 0; i < 80; ++i) {
+            double ms[kMaxGenerated]{};
+            b.step(static_cast<float>(i) / 10, 1, {1720, 720}, i > 0, {wanted}, ms);
+            if (i >= 30) times.push_back(ms[wanted - 1]);  // antes puede estar preparando
+        }
+        std::sort(times.begin(), times.end());
+        return times[times.size() / 2];
+    };
+    bool ok = true;
+    for (unsigned wanted : {1u, 3u, 5u}) {
+        double previous = 0;
+        for (int d = 0; d < kNetworkDetails; ++d) {
+            networkDetail() = static_cast<NetworkDetail>(d);
+            const double ms = lastReady(wanted);
+            const std::string name = std::to_string(wanted + 1) + "x, red " + (d == 0 ? "completa" : d == 1 ? "a 3/4" : "rápida") + ", " + std::to_string(ms).substr(0, 5) + " ms";
+            ok = compare(b, name.c_str(), {1720, 720}, 1, {}, wanted, d * 1.5) && ok;
+            const bool same = wanted == 1 && d == 2;  // en 2x no hay imágenes lejanas al centro
+            if (d && !(ms < previous - (same ? -0.2 : 0.2))) {
+                std::printf("MAL   no tarda menos: %.2f contra %.2f ms\n", ms, previous);
+                ok = false;
+            }
+            previous = ms;
+        }
+    }
+    networkDetail() = NetworkDetail::Full;
+    return ok;
+}
+
 void measure(Bench& b) {
     for (unsigned wanted = 1; wanted <= kMaxGenerated; ++wanted) {
         std::vector<double> times[kMaxGenerated];
@@ -344,10 +390,11 @@ void measure(Bench& b) {
 // Con --nvidia genera en ella, como si fuera la segunda GPU.
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
+    const UINT vendor = argc > 1 && !std::strcmp(argv[1], "--nvidia") ? 0x10DE : 0x1002;
     try {
         bool ok = true;
         for (const auto format : {DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM}) {
-            Bench b(format, argc > 1 && !std::strcmp(argv[1], "--nvidia") ? 0x10DE : 0x1002);
+            Bench b(format, vendor);
             std::printf("%s\n", format == DXGI_FORMAT_R8G8B8A8_UNORM ? "8 bits" : "10 bits");
             b.warmUp({1720, 720});
             ok = compare(b, "datos de 1720x720", {1720, 720}, 1) && ok;
@@ -362,6 +409,8 @@ int main(int argc, char** argv) {
             }
             for (unsigned wanted : {1u, 3u, 5u}) ok = compareAhead(b, wanted) && ok;
             ok = compare(b, "interpolando otra vez", {1720, 720}, 1) && ok;
+            if (vendor == 0x1002) ok = checkReduction() && compareReduced(b) && ok;
+            ok = compare(b, "red completa otra vez", {1720, 720}, 1) && ok;
             measure(b);
         }
         std::printf(ok ? "todo bien\n" : "FALLÓ\n");

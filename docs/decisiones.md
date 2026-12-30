@@ -11,7 +11,7 @@
 
 ## 003. dlssg-to-xefg de FakeMichau como referencia de XeFG
 - **Por qué:** es la base con la que se midió y tiene menos cambios encima que sus forks.
-- Trabajar sobre una build fija (33, b69320e) y actualizar a propósito.
+- Trabajar sobre una build fija y actualizar a propósito. Desde el 2026-12-29, la 36 (c2ee449); antes la 33 (b69320e).
 
 ## 004. Un solo DLL, sin proceso externo
 - **Por qué:** evita mantener un protocolo entre procesos.

@@ -3,6 +3,8 @@
 https://github.com/Valarck82/xefg-FakeMichau-tuned-by-Valarck, commit 58a2ded (build 34+vlck v23.1, 2026-12-29), GPL-3.0. Leído y medido en la RX 6600 con nuestra prueba, fuera de un juego.
 
 ## Conclusión
+**Hecho en la tarea 019**, con las cifras finales en nuestra versión.
+
 No conviene cambiar de base. Conviene traer una sola cosa: **correr la red de XeFG a menos resolución**. Es lo único que ahorra mucho arriba de 2x.
 
 ## Cuánto ahorra
@@ -39,7 +41,7 @@ Son programas ya compilados para RDNA2 que se cargan directo en el driver. El au
 
 ## Qué le sirve a este equipo
 - Con el monitor de 144 Hz manda la pantalla, no la 6600: 4x necesita 36 fps reales y la 6600 ya da 58. Generar más rápido no da más fps visibles.
-- Sí baja la latencia, unos 2 a 3 ms en 4x según lo que tarda en generar (estimado), y da margen cuando el juego sube de fps.
+- Sí baja la latencia, 1.3 ms en 4x (medido después, en la tarea 019), y da margen cuando el juego sube de fps.
 - Le sirve más a quien tenga una segunda GPU más lenta, 4K o un monitor más rápido.
 
 ## Lo nuevo de FakeMichau

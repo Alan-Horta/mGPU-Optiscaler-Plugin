@@ -85,6 +85,7 @@ public:
         {
             const std::shared_lock evaluating(DeferredDestroy::destroying);
             DeferredDestroy::Collect();
+            reducedUNet = reductionFor(networkDetail(), index, what.count);
             generator_->Evaluate(list, parameters_);
         }
         const D3D12_RESOURCE_BARRIER after[] = {transition(i.real.Get(), kRead, kRest), transition(i.depth.Get(), kInput, kRest),
@@ -134,5 +135,10 @@ private:
 };
 
 }  // namespace
+
+std::atomic<NetworkDetail>& networkDetail() {
+    static std::atomic<NetworkDetail> detail = NetworkDetail::Full;
+    return detail;
+}
 
 std::unique_ptr<Interpolator> createXefg(ID3D12Device* device) { return std::make_unique<XefgInterpolator>(device); }

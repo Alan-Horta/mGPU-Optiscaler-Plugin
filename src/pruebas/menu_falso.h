@@ -17,9 +17,10 @@ struct OptiPlugin {};
 class FakeMenu {
 public:
     enum class Mode { Settings, SpeedTest, LimitTest, Still };
-    void load(HMODULE dll, Mode mode, int multiplier, bool lowLatency) {
+    void load(HMODULE dll, Mode mode, int multiplier, bool lowLatency, int network) {
         saved_["Multiplier"] = multiplier;
         saved_["LowLatency"] = lowLatency;
+        saved_["NetworkDetail"] = network;
         const auto init = reinterpret_cast<PFN_OptiPluginInit>(reinterpret_cast<void*>(GetProcAddress(dll, OPTI_PLUGIN_INIT_NAME)));
         if (!init) throw std::runtime_error("el plugin no exporta " OPTI_PLUGIN_INIT_NAME);
         if (mode == Mode::Settings) actions_ = settings();
@@ -66,9 +67,10 @@ private:
         int value;
     };
     static std::vector<Action> settings() {
-        return {{"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Low latency", 1}, {"Low latency", 0}, {"Low latency", 1}, {"Variant", 0},      {"Variant", 2},           {"Variant", 1},          {"Quality tweaks", 0},   {"Quality tweaks", 1}, {"Performance tweaks", 0},
-                {"Performance tweaks", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100}, {"Show", 1}, {"Show", 0},           {"Debug lines", 1},
-                {"Debug lines", 0}};
+        return {{"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Low latency", 1}, {"Low latency", 0},
+                {"Network resolution", 1}, {"Network resolution", 2}, {"Low latency", 1}, {"Network resolution", 0}, {"Low latency", 0},
+                {"Variant", 0}, {"Variant", 2}, {"Variant", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100},
+                {"Show", 1}, {"Show", 0}, {"Debug lines", 1}, {"Debug lines", 0}};
     }
     static bool wants(const char* label) { return pending_ && !disabled_ && !std::strcmp(pending_->label, label); }
     static int take() {

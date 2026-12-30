@@ -27,7 +27,7 @@ pruebas/      prueba_ring, prueba_ritmo y prueba_flujo, sin GPU; prueba_cruce, p
 Para agregar uno: una clase que cumpla `Interpolator` en `adapters/<nombre>/`, y elegirla en `assembly`.
 - Recibe en la GPU que presenta el frame real, profundidad, vectores y cámara, y graba comandos que dejan el generado en una textura. Guarda lo que necesite del frame anterior.
 - No envía, no presenta y no decide tiempos. Colas y fences son de `GenerationStage`; el ritmo, de `PacingPolicy`. Son iguales para todos.
-- Es 2x: un generado por cada real. Para 3x habría que cambiar el puerto.
+- De 2x a 6x: el puerto recibe cuántos generar y si van antes o después del real (`Generation`).
 - Falta poder decir qué datos necesita, para no cruzar los que no use. Se agrega con el segundo generador.
 
 ## Otros generadores (fase posterior, idea del usuario)

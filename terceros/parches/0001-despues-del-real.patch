@@ -1,0 +1,26 @@
+Generar después del frame real (Low latency, docs/tareas/018-bajar-latencia.md).
+FrameGenerator: el momento a generar puede pasar de 1, que es el frame actual.
+XeFG: SupportsTime dice si de verdad se puede elegir el momento, no solo si se encontró dónde.
+
+--- a/FrameGenerator.cpp
++++ b/FrameGenerator.cpp
+@@ -1520,7 +1520,7 @@
+ 	static bool loggedTime = false;
+ 	static bool loggedOutside = false;
+ 
+-	if (time > 0.0f && time < 1.0f && XeFG::SupportsTime())
++	if (time > 0.0f && time < 2.0f && XeFG::SupportsTime())
+ 	{
+ 		if (!std::exchange(loggedTime, true))
+ 			Log::Info("FrameInterpolation.InterpolationTime override active (first value {})", time);
+--- a/XeFG.cpp
++++ b/XeFG.cpp
+@@ -543,7 +543,7 @@
+ 	return api.init(context, &params);
+ }
+ 
+-bool XeFG::SupportsTime() { return timeSite != nullptr; }
++bool XeFG::SupportsTime() { return PatchTime(); }
+ 
+ xefgd_result_t XeFG::Execute(xefgd_handle_t context, ID3D12GraphicsCommandList* cmdList,
+ 	const xefgd_exec_params_t& params, float time)

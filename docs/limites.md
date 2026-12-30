@@ -38,11 +38,11 @@ Con PCIe más lento que el 4.0 x4 actual, el cruce pesaría más. Sin medir.
 ## De 4x a 6x
 | | Tope de la RX 6600 | Tope por 144 Hz |
 |---|---|---|
-| 4x | 58 fps reales | 36 |
+| 4x | 66 fps reales; 78 o más con la red reducida | 36 |
 | 5x | 45 | 28 |
-| 6x | 38 | 24 |
+| 6x | 43 o más; 54 o más con la red reducida | 24 |
 
-**Medido** en `juego.exe`: en esos topes no se pierde ningún frame en 10 s. Cada imagen extra cuesta 4.25 ms. Con este monitor, 5x y 6x piden bajar el juego a menos de 30 fps reales; tienen sentido con un monitor más rápido. Detalle en `docs/tareas/015-hasta-6x.md`.
+**Medido** en `juego.exe`: en esos topes se pierde como mucho un frame en 10 s. 4x y 6x son de la 0.8.0; 5x, de antes. Cada imagen extra cuesta 4.2 ms, o 3.1 con la red reducida. Con este monitor, 5x y 6x piden bajar el juego a menos de 30 fps reales; tienen sentido con un monitor más rápido. Detalle en `docs/tareas/015-hasta-6x.md`.
 
 ## Medirlo en el juego
 El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem dio 127 y 77.

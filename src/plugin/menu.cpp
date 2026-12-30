@@ -1,5 +1,6 @@
 // Pestaña en el menú de OptiScaler: lo nuestro y debajo lo de dlssg-to-xefg. Usa su API de plugins (terceros/dlssg-to-xefg/src/optiscaler_plugin.h).
 // En inglés, como el resto de ese menú. Se dibuja en el hilo del Present del juego: aquí solo se copian datos ya calculados.
+#include "adapters/xefg/xefg_interpolator.h"
 #include "common/clock.h"
 #include "common/log.h"
 #include "plugin/assembly.h"
@@ -21,6 +22,7 @@ const OptiPluginApi* menu = nullptr;
 OptiPlugin* self = nullptr;
 constexpr char kMultiplierKey[] = "Multiplier";  // de 2 a 6, en [Plugin.mgpu-xefg]; solo si OptiScaler no lo elige
 constexpr char kLowLatencyKey[] = "LowLatency";
+constexpr char kNetworkDetailKey[] = "NetworkDetail";  // 0 completa, 1 a 3/4, 2 rápida
 // OptiScaler elige el multiplicador, por su menú o por el del juego. Las versiones sin ese cambio no llaman.
 std::atomic<bool> hostChooses = false;
 
@@ -110,6 +112,20 @@ void drawLowLatency() {
                       "and it can overshoot when the camera stops or turns suddenly. Worse with few real fps.");
 }
 
+void drawNetworkDetail() {
+    static const char* const kNames[] = {"Full", "3/4", "3/4, half on side frames"};
+    static_assert(std::size(kNames) == kNetworkDetails);
+    int32_t current = static_cast<int32_t>(networkDetail().load());
+    if (menu->Combo("Network resolution", &current, kNames, kNetworkDetails, nullptr)) {
+        networkDetail() = static_cast<NetworkDetail>(current);
+        menu->SetInt(self, kNetworkDetailKey, current);
+        logLine("resolución de la red: %s", kNames[current]);
+    }
+    menu->ItemTooltip("Runs XeFG's heaviest part at a lower resolution. Generates faster, so there's a bit less latency\n"
+                      "and room for more fps. The cost: softer edges on moving things. Side frames are the ones away from\n"
+                      "the middle, from 3x up. Only for GPUs on DP4a, like the RX 6000 series. From Valarck's fork.");
+}
+
 void drawLimitTest(unsigned refreshHz) {
     menu->Section("FG limit");
     const LimitTest::Status s = limitTest().read();
@@ -145,6 +161,7 @@ void drawTab(void*) {
     }
     drawMultiplier();
     drawLowLatency();
+    drawNetworkDetail();
     menu->TextDisabled(std::format("mgpu-xefg {}", kVersion).c_str());
     if (fresh) drawNumbers(status.summary);
     drawLimitTest(status.refreshHz);
@@ -169,6 +186,9 @@ extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, O
     generatedPerFrame() = std::clamp(api->GetInt(plugin, kMultiplierKey, 2), 2, 1 + static_cast<int>(kMaxGenerated)) - 1;
     lowLatency() = api->GetBool(plugin, kLowLatencyKey, false);
     if (lowLatency()) logLine("latencia baja: sí");
+    const int detail = std::clamp(api->GetInt(plugin, kNetworkDetailKey, 0), 0, kNetworkDetails - 1);
+    networkDetail() = static_cast<NetworkDetail>(detail);
+    if (detail) logLine("resolución de la red: nivel %d", detail);
     const bool own = api->RegisterTab(plugin, "mgpu-xefg", "Frame generation on the second GPU", drawTab, nullptr);
     static OptiPluginApi forGenerator;  // la guarda y la usa siempre
     forGenerator = {};

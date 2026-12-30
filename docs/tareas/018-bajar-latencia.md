@@ -1,6 +1,8 @@
 # Tarea 018: bajar la latencia
 
-**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. **Falta probarla en Requiem.** Plugin 0.7.0, en `paquete-018`.
+**Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. Plugin 0.7.0, en `paquete-018`.
+
+**En Requiem (2026-12-29):** el usuario descartó Low latency por cómo se ve, en 4x con 34.5 fps reales. No hubo fallos técnicos. Se queda apagada.
 
 ## Qué cambia
 1. **Datos por buffer.** La profundidad y los vectores cruzan por un buffer compartido, no por la esquina de una textura grande. Llegan iguales.
@@ -8,7 +10,7 @@
    - La idea era medir cuál conviene al arrancar, en cualquier GPU. Se cambió: obligaba a crear el generador dos veces y a borrar lo que dlssg-to-xefg guarda en el dispositivo. Las demás GPUs se quedan con lo que él elige.
 3. **"Low latency"**, casilla en la pestaña del plugin, apagada por defecto. El real sale en cuanto llega y XeFG adivina los que siguen.
 
-dlssg-to-xefg no se modifica en su carpeta: CMake copia dos archivos y cambia una línea en cada uno. `FrameGenerator.cpp`: el tope de tiempo pasa de 1 a 2. `XeFG.cpp`: `SupportsTime()` dice si el tiempo se puede elegir de verdad. Si esas líneas cambian, la compilación se detiene y avisa.
+dlssg-to-xefg no se modifica en su carpeta (desde la tarea 019 son parches): CMake copia dos archivos y cambia una línea en cada uno. `FrameGenerator.cpp`: el tope de tiempo pasa de 1 a 2. `XeFG.cpp`: `SupportsTime()` dice si el tiempo se puede elegir de verdad. Si esas líneas cambian, la compilación se detiene y avisa.
 
 ## Dueños y fences
 - El cruce tiene tres partes, cada una con su valor en `ready`: profundidad, vectores y color. El slot, con su textura y su buffer, no se reescribe hasta el último.
