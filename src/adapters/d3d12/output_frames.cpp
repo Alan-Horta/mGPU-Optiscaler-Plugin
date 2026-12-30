@@ -40,6 +40,18 @@ bool OutputFrames::prepareGeneration(std::size_t frame, ImageSize depth, ImageSi
     return !failed_;
 }
 
+bool OutputFrames::prepareHudless() {
+    if (frames_[0].hudless) return true;
+    if (hudlessFailed_) return false;
+    std::vector<ComPtr<ID3D12Resource>> images(frames_.size());
+    hudlessFailed_ = !attempt([&] {
+        for (auto& image : images) image = createTexture(device_.Get(), format_, size_.width, size_.height, D3D12_RESOURCE_STATE_COMMON);
+    });
+    if (hudlessFailed_) return false;
+    for (std::size_t i = 0; i < images.size(); ++i) frames_[i].hudless = std::move(images[i]);
+    return true;
+}
+
 unsigned OutputFrames::prepareGenerated(std::size_t frame, unsigned count) {
     for (unsigned i = 0; i < std::min(count, fits_); ++i) {
         auto& image = frames_[frame].generated[i];

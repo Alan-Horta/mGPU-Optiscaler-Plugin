@@ -1,5 +1,6 @@
 // Facade: lo que OptiScaler carga, las cinco funciones de la interfaz de FidelityFX (headers MIT de AMD).
 // Las pestañas del menú entran por menu.cpp.
+#include "adapters/xefg/hudless.h"
 #include "common/log.h"
 #include "plugin/assembly.h"
 #include "plugin/generation_inputs.h"
@@ -12,7 +13,10 @@ namespace {
 
 struct Context {
     ComPtr<GameSwapChain> swapchain;  // vacío en el contexto de generación
-    UINT32 generationFlags = 0;       // solo en el de generación
+    // Solo en el de generación:
+    UINT32 generationFlags = 0;
+    FfxApiResource hudless{};  // la imagen sin interfaz de hudlessFrame; vale hasta su Present
+    UINT64 hudlessFrame = 0;
 };
 
 // La salida en uso. Prepare llega por el contexto de generación, que no dice a cuál pertenece.
@@ -86,15 +90,30 @@ __declspec(dllexport) ffxReturnCode_t ffxDestroyContext(ffxContext* context, con
     return FFX_API_RETURN_OK;
 }
 
-__declspec(dllexport) ffxReturnCode_t ffxConfigure(ffxContext*, const ffxConfigureDescHeader*) { return FFX_API_RETURN_OK; }
+// Lo único que se usa es la imagen sin interfaz. OptiScaler la da justo antes del Prepare de su frame, en el mismo hilo.
+__declspec(dllexport) ffxReturnCode_t ffxConfigure(ffxContext* context, const ffxConfigureDescHeader* desc) {
+    if (!context || !*context || !desc || desc->type != FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION) return FFX_API_RETURN_OK;
+    const auto& d = *reinterpret_cast<const ffxConfigureDescFrameGeneration*>(desc);
+    Context& generation = *static_cast<Context*>(*context);
+    generation.hudless = d.HUDLessColor;
+    generation.hudlessFrame = d.frameID;
+    if (d.HUDLessColor.resource && !isHudlessOffered()) {
+        hudlessOffered();
+        const auto& i = d.HUDLessColor.description;
+        logLine("el juego da la imagen sin interfaz: %ux%u, formato %u", i.width, i.height, i.format);
+    }
+    return FFX_API_RETURN_OK;
+}
 
 __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context, const ffxDispatchDescHeader* desc) {
     if (desc && desc->type == FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE) {
         const auto& prepare = *reinterpret_cast<const ffxDispatchDescFrameGenerationPrepare*>(desc);
         logInputs(prepare);
         if (const auto swapchain = getActive()) {
-            const UINT32 flags = context && *context ? static_cast<const Context*>(*context)->generationFlags : 0;
-            swapchain->captureInputs(inputTextures(prepare, flags));
+            const Context* const generation = context ? static_cast<const Context*>(*context) : nullptr;
+            const bool hasHudless = generation && generation->hudlessFrame == prepare.frameID;
+            swapchain->captureInputs(inputTextures(prepare, generation ? generation->generationFlags : 0,
+                                                   hasHudless ? generation->hudless : FfxApiResource{}, wantsHudless()));
         }
     }
     return FFX_API_RETURN_OK;

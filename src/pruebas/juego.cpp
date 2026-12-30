@@ -5,6 +5,7 @@
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
 // ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
 // Con --datos entrega profundidad y vectores como OptiScaler, y cambia su tamaño cada segundo.
+// Con --hudless entrega además la imagen sin interfaz, menos en uno de cada 50 frames.
 // Con --menu hace del menú de OptiScaler y cambia ajustes en marcha; con --prueba-velocidad corre la de dlssg-to-xefg.
 // --multi es el multiplicador; con --limite corre la prueba de límite de fps.
 // Con --por-optiscaler la salida la crea OptiScaler y al plugin solo se le entregan los datos.
@@ -41,7 +42,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false, hudless = false;
     unsigned multiplier = 0;  // 0 deja el de siempre
     bool lowLatency = false;
     int network = 0;  // NetworkDetail
@@ -377,7 +378,7 @@ private:
     }
 
     struct InputSet {
-        ComPtr<ID3D12Resource> depth, motion;
+        ComPtr<ID3D12Resource> depth, motion, hudless;
         ComPtr<ID3D12CommandAllocator> allocator;
         ComPtr<ID3D12GraphicsCommandList> list;
         UINT64 usedAt = 0;
@@ -405,13 +406,16 @@ private:
         HR(s.allocator->Reset());
         HR(s.list->Reset(s.allocator.Get(), nullptr));
         fillInputs(s, frame, d.Width, w, h);
-        if (o_.gameFg) {
+        const bool hudless = o_.hudless && inputFrame_ % 50 != 0;  // un juego puede no darla en algún frame
+        if (hudless) copyHudless(s, d);
+        if (o_.gameFg || o_.hudless) {
             ffxConfigureDescFrameGeneration c{};
             c.header.type = FFX_API_CONFIGURE_DESC_TYPE_FRAMEGENERATION;
             c.swapChain = swapchain_.Get();
             c.frameGenerationEnabled = true;
             c.generationRect = {0, 0, static_cast<int32_t>(d.Width), static_cast<int32_t>(d.Height)};
             c.frameID = inputFrame_;
+            if (hudless) c.HUDLessColor = ffxApiGetResourceDX12(s.hudless.Get(), FFX_API_RESOURCE_STATE_COMPUTE_READ);
             plugin_.configure(&plugin_.context, &c.header);
         }
         ffxDispatchDescFrameGenerationPrepare p{};
@@ -431,6 +435,21 @@ private:
         queue_->ExecuteCommandLists(1, lists);
         HR(queue_->Signal(fence_.Get(), ++value_));
         s.usedAt = value_;
+    }
+    // Aquí no hay interfaz: es el mismo buffer.
+    void copyHudless(InputSet& s, const DXGI_SWAP_CHAIN_DESC1& d) {
+        constexpr auto kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        if (!s.hudless || s.hudless->GetDesc().Width != d.Width || s.hudless->GetDesc().Height != d.Height)
+            s.hudless = inputTexture(d.Format, d.Width, d.Height);
+        ComPtr<ID3D12Resource> screen;
+        HR(swapchain_->GetBuffer(swapchain_->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&screen)));
+        const D3D12_RESOURCE_BARRIER in[] = {transition(screen.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_SOURCE),
+                                             transition(s.hudless.Get(), kRead, D3D12_RESOURCE_STATE_COPY_DEST)};
+        s.list->ResourceBarrier(2, in);
+        s.list->CopyResource(s.hudless.Get(), screen.Get());
+        const D3D12_RESOURCE_BARRIER out[] = {transition(screen.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PRESENT),
+                                              transition(s.hudless.Get(), D3D12_RESOURCE_STATE_COPY_DEST, kRead)};
+        s.list->ResourceBarrier(2, out);
     }
     // Profundidad y vectores de la barra, lo único que se mueve en la escena.
     void fillInputs(const InputSet& s, UINT frame, UINT screenWidth, UINT w, UINT h) {
@@ -483,7 +502,7 @@ private:
         d.DepthOrArraySize = d.MipLevels = 1;
         d.Format = format;
         d.SampleDesc.Count = 1;
-        d.Flags = format == DXGI_FORMAT_R16G16_FLOAT ? D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET : D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        d.Flags = format == DXGI_FORMAT_R32G8X24_TYPELESS ? D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL : D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         ComPtr<ID3D12Resource> r;
@@ -637,6 +656,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--hilo") o.thread = true;
         else if (a == L"--sonda") o.probe = true;
         else if (a == L"--datos") o.inputs = true;
+        else if (a == L"--hudless") o.inputs = o.hudless = true;
         else if (a == L"--menu") o.menu = true;
         else if (a == L"--reflex") o.reflex = true;
         else if (a == L"--boost") o.reflex = o.boost = true;

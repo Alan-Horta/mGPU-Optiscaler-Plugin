@@ -1,0 +1,108 @@
+From 25fc41d5360de734cd9ca29077a244083faf8b9b Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 20:38:23 -0600
+Subject: [PATCH] Don't recreate the FSR FG context for flags a custom provider
+ ignores
+
+FFX only takes the creation flags with a new context, so a game that switches
+infinite depth on and off made OptiScaler recreate it and pause for 10 frames
+each time. A custom ffx_fg dll can now export OptiFgUnusedCreateFlags with the
+flags it makes no use of. Without it nothing changes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/framegen/ffx/FSRFG_Dx12.cpp | 18 +++++++++++++-----
+ OptiScaler/proxies/FfxApi_Proxy.h      |  9 +++++++++
+ plugin_sdk/README.md                   |  2 +-
+ plugin_sdk/optiscaler_plugin.h         |  6 ++++++
+ 4 files changed, 29 insertions(+), 6 deletions(-)
+
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp b/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
+index 8e2b542..7499732 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
+@@ -1517,11 +1517,19 @@ void FSRFG_Dx12::EvaluateState(ID3D12Device* device, FG_Constants& fgConstants)
+     }
+ 
+     // DLSSG can update flags in eval, FSR FG requires context recreation for this
+-    CheckAndUpdateFlag<FG_Flags::Hdr>(fgConstants.flags, "HDR");
+-    CheckAndUpdateFlag<FG_Flags::InfiniteDepth>(fgConstants.flags, "Infinite Depth");
+-    CheckAndUpdateFlag<FG_Flags::InvertedDepth>(fgConstants.flags, "Inverted Depth");
+-    CheckAndUpdateFlag<FG_Flags::JitteredMVs>(fgConstants.flags, "Jittered MVs");
+-    CheckAndUpdateFlag<FG_Flags::DisplayResolutionMVs>(fgConstants.flags, "Display Resolution MVs");
++    // Except for the ones a custom provider says it doesn't use
++    const uint32_t unused = _custom != nullptr ? _custom->unusedCreateFlags : 0;
++
++    if ((unused & FFX_FRAMEGENERATION_ENABLE_HIGH_DYNAMIC_RANGE) == 0)
++        CheckAndUpdateFlag<FG_Flags::Hdr>(fgConstants.flags, "HDR");
++    if ((unused & FFX_FRAMEGENERATION_ENABLE_DEPTH_INFINITE) == 0)
++        CheckAndUpdateFlag<FG_Flags::InfiniteDepth>(fgConstants.flags, "Infinite Depth");
++    if ((unused & FFX_FRAMEGENERATION_ENABLE_DEPTH_INVERTED) == 0)
++        CheckAndUpdateFlag<FG_Flags::InvertedDepth>(fgConstants.flags, "Inverted Depth");
++    if ((unused & FFX_FRAMEGENERATION_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION) == 0)
++        CheckAndUpdateFlag<FG_Flags::JitteredMVs>(fgConstants.flags, "Jittered MVs");
++    if ((unused & FFX_FRAMEGENERATION_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) == 0)
++        CheckAndUpdateFlag<FG_Flags::DisplayResolutionMVs>(fgConstants.flags, "Display Resolution MVs");
+ 
+     if (_maxRenderWidth != 0 && _maxRenderHeight != 0 && IsActive() && !IsPaused() &&
+         (fgConstants.displayWidth > _maxRenderWidth || fgConstants.displayHeight > _maxRenderHeight))
+diff --git a/OptiScaler/proxies/FfxApi_Proxy.h b/OptiScaler/proxies/FfxApi_Proxy.h
+index 4c498b3..42f8817 100644
+--- a/OptiScaler/proxies/FfxApi_Proxy.h
++++ b/OptiScaler/proxies/FfxApi_Proxy.h
+@@ -66,6 +66,9 @@ struct CustomFfxModule
+     // Only of an FG that can generate more than one frame per game frame (plugin_sdk/optiscaler_plugin.h)
+     int maxGeneratedFrames = 1;
+     PFN_OptiFgSetGeneratedFrames setGeneratedFrames = nullptr;
++
++    // Creation flags of an FG that can change without a new context, none for the ones that don't say
++    uint32_t unusedCreateFlags = 0;
+ };
+ 
+ class FfxApiProxy
+@@ -2571,6 +2574,12 @@ class FfxApiProxy
+                     it->second.setGeneratedFrames = set;
+                     LOG_INFO("{} can generate up to {} frames", name, it->second.maxGeneratedFrames);
+                 }
++
++                if (auto unused = (PFN_OptiFgUnusedCreateFlags) exports(OPTI_FG_UNUSED_CREATE_FLAGS_NAME))
++                {
++                    it->second.unusedCreateFlags = unused();
++                    LOG_INFO("{} doesn't use the creation flags {:X}", name, it->second.unusedCreateFlags);
++                }
+             }
+         }
+ 
+diff --git a/plugin_sdk/README.md b/plugin_sdk/README.md
+index 65275c7..5191ef2 100644
+--- a/plugin_sdk/README.md
++++ b/plugin_sdk/README.md
+@@ -75,7 +75,7 @@ if (OPTI_API_HAS(api, RegisterProvider))
+ - `GetProc` returns the functions a dll of that kind would export, under the same names. OptiScaler calls them exactly like the dll's.
+ - The name shows up in the upscaler or FG lists like a `custom/<name>` folder and can be put in `OptiScaler.ini` (`Dx12Upscaler=My Upscaler`). A registered name replaces a folder with the same name.
+ - `OptiProvider_Ffx` and `OptiProvider_Dlss` also run in DX11 games through DX12, `OptiProvider_Ffx` in Vulkan games too.
+-- `OptiProvider_FfxFg` and `OptiProvider_FfxFgVk` are picked as the FSR FG Provider. They create the frame generation swapchain context as well, so the plugin runs its own swapchain. To go over 2X, export `OptiFgMaxGeneratedFrames` and `OptiFgSetGeneratedFrames` too (custom `ffx_fg` dlls can as well): the game's and the menu's multiplier then reach the provider.
++- `OptiProvider_FfxFg` and `OptiProvider_FfxFgVk` are picked as the FSR FG Provider. They create the frame generation swapchain context as well, so the plugin runs its own swapchain. To go over 2X, export `OptiFgMaxGeneratedFrames` and `OptiFgSetGeneratedFrames` too (custom `ffx_fg` dlls can as well): the game's and the menu's multiplier then reach the provider. `OptiFgUnusedCreateFlags` avoids recreating the context when the game changes a flag the provider ignores.
+ - `OptiProvider_Dlssd` runs the game's ray reconstruction, it's picked as the RR upscaler (`RRUpscaler=<name>`).
+ - Vulkan FFX providers take the FFX SDK 2.x backend type, `FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_V2`.
+ 
+diff --git a/plugin_sdk/optiscaler_plugin.h b/plugin_sdk/optiscaler_plugin.h
+index 48913a8..de94b51 100644
+--- a/plugin_sdk/optiscaler_plugin.h
++++ b/plugin_sdk/optiscaler_plugin.h
+@@ -202,6 +202,12 @@ extern "C"
+ #define OPTI_FG_SET_GENERATED_FRAMES_NAME "OptiFgSetGeneratedFrames"
+     typedef void (*PFN_OptiFgSetGeneratedFrames)(uint32_t count);
+ 
++    // Optional export of a custom ffx_fg dll: the FFX_FRAMEGENERATION_ENABLE_* creation flags it makes no use of, ORed.
++    // FFX only takes those flags with a new context, so when the game changes one OptiScaler recreates it and pauses
++    // for some frames. Not for the ones returned here: the context keeps the flags it was created with.
++#define OPTI_FG_UNUSED_CREATE_FLAGS_NAME "OptiFgUnusedCreateFlags"
++    typedef uint32_t (*PFN_OptiFgUnusedCreateFlags)(void);
++
+ #define OPTI_PLUGIN_INIT_NAME "OptiPluginInit"
+ 
+ #ifdef __cplusplus
+-- 
+2.39.2.windows.1
+

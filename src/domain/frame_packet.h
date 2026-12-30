@@ -38,6 +38,9 @@ struct FrameInputs {
     float jitterX = 0, jitterY = 0;
     float cameraNear = 0, cameraFar = 0, cameraFov = 0;
     bool depthInverted = false, motionJittered = false;
+    // Dejar la interfaz quieta en vez de moverla con la escena. Para eso cruza también la imagen sin ella; hudless es
+    // si el juego la dio en este frame.
+    bool separateUi = false, hudless = false;
     Vector3 position, up, right, forward;  // cámara; en cero si el juego no la da
 };
 

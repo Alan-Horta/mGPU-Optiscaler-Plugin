@@ -1,11 +1,11 @@
 // Lleva cada frame de la GPU del juego a la que presenta, por memoria que ven las dos: el color en una textura y,
-// si el juego los dio, la profundidad y los vectores en un buffer.
+// si el juego los dio, la profundidad y los vectores en un buffer. La imagen sin interfaz, solo si se pide, en otra textura.
 //
 // Cada slot tiene su textura, su buffer y una lista de comandos por lado. Su dueño lo decide LatestFrameRing
 // con dos fences:
 //   ready      lo señala la cola de copia de la GPU del juego: kParts valores por frame, uno por parte.
 //   received   de OutputFrames; lo señala la cola de copia de la otra GPU, al terminar de leer el slot.
-// Un frame cruza en tres partes: profundidad, vectores y color. Cada una sale mientras la segunda GPU lee la anterior.
+// Un frame cruza en cuatro partes: profundidad, vectores, imagen sin interfaz y color. Cada una sale mientras la segunda GPU lee la anterior.
 // Se puede recibir desde la primera: la cola que lee espera en la GPU a cada parte antes de tocarla. Pero el
 // slot no se reescribe hasta que salió la última: sent() solo cuenta frames completos.
 // Las listas y lo anotado en el slot son de su dueño: no se tocan mientras una GPU las usa.
@@ -42,13 +42,14 @@ public:
     void drain() override;
 
 private:
-    enum Part : unsigned { kDepth, kMotion, kColor, kParts };
+    enum Part : unsigned { kDepth, kMotion, kHudless, kColor, kParts };
     static UINT64 signalOf(std::uint64_t seq, unsigned part) { return (seq - 1) * kParts + part + 1; }
     struct Slot {
         std::array<Commands, kParts> send, receive;
         std::optional<FrameInputs> inputs;
     };
     bool prepareInputs();
+    bool prepareHudless();
 
     GameQueue& game_;
     const std::shared_ptr<OutputFrames> frames_;
@@ -57,7 +58,8 @@ private:
     const SharedTextures color_;
     // Los crea el hilo del juego antes de publicar el primer slot que los usa; después no cambian.
     std::unique_ptr<const SharedBuffers> data_;
-    bool inputsFailed_ = false;
+    std::unique_ptr<const SharedTextures> hudless_;
+    bool inputsFailed_ = false, hudlessFailed_ = false;
     ComPtr<ID3D12CommandQueue> sendQueue_, receiveQueue_;
     std::vector<Slot> slots_;
     ComPtr<ID3D12Fence> readyOnGame_, readyOnOutput_;

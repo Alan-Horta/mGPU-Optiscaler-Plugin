@@ -115,7 +115,7 @@ struct Bench {
         frames = std::make_shared<OutputFrames>(output.Get(), kFormat, ImageSize{kWidth, kHeight}, 1);
         HR(output->CreateCommandQueue(&qd, IID_PPV_ARGS(&outputQueue)));
         color = createTexture(device.Get(), kFormat, kWidth, kHeight, D3D12_RESOURCE_STATE_COMMON);
-        inputs.reset({kWidth, kHeight});
+        inputs.reset({kWidth, kHeight}, kFormat);
         transport = std::make_unique<FrameTransport>(*game, frames, std::vector{color.Get()}, inputs, kSlots);
         onGame = std::make_unique<Copier>(device.Get(), queue.Get());
         onOutput = std::make_unique<Copier>(output.Get(), outputQueue.Get());
@@ -123,8 +123,15 @@ struct Bench {
     }
     ~Bench() { transport->drain(); }
 
-    void capture(ID3D12Resource* depth, ID3D12Resource* motion, D3D12_RESOURCE_STATES state) {
-        const InputTextures t{list.list.Get(), depth, motion, state, state, {}, false, {}};
+    // hudless solo cuenta si separateUi.
+    void capture(ID3D12Resource* depth, ID3D12Resource* motion, D3D12_RESOURCE_STATES state, bool separateUi = false, ID3D12Resource* hudless = nullptr) {
+        InputTextures t;
+        t.list = list.list.Get();
+        t.depth = depth;
+        t.motion = motion;
+        t.hudless = hudless;
+        t.depthState = t.motionState = t.hudlessState = state;
+        t.values.separateUi = separateUi;
         if (!inputs.accept(game->device(), t)) throw std::runtime_error("no aceptó los datos");
         if (const UINT64 busy = inputs.busyUntil()) transport->holdGameUntilSent(busy);
         list.begin();
@@ -207,13 +214,55 @@ bool sameImages(Bench& b) {
     return ok;
 }
 
-void measure(Bench& b, bool withInputs) {
+// Con la imagen sin interfaz: llega igual; si falta o no sirve, en su lugar llega el color.
+bool sameHudless(Bench& b) {
+    constexpr ImageSize kScreen{kWidth, kHeight}, kData{1720, 720};
+    constexpr auto kState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    ID3D12Device* const device = b.game->device();
+    const auto depth = createTexture(device, GameInputs::kDepthFormat, kData.width, kData.height, kState);
+    const auto motion = createTexture(device, GameInputs::kMotionFormat, kData.width, kData.height, kState);
+    const auto typed = createTexture(device, DXGI_FORMAT_R10G10B10A2_UNORM, kWidth, kHeight, kState);
+    const auto typeless = createTexture(device, DXGI_FORMAT_R10G10B10A2_TYPELESS, kWidth, kHeight, kState);
+    const auto half = createTexture(device, DXGI_FORMAT_R10G10B10A2_UNORM, 1720, 720, kState);
+    const auto other = createTexture(device, DXGI_FORMAT_R8G8B8A8_UNORM, kWidth, kHeight, kState);
+    struct Case {
+        const char* name;
+        ID3D12Resource* image;
+        bool used;
+    };
+    const Case cases[] = {{"de otro tamaño al empezar", half.Get(), false}, {"normal", typed.Get(), true}, {"sin tipo", typeless.Get(), true}, {"falta", nullptr, false},
+                          {"normal otra vez", typed.Get(), true}, {"de otro tamaño", half.Get(), false}, {"de otro formato", other.Get(), false},
+                          {"normal al final", typed.Get(), true}, {"y otra", typed.Get(), true}, {"y otra más", typed.Get(), true}};
+    bool ok = true;
+    UINT seed = 1000;
+    for (const Case& c : cases) {
+        const Pixels color = noise(kScreen, ++seed), bare = noise(kScreen, ++seed), z = noise(kData, ++seed), v = noise(kData, ++seed);
+        b.onGame->write(b.color.Get(), color, kScreen, D3D12_RESOURCE_STATE_COMMON);
+        b.onGame->write(depth.Get(), z, kData, kState);
+        b.onGame->write(motion.Get(), v, kData, kState);
+        if (c.used) b.onGame->write(c.image, bare, kScreen, kState);
+        b.capture(depth.Get(), motion.Get(), kState, true, c.image);
+        if (c.used) b.onGame->write(c.image, color, kScreen, kState);  // después ya no debe notarse
+        b.cross();
+        const FrameImages& got = (*b.frames)[0];
+        const bool good = got.hudless && b.onOutput->read(got.hudless.Get(), kScreen, D3D12_RESOURCE_STATE_COMMON) == (c.used ? bare : color) &&
+                          b.onOutput->read(got.real.Get(), kScreen, D3D12_RESOURCE_STATE_COMMON) == color &&
+                          b.onOutput->read(got.depth.Get(), kData, D3D12_RESOURCE_STATE_COMMON) == z &&
+                          b.onOutput->read(got.motion.Get(), kData, D3D12_RESOURCE_STATE_COMMON) == v;
+        std::printf("%s  imagen sin interfaz, %s: %s\n", good ? "bien" : "MAL ", c.name, c.used ? "llega igual" : "llega el color");
+        ok = ok && good;
+    }
+    return ok;
+}
+
+void measure(Bench& b, bool withInputs, bool withHudless = false) {
     const ImageSize size{1720, 720};
     const auto depth = createTexture(b.game->device(), GameInputs::kDepthFormat, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
     const auto motion = createTexture(b.game->device(), GameInputs::kMotionFormat, size.width, size.height, D3D12_RESOURCE_STATE_COMMON);
+    const auto hudless = createTexture(b.game->device(), DXGI_FORMAT_R10G10B10A2_UNORM, kWidth, kHeight, D3D12_RESOURCE_STATE_COMMON);
     std::vector<double> out, in;
     for (int i = 0; i < 400; ++i) {
-        if (withInputs) b.capture(depth.Get(), motion.Get(), D3D12_RESOURCE_STATE_COMMON);
+        if (withInputs) b.capture(depth.Get(), motion.Get(), D3D12_RESOURCE_STATE_COMMON, withHudless, hudless.Get());
         b.game->drain();  // solo el cruce, sin la espera al juego
         const auto start = std::chrono::steady_clock::now();
         b.cross();
@@ -227,7 +276,7 @@ void measure(Bench& b, bool withInputs) {
         return v[v.size() / 2];
     };
     const double a = median(out), c = median(in);
-    std::printf("%-26s se puede leer a los %.2f ms, leerlo en la 6600 %.2f ms, total %.2f ms\n", withInputs ? "color + datos 1720x720:" : "solo color:", a, c, a + c);
+    std::printf("%-26s se puede leer a los %.2f ms, leerlo en la 6600 %.2f ms, total %.2f ms\n", withHudless ? "y la imagen sin interfaz:" : withInputs ? "color + datos 1720x720:" : "solo color:", a, c, a + c);
 }
 
 UINT64 errors(ID3D12Device* device) {
@@ -257,9 +306,13 @@ int main(int argc, char** argv) {
         if (ComPtr<ID3D12Debug> layer; debug && SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&layer)))) layer->EnableDebugLayer();
         Bench b;
         bool ok = sameImages(b);
+        ok = sameHudless(b) && ok;
         if (debug) {
             ok = !errors(b.game->device()) && !errors(b.output.Get()) && ok;
-        } else for (const bool withInputs : {false, true, false, true}) measure(b, withInputs);
+        } else {
+            for (const bool withInputs : {false, true, false, true}) measure(b, withInputs);
+            for (int i = 0; i < 2; ++i) measure(b, true, true);
+        }
         std::printf(ok ? "todo bien\n" : "FALLÓ\n");
         return ok ? 0 : 1;
     } catch (const std::exception& e) {

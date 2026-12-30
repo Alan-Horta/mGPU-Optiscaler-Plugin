@@ -17,6 +17,7 @@
 
 struct FrameImages {
     ComPtr<ID3D12Resource> real, depth, motion;
+    ComPtr<ID3D12Resource> hudless;  // el real sin interfaz; vacía si no se ha pedido o no hubo memoria
     std::array<ComPtr<ID3D12Resource>, kMaxGenerated> generated;  // en el orden en que se muestran
 };
 
@@ -29,6 +30,9 @@ public:
     // Los datos ocupan la esquina de una textura que solo crece: así no se crea otra en cada cambio de
     // resolución, ni XeFG, que copia la textura entera, mueve de más (0.3 ms si midiera lo que la pantalla).
     bool prepareGeneration(std::size_t frame, ImageSize depth, ImageSize motion);
+    // Para recibir la imagen sin interfaz, en todos los frames o en ninguno: que unos la tengan y otros no obligaría a
+    // XeFG a crearse en cada cambio. Solo el hilo que genera. false: se sigue generando sin ella.
+    bool prepareHudless();
     // Igual, para dejar en él hasta `count` imágenes generadas. Devuelve cuántas caben: sin memoria para
     // más sigue habiendo 2x.
     unsigned prepareGenerated(std::size_t frame, unsigned count);
@@ -51,6 +55,6 @@ private:
     template <class F>
     static bool attempt(F&& create);
     // Lo que falla una vez no se intenta en cada frame.
-    bool failed_ = false;
+    bool failed_ = false, hudlessFailed_ = false;
     unsigned fits_ = kMaxGenerated;
 };

@@ -103,6 +103,7 @@ void GenerationStage::create(FrameInputs inputs) {
         OutputFrames images(device, frames_->format(), frames_->size(), 1);
         const unsigned fits = images.prepareGenerated(0, kMaxGenerated);
         if (!fits || !images.prepareGeneration(0, inputs.depth, inputs.motion)) throw HrError(E_OUTOFMEMORY, "sin memoria para preparar el generador");
+        if (inputs.separateUi) images.prepareHudless();
         const auto queue = computeQueue(device);
         Commands c;
         c.create(device, D3D12_COMMAND_LIST_TYPE_COMPUTE);

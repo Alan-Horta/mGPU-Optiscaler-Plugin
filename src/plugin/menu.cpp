@@ -1,5 +1,6 @@
 // Pestaña en el menú de OptiScaler: lo nuestro y debajo lo de dlssg-to-xefg. Usa su API de plugins (terceros/dlssg-to-xefg/src/optiscaler_plugin.h).
 // En inglés, como el resto de ese menú. Se dibuja en el hilo del Present del juego: aquí solo se copian datos ya calculados.
+#include "adapters/xefg/hudless.h"
 #include "adapters/xefg/xefg_interpolator.h"
 #include "common/clock.h"
 #include "common/log.h"
@@ -7,6 +8,9 @@
 #include "plugin/version.h"
 
 #include "optiscaler_plugin.h"
+
+#include <ffx_api.h>
+#include <ffx_framegeneration.h>
 
 #include <algorithm>
 #include <cmath>
@@ -133,6 +137,14 @@ void drawNetworkDetail() {
                       "Only for GPUs on DP4a, like the RX 6000 series. From Valarck's fork.");
 }
 
+void drawHudless() {
+    if (wantsHudless()) menu->Text(isHudlessArriving() ? "UI: kept still, from the game's HUDless image" : "UI: interpolated, the HUDless image isn't usable (see the log)");
+    else menu->Text(isHudlessOffered() ? "UI: interpolated with the scene" : "UI: interpolated, the game gives no HUDless image");
+    menu->ItemTooltip("Change it with UI interpolation, below. Off keeps the UI from being warped, but the image without it has\n"
+                      "to cross to the second GPU too: about 3 ms more latency. If the image looks doubled or wrong, turn it\n"
+                      "back on: ReShade or an HDR mod can make both images too different.");
+}
+
 void drawLimitTest(unsigned refreshHz) {
     menu->Section("FG limit");
     const LimitTest::Status s = limitTest().read();
@@ -169,6 +181,7 @@ void drawTab(void*) {
     drawMultiplier();
     if (offerLowLatency) drawLowLatency();
     drawNetworkDetail();
+    drawHudless();
     menu->TextDisabled(std::format("mgpu-xefg {}", kVersion).c_str());
     if (fresh) drawNumbers(status.summary);
     drawLimitTest(status.refreshHz);
@@ -185,6 +198,10 @@ extern "C" __declspec(dllexport) void OptiFgSetGeneratedFrames(uint32_t count) {
     generatedPerFrame() = std::clamp(count, 1u, kMaxGenerated);
     logLine("OptiScaler pide %ux", generatedPerFrame() + 1);
 }
+
+// Opcional, parche 0006: OptiScaler no recrea el contexto cuando el juego la cambia. Aquí no se usa: a
+// dlssg-to-xefg no se le pasa, y la red normal de XeFG da lo mismo con cualquier cámara (GetProjectionMatrix).
+extern "C" __declspec(dllexport) uint32_t OptiFgUnusedCreateFlags() { return FFX_FRAMEGENERATION_ENABLE_DEPTH_INFINITE; }
 
 extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, OptiPlugin* plugin) {
     if (!api || !plugin) return false;

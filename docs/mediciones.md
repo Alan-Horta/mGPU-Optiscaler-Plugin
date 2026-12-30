@@ -597,3 +597,9 @@ Una corrida por caso.
 - Tres tirones de 177, 186 y 287 ms sin que el plugin perdiera frames.
 
 Qué pasaba en el juego en cada apagón no se sabe: el registro no lo dice.
+
+### Sin apagones cortos, e interfaz aparte (0.9.0, 2026-12-29)
+Fuera del juego, 3440x1440, 10 bits, por OptiScaler. Tablas en `docs/tareas/020-apagones-y-hud.md`.
+
+- Alternando la profundidad infinita cada 100 frames, en 9 s: el plugin anterior se crea 4 veces y el nuevo una, al arrancar. FSR normal, 4, como siempre.
+- "UI interpolation" apagada: la interfaz pasa de 23 dB a 33 a 37. Cuesta 2.9 ms más de cruce y 2.6 ms de latencia.

@@ -10,6 +10,8 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 | `0002` | A veces el juego no veía la 3080 | Equipos con más de una GPU |
 | `0003` | Cierre con el overlay de Steam y REFramework | A todos, con una o dos GPUs |
 | `0004` | El menú decía "FSR-FG" para cualquier proveedor | A quien use un proveedor propio |
+| `0005` | Un proveedor propio no podía pasar de 2x | A quien use un proveedor propio |
+| `0006` | XeFG se apagaba un cuarto de segundo al cambiar la cámara | A quien use un proveedor propio |
 
 ## 0001. Dos tarjetas
 **Problema:** si el plugin presenta desde otra GPU, OptiScaler guardaba la cola y el dispositivo de esa GPU como si fueran los del juego.
@@ -71,6 +73,17 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 **En Requiem:** el menú del juego y el de OptiScaler cambian entre 2x y 3x (2026-12-29).
 
 **Falta:** un proveedor registrado por un plugin ASI también puede usarlo; no se probó.
+
+## 0006. Sin recrear por opciones que no se usan
+**Problema:** FidelityFX solo acepta ciertas opciones al crear el contexto, así que OptiScaler lo recrea si el juego cambia una y espera 10 frames. En Requiem, la profundidad infinita cambió 26 veces en 13 minutos: un cuarto de segundo sin generar cada vez.
+
+**Cambio:** el proveedor puede exportar `OptiFgUnusedCreateFlags`, con las opciones que no usa. Esas ya no recrean nada. Sin la función, o con FSR normal, igual que antes. Archivos: `FSRFG_Dx12`, `FfxApi_Proxy`, `plugin_sdk`.
+
+**Dueños:** no toca fences ni recursos. Evita destruir un contexto.
+
+**Probado** con un OptiScaler de prueba que alterna la opción cada 100 frames: 4 contextos sin la función, 1 con ella. FSR normal sigue en 4.
+
+**Falta:** verlo en Requiem. En Vulkan no se cambió.
 
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.

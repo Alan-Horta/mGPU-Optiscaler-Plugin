@@ -38,16 +38,19 @@ D3D12_RESOURCE_STATES stateOf(uint32_t s) {
 
 }  // namespace
 
-InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d, UINT32 contextFlags) {
+InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d, UINT32 contextFlags, const FfxApiResource& hudless, bool separateUi) {
     InputTextures t;
     t.list = static_cast<ID3D12GraphicsCommandList*>(d.commandList);
     t.depth = static_cast<ID3D12Resource*>(d.depth.resource);
     t.motion = static_cast<ID3D12Resource*>(d.motionVectors.resource);
     t.depthState = stateOf(d.depth.state);
     t.motionState = stateOf(d.motionVectors.state);
+    t.hudless = separateUi ? static_cast<ID3D12Resource*>(hudless.resource) : nullptr;
+    t.hudlessState = stateOf(hudless.state);
     t.render = {d.renderSize.width, d.renderSize.height};
     t.motionAtOutput = (contextFlags & FFX_FRAMEGENERATION_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) != 0;
     FrameInputs& v = t.values;
+    v.separateUi = separateUi;
     v.motionScaleX = d.motionVectorScale.x;
     v.motionScaleY = d.motionVectorScale.y;
     v.jitterX = d.jitterOffset.x;

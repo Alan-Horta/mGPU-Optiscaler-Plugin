@@ -1,6 +1,7 @@
 // Genera con XeFG por el mismo camino que el plugin y compara con el frame que de verdad toca a medio
 // camino, en una escena de movimiento conocido. No abre ventana.
 #include "adapters/d3d12/generation_stage.h"
+#include "adapters/xefg/hudless.h"
 #include "adapters/xefg/xefg_interpolator.h"
 #include "common/clock.h"
 
@@ -13,10 +14,12 @@
 #include <cstring>
 #include <string>
 
+#include "Plugin.h"  // dlssg-to-xefg: su opción "UI interpolation"
+
 namespace {
 
 constexpr char kScene[] = R"(
-cbuffer C : register(b0) { float2 outSize; float2 inSize; float t; float speed; };
+cbuffer C : register(b0) { float2 outSize; float2 inSize; float t; float speed; float ui; };
 RWTexture2D<float4> color : register(u0);
 RWTexture2D<float> depth : register(u1);
 RWTexture2D<float2> motion : register(u2);
@@ -36,6 +39,8 @@ float2 centre() { return float2(700, 500) + kMove * speed * t; }
     float2 o = p - centre(), s = o / 50;
     float check = smoothstep(-0.1, 0.1, sin(s.x * 3.1416) * sin(s.y * 3.1416));
     c = lerp(c, lerp(float3(0.75, 0.05, 0.05), float3(1.0, 0.12, 0.10), check), saturate(kRadius + 0.5 - length(o)));
+    // Interfaz quieta: rayas finas, como letras, encima del fondo y del paso del objeto.
+    if (ui > 0 && all(id.xy >= uint2(900, 560)) && all(id.xy < uint2(1300, 660)) && ((id.x / 6 + id.y / 12) % 2)) c = float3(0.95, 0.95, 0.9);
     color[id.xy] = float4(c, 1);
 }
 [numthreads(8, 8, 1)] void data(uint3 id : SV_DispatchThreadID) {
@@ -81,11 +86,17 @@ public:
     ~Bench() { stage_->drain(); }
 
     // El frame t, por el mismo camino que en el plugin. Devuelve si hay generado y cuánto tardó.
-    bool step(float t, float speed, ImageSize in, bool follows, Generation wanted = {1}, double* ms = nullptr) {
+    bool step(float t, float speed, ImageSize in, bool follows, Generation wanted = {1}, double* ms = nullptr, float ui = 0) {
         const std::size_t f = ++value_ % 3;
         if (!frames_->prepareGeneration(f, in, in)) throw std::runtime_error("sin imágenes para generar");
         const FrameImages& to = (*frames_)[f];
-        paint(t, speed, in);
+        const bool separateUi = ui > 0 && wantsHudless();
+        if (separateUi) {
+            if (!frames_->prepareHudless()) throw std::runtime_error("sin imagen para la que va sin interfaz");
+            paint(t, speed, in);
+            copyTo(to.hudless.Get(), color_.Get());
+        }
+        paint(t, speed, in, ui);
         copyTo(to.real.Get(), color_.Get());
         copyTo(to.depth.Get(), depth_.Get());
         copyTo(to.motion.Get(), motion_.Get());
@@ -99,6 +110,7 @@ public:
         inputs.cameraFar = 1000;
         inputs.cameraFov = 1;
         inputs.depthInverted = true;
+        inputs.separateUi = inputs.hudless = separateUi;
         const double start = nowMs();
         const Generation made = stage_->prepare(f, &inputs, follows, wanted, value_);
         for (unsigned image = 1; image <= wanted.count; ++image) {
@@ -119,8 +131,8 @@ public:
     }
     Image real() { return read((*frames_)[value_ % 3].real.Get(), D3D12_RESOURCE_STATE_COMMON); }
     Image generated(unsigned image = 1) { return read((*frames_)[value_ % 3].generated[image - 1].Get(), D3D12_RESOURCE_STATE_COMMON); }
-    Image truth(float t, float speed, ImageSize in) {
-        paint(t, speed, in);
+    Image truth(float t, float speed, ImageSize in, float ui = 0) {
+        paint(t, speed, in, ui);
         return read(color_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     }
 
@@ -129,7 +141,7 @@ private:
         D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3, 0, 0, 0};
         D3D12_ROOT_PARAMETER params[2]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        params[0].Constants.Num32BitValues = 6;
+        params[0].Constants.Num32BitValues = 7;
         params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         params[1].DescriptorTable = {1, &range};
         const D3D12_ROOT_SIGNATURE_DESC rd{2, params, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
@@ -159,15 +171,15 @@ private:
         list_.submit(queue_.Get());
         drainQueue(device_.Get(), queue_.Get(), what);
     }
-    void paint(float t, float speed, ImageSize in) {
+    void paint(float t, float speed, ImageSize in, float ui = 0) {
         list_.begin();
         ID3D12DescriptorHeap* heaps[] = {heap_.Get()};
         list_.list->SetDescriptorHeaps(1, heaps);
         list_.list->SetComputeRootSignature(root_.Get());
         list_.list->SetComputeRootDescriptorTable(1, heap_->GetGPUDescriptorHandleForHeapStart());
         const float constants[] = {static_cast<float>(kOut.width), static_cast<float>(kOut.height), static_cast<float>(in.width),
-                                   static_cast<float>(in.height), t, speed};
-        list_.list->SetComputeRoot32BitConstants(0, 6, constants, 0);
+                                   static_cast<float>(in.height), t, speed, ui};
+        list_.list->SetComputeRoot32BitConstants(0, 7, constants, 0);
         for (ID3D12PipelineState* p : {paint_.Get(), data_.Get()}) {
             list_.list->SetPipelineState(p);
             list_.list->Dispatch((kOut.width + 7) / 8, (kOut.height + 7) / 8, 1);
@@ -323,6 +335,40 @@ bool compareAhead(Bench& b, unsigned wanted) {
     return ok;
 }
 
+// La interfaz, quieta delante del objeto que pasa: solo se compara su rectángulo.
+double interfaceQuality(Bench& b, unsigned wanted) {
+    double worst = 99;
+    for (int n = 0; n <= 6; ++n) {
+        const float t = static_cast<float>(n);
+        const bool made = b.step(t, 1, {1720, 720}, n > 0, {wanted}, nullptr, 1);
+        if (n < 2) continue;  // al cambiar de modo, el primero no tiene par
+        if (!made) return 0;
+        for (unsigned image = 1; image <= wanted; ++image) {
+            const Image got = b.generated(image), truth = b.truth(t - 1 + static_cast<float>(image) / static_cast<float>(wanted + 1), 1, {1720, 720}, 1);
+            double sum = 0;
+            for (UINT y = 560; y < 660; ++y)
+                for (UINT i = (y * kOut.width + 900) * 3; i < (y * kOut.width + 1300) * 3; ++i) sum += (got.rgb[i] - truth.rgb[i]) * (got.rgb[i] - truth.rgb[i]);
+            worst = std::min(worst, -10 * std::log10(std::max(sum / (400.0 * 100 * 3), 1e-9)));
+        }
+    }
+    return worst;
+}
+bool compareInterface(Bench& b) {
+    hudlessOffered();
+    bool ok = true;
+    for (unsigned wanted : {1u, 3u}) {
+        Plugin::options.uiInterpolation = true;
+        const double moved = interfaceQuality(b, wanted);
+        Plugin::options.uiInterpolation = false;
+        const double still = interfaceQuality(b, wanted);
+        const bool good = moved > 0 && still > moved + 3;
+        std::printf("%s  la interfaz en %ux: movida con la escena %.1f dB, aparte %.1f dB\n", good ? "bien" : "MAL ", wanted + 1, moved, still);
+        ok = ok && good;
+    }
+    Plugin::options.uiInterpolation = true;
+    return ok;
+}
+
 // Qué imágenes van a la mitad: las lejanas al centro, y nunca en 2x.
 bool checkReduction() {
     const auto row = [](unsigned count) {
@@ -413,6 +459,7 @@ int main(int argc, char** argv) {
             for (unsigned wanted : {1u, 3u, 5u}) ok = compareAhead(b, wanted) && ok;
             ok = compare(b, "interpolando otra vez", {1720, 720}, 1) && ok;
             if (vendor == 0x1002) ok = checkReduction() && compareReduced(b) && ok;
+            ok = compareInterface(b) && ok;
             ok = compare(b, "red completa otra vez", {1720, 720}, 1) && ok;
             measure(b);
         }

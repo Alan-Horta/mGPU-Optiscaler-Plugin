@@ -1,5 +1,7 @@
 #include "adapters/xefg/xefg_interpolator.h"
 
+#include "adapters/xefg/hudless.h"
+
 #include "adapters/xefg/ngx_parameters.h"
 #include "adapters/xefg/reporte.h"
 
@@ -82,6 +84,11 @@ public:
         const D3D12_RESOURCE_BARRIER before[] = {transition(i.real.Get(), kRest, kRead), transition(i.depth.Get(), kRest, kInput),
                                                  transition(i.motion.Get(), kRest, kInput), transition(output, kRest, kOutput)};
         list->ResourceBarrier(4, before);
+        ID3D12Resource* const hudless = in.separateUi ? i.hudless.Get() : nullptr;
+        parameters_.Set("DLSSG.HUDLess", hudless);
+        if (in.separateUi && index == 0) hudlessArrived(hudless && in.hudless);
+        const auto hudlessIn = transition(hudless, kRest, kInput), hudlessOut = transition(hudless, kInput, kRest);
+        if (hudless) list->ResourceBarrier(1, &hudlessIn);
         {
             const std::shared_lock evaluating(DeferredDestroy::destroying);
             DeferredDestroy::Collect();
@@ -91,6 +98,7 @@ public:
         const D3D12_RESOURCE_BARRIER after[] = {transition(i.real.Get(), kRead, kRest), transition(i.depth.Get(), kInput, kRest),
                                                 transition(i.motion.Get(), kInput, kRest), transition(output, kOutput, kRest)};
         list->ResourceBarrier(4, after);
+        if (hudless) list->ResourceBarrier(1, &hudlessOut);
     }
     // Sin elegir el momento saldrían imágenes de antes del real, después de él.
     bool canGoAhead() const override { return XeFG::SupportsTime(); }

@@ -57,9 +57,25 @@ bool FrameTransport::prepareInputs() {
     }
 }
 
+// Igual, al pedirla. Son unos 20 MB más por frame: a 3440x1440, lo mismo que el color.
+bool FrameTransport::prepareHudless() {
+    if (hudless_) return true;
+    if (hudlessFailed_) return false;
+    try {
+        hudless_ = std::make_unique<SharedTextures>(shareLike(game_.device(), frames_->device(), buffers_.at(0), slots_.size()));
+        logLine("la imagen sin interfaz cruza a la GPU que presenta");
+        return true;
+    } catch (const std::exception& e) {
+        hudlessFailed_ = true;
+        logLine("ERROR, la imagen sin interfaz no cruza: %s", e.what());
+        return false;
+    }
+}
+
 bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint64_t seq) {
     Slot& s = slots_[slot];
     s.inputs = packet.inputs && prepareInputs() ? packet.inputs : std::nullopt;
+    if (s.inputs) s.inputs->hudless = s.inputs->hudless && prepareHudless();
     HR(sendQueue_->Wait(game_.drawn(), seq));
     if (s.inputs) {
         s.send[kDepth].begin();
@@ -69,8 +85,14 @@ bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint
         s.send[kMotion].begin();
         copyToBuffer(s.send[kMotion].list.Get(), data_->onGame(slot), motionAt(s.inputs->depth, s.inputs->motion), inputs_.motion(s.inputs->image));
         s.send[kMotion].submit(sendQueue_.Get());
+        HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kMotion)));
     }
-    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kMotion)));  // también sin datos: cada frame gasta sus tres valores
+    if (s.inputs && s.inputs->hudless) {
+        s.send[kHudless].begin();
+        s.send[kHudless].list->CopyResource(hudless_->onGame(slot), inputs_.hudless(s.inputs->image));
+        s.send[kHudless].submit(sendQueue_.Get());
+    }
+    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kHudless)));  // también sin datos: cada frame gasta todos sus valores
     // Entero: por regiones, la GPU que lee tarda 1.3 ms más.
     s.send[kColor].begin();
     s.send[kColor].list->CopyResource(color_.onGame(slot), buffers_[packet.buffer]);
@@ -93,8 +115,18 @@ bool FrameTransport::receive(std::size_t slot, std::uint64_t seq, std::size_t fr
         HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kMotion)));
         s.receive[kMotion].submit(receiveQueue_.Get());
     }
+    const bool withHudless = withInputs && s.inputs->separateUi && frames_->prepareHudless();
+    if (withHudless && s.inputs->hudless) {
+        s.receive[kHudless].begin();
+        s.receive[kHudless].list->CopyResource(to.hudless.Get(), hudless_->onOutput(slot));
+        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kHudless)));
+        s.receive[kHudless].submit(receiveQueue_.Get());
+    }
     s.receive[kColor].begin();
     s.receive[kColor].list->CopyResource(to.real.Get(), color_.onOutput(slot));
+    // Si en este frame faltó, el mismo color: la interfaz se mueve con la escena. Quitarla y ponerla obligaría a XeFG a
+    // crearse otra vez.
+    if (withHudless && !s.inputs->hudless) s.receive[kColor].list->CopyResource(to.hudless.Get(), color_.onOutput(slot));
     HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kColor)));
     s.receive[kColor].submit(receiveQueue_.Get());
     HR(receiveQueue_->Signal(frames_->received(), value));

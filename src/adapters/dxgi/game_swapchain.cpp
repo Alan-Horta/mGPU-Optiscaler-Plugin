@@ -82,7 +82,7 @@ void GameSwapChain::build() {
     desc_.Height = real.Height;
     desc_.Format = real.Format;
 
-    inputs_.reset({desc_.Width, desc_.Height});
+    inputs_.reset({desc_.Width, desc_.Height}, desc_.Format);
     buffers_.create(game_->device(), desc_);
     try {
         pipeline_ = makePipeline_(*game_, buffers_, inputs_, *output_, [this](unsigned frames) { credits_.release(frames); });
@@ -98,7 +98,7 @@ void GameSwapChain::build() {
 // Con el recorrido ya destruido. La lista que escribe las copias es del juego: hay que esperar a su cola.
 void GameSwapChain::releaseInputs() {
     if (inputs_.created()) game_->drain();
-    inputs_.reset({});
+    inputs_.reset({}, DXGI_FORMAT_UNKNOWN);
 }
 
 HRESULT GameSwapChain::GetBuffer(UINT i, REFIID id, void** out) {

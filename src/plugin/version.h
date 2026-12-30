@@ -1,3 +1,3 @@
 #pragma once
 
-inline constexpr const char* kVersion = "0.8.2";
+inline constexpr const char* kVersion = "0.9.0";

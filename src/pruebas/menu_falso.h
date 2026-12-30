@@ -69,6 +69,7 @@ private:
     static std::vector<Action> settings() {
         return {{"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Low latency", 1}, {"Low latency", 0},
                 {"Network resolution", 1}, {"Network resolution", 2}, {"Network resolution", 3}, {"Low latency", 1}, {"Network resolution", 0}, {"Low latency", 0},
+                {"UI interpolation", 0}, {"UI interpolation", 1}, {"UI interpolation", 0},
                 {"Variant", 0}, {"Variant", 2}, {"Variant", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100},
                 {"Show", 1}, {"Show", 0}, {"Debug lines", 1}, {"Debug lines", 0}};
     }

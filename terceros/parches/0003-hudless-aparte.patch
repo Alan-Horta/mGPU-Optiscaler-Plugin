@@ -1,0 +1,13 @@
+"UI interpolation" se puede apagar en cuanto el juego da la imagen sin interfaz, aunque todavía no cruce
+(docs/tareas/020-apagones-y-hud.md). Lo escribe adapters/xefg/hudless.cpp.
+
+--- a/FrameGenerator.cpp
++++ b/FrameGenerator.cpp
+@@ -1108,7 +1108,6 @@
+ 
+ 	auto backbuffer = params.GetOr<ID3D12Resource*>("DLSSG.Backbuffer", nullptr);
+ 	auto hudless = params.GetOr<ID3D12Resource*>("DLSSG.HUDLess", nullptr);
+-	Plugin::hudlessProvided = hudless != nullptr;
+ 
+ 	const bool cleanUi = Plugin::options.uiInterpolation && tweaks.cleanUi && tweaks.sharpBlend && Plugin::options.cleanUiStrength > 0;
+ 
