@@ -1,6 +1,6 @@
 # Arquitectura del código
 
-**Estado:** hecha en la tarea 008 (2026-12-29). Probada fuera del juego y en Requiem.
+**Estado:** hecha en la tarea 008 (2026-12-29). Desde entonces se le agregaron DirectX 11 y Vulkan: ver "¿Sirvió?".
 
 El usuario la pidió con dos fines: código legible, con facades, clean y SOLID; y poder agregar otros generadores de frames además de XeFG.
 
@@ -42,3 +42,20 @@ Más ligeros que XeFG. No son parte de la fase 4, pero el puerto debe permitirlo
 | HelixSR FG | DLL cerrada y gratis, de 2x a 6x. No se puede incluir suelta: cada quien pondría su copia. Análisis en `docs/analisis/helixsr.md` |
 
 Lo modular tiene límite: un puerto y una elección en `assembly`. Sin sistema de plugins propio mientras haya un solo generador.
+
+## ¿Sirvió? (revisión del 2026-12-30)
+**Sí para cambiar de juego y de API. Para cambiar de generador, falta comprobarlo.**
+
+- **DirectX 11:** ninguna línea del plugin; OptiScaler lo pasa a DirectX 12.
+- **Vulkan:** `domain`, `application`, `ports`, el cruce entre GPUs y `xefg` no se tocaron. Antes hubo que separar lo común de la salida (`e44b592`): `GameSwapChain` mezclaba DXGI con lo que sirve a cualquier juego.
+- **Pruebas sin GPU:** el ritmo, el descarte de frames y el recorrido completo se prueban con piezas falsas.
+- `application`, `ports` y `domain` no mencionan D3D12 ni DXGI en su código.
+
+**Dónde se sale del plan**
+- El menú y los exports conocen a XeFG: `menu.cpp` llama a `xefgProblem()` y escribe "with XeFG", y `exports.cpp` incluye `adapters/xefg/hudless.h`.
+- `data_formats.h` acepta los formatos que lee XeFG; otro generador puede leer otros.
+- `assembly` siempre arma XeFG: no hay de dónde elegir.
+- `Interpolator` vive en `adapters/d3d12` y no en `ports`, a propósito: usa listas de comandos de D3D12.
+- `FramePipeline` es la pieza más cargada (320 líneas y dos hilos).
+
+Se arregla al agregar el segundo generador, no antes: con uno solo se adivinaría qué necesita el otro.

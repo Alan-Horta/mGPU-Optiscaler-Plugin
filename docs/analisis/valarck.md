@@ -55,3 +55,10 @@ Tres de sus commits dicen que toman ideas de Valarck, entre ellas capas con meno
 
 ## Cómo se midió
 Mediana de 120 frames por multiplicador, desde que se envía hasta que la CPU se entera; una corrida de ~25 s por caso. El caso de los lados se repitió: 0.04 ms de diferencia como mucho. Decibeles contra el frame verdadero.
+
+## Revisión del 2026-12-30: FakeMichau 37 y Valarck v24.1
+Leído en sus notas y su código, sin compilar ni medir. **No conviene actualizar ahora.** Seguimos en la 36 (c2ee449).
+
+- **FakeMichau 37 (5ce0216):** un solo cambio, shaders DP4a para el driver Vulkan de AMD en Windows. Nuestro XeFG siempre corre en DirectX 12 en la GPU que presenta, también en juegos de Vulkan, así que no lo usaría.
+- **Valarck v24 y v24.1 (9376c6d):** casi todo es Cleaner UI, sobre todo miras y binoculares. ACO vuelve a venir encendido; sigue sin convenir aquí, por lo de arriba. Lo de FakeMichau 35 y 36 ya lo tenemos.
+- **Lo único por probar:** en NVIDIA pide al driver que siga optimizando los shaders (`SetBackgroundProcessingMode`, `DriverOptimizes` en `FrameGenerator.cpp`). Su nota da 0.86 a 0.56 ms por generado en una RTX 5080. Nosotros no lo tenemos. Solo serviría con una NVIDIA de segunda GPU; no cambia nada en la RX 6600. Avisa que puede costarle fps al juego por compartir la GPU; con dos GPUs no debería (supuesto).
