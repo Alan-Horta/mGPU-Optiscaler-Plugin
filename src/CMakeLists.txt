@@ -64,6 +64,7 @@ add_library(plugin SHARED
     ${GENERACION}
     adapters/dxgi/frame_presenter.cpp
     adapters/dxgi/second_gpu_output.cpp
+    adapters/dxgi/discreet_queue.cpp
     adapters/dxgi/game_buffers.cpp
     adapters/dxgi/game_swapchain.cpp
     adapters/dxgi/latency_credits.cpp
@@ -78,7 +79,8 @@ target_link_options(plugin PRIVATE /OPT:NOICF)
 
 add_executable(juego pruebas/juego.cpp)
 target_include_directories(juego SYSTEM PRIVATE "${FAKE}/src")  # solo optiscaler_plugin.h
-target_include_directories(juego SYSTEM PRIVATE "${OPTI}/external/nvapi")  # Reflex, MIT
+target_include_directories(juego SYSTEM PRIVATE "${OPTI}/external/nvapi" "${OPTI}/OptiScaler/include")  # Reflex y Detours, MIT
+target_link_directories(juego PRIVATE "${OPTI}/OptiScaler/library/detours")
 # Un juego de DirectX 11 con DLSS, para la ruta de OptiScaler que pasa por DirectX 12.
 add_executable(juego_dx11 pruebas/juego_dx11.cpp)
 target_include_directories(juego_dx11 SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk" "${OPTI}/external/nvapi")  # solo encabezados

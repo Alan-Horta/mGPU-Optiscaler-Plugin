@@ -11,7 +11,7 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **Crysis Remastered, DX11** (tarea 023). Funciona. Falta sentir la latencia con el límite en 120.
 
-**GTA V Enhanced, DX12** (tarea 024). Instalado con el paquete 027, sin probar. Sigue un juego de Vulkan.
+**GTA V Enhanced, DX12** (tarea 024). Crasheó por el overlay de Rockstar; corregido en el plugin 0.9.2 (paquete 028), falta probarlo en el juego. Sigue un juego de Vulkan.
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 

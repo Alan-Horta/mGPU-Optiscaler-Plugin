@@ -4,11 +4,13 @@
 #pragma once
 
 #include "adapters/d3d12/gpu_work.h"
+#include "adapters/dxgi/discreet_queue.h"
 #include "common/handle.h"
 #include "ports/presenter.h"
 
 #include <dxgi1_6.h>
 
+#include <optional>
 #include <vector>
 
 class SecondGpuOutput {
@@ -35,6 +37,7 @@ private:
 
     ComPtr<ID3D12Device> device_;
     ComPtr<ID3D12CommandQueue> queue_;
+    std::optional<DiscreetQueue> discreet_;  // para los overlays; dura más que la swapchain, que al soltarse aún puede usar la cola
     ComPtr<IDXGISwapChain4> swapchain_;
     Handle turn_;
     bool turnHeld_ = false;  // turno ya consumido y sin usar

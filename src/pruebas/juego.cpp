@@ -1,5 +1,5 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--cpu <ms>] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--overlay] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--cpu <ms>] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
@@ -14,11 +14,13 @@
 // Con --varia cada frame tarda distinto.
 // Con --latencia pinta el número de cada frame y anota cuándo empezó; lector_pantalla.exe lo busca en la pantalla.
 // Con --reflex habla Reflex como un juego; con --boost, en "On + Boost". --carga y --cpu son los milisegundos de trabajo por frame en su GPU y su CPU.
+// Con --overlay se engancha a media corrida un overlay como el de Rockstar, que usa la primera cola que ve trabajar.
 // Con --sonda crea a media corrida una swapchain aparte, como REFramework. Sin límite de fps si --fps es 0.
 
 #include "pruebas/codigo_de_frame.h"
 #include "pruebas/comun.h"
 #include "pruebas/menu_falso.h"
+#include "pruebas/overlay_falso.h"
 #include "pruebas/reflex.h"
 
 #include <ffx_api.h>
@@ -42,7 +44,7 @@ namespace {
 
 struct Options {
     std::wstring plugin;
-    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false, hudless = false, corner = false;
+    bool debug = false, vsync = false, waitable = false, cycles = false, big = false, fullscreen = false, thread = false, tenBits = false, probe = false, overlay = false, inputs = false, viaOptiScaler = false, menu = false, speedTest = false,  limitTest = false, gameFg = false, hudless = false, corner = false;
     unsigned multiplier = 0;  // 0 deja el de siempre
     bool lowLatency = false;
     int network = 0;  // NetworkDetail
@@ -212,11 +214,13 @@ private:
             if (o_.fps > 0.0 && o_.limitBefore) waitUntil(due());
             reflex_.mark(RENDERSUBMIT_END, frameId_);
             reflex_.mark(PRESENT_START, frameId_);
+            if (o_.overlay) overlay_.onPresent(device_.Get(), queue_.Get());
             HR(swapchain_->Present(o_.vsync ? 1 : 0, o_.vsync || full_ ? 0 : DXGI_PRESENT_ALLOW_TEARING));
             reflex_.mark(PRESENT_END, frameId_);
             expected_ = (expected_ + 1) % 2;
             HR(device_->GetDeviceRemovedReason());
             if (++frames == 60 && o_.probe) probe();
+            if (frames == 60 && o_.overlay) overlay_.install(queue_.Get());
             if (o_.fps > 0.0 && !o_.limitBefore) waitUntil(o_.varies ? ownTime : due());
             const auto now = Clock::now();
             if (frames > 60) worst_ = std::max(worst_, std::chrono::duration<double, std::milli>(now - last).count());
@@ -227,7 +231,8 @@ private:
         writeLatency();
         release();
         const size_t bad = reportErrors(device_.Get(), "GPU del juego") + reportErrors(other_.Get(), "GPU que presenta");
-        return bad || timeouts_ ? 1 : 0;
+        const bool overlayFailed = o_.overlay && !overlay_.print();
+        return bad || timeouts_ || overlayFailed ? 1 : 0;
     }
 
     // Como REFramework: crea y suelta una swapchain de composición propia con el juego ya presentando.
@@ -374,6 +379,7 @@ private:
     void resize(UINT w, UINT h) {
         idle();
         SetWindowPos(window_, nullptr, x_, y_, static_cast<int>(w), static_cast<int>(h), SWP_NOZORDER);
+        overlay_.forget();
         HR(swapchain_->ResizeBuffers(0, w, h, DXGI_FORMAT_UNKNOWN, flags()));
     }
 
@@ -622,6 +628,7 @@ private:
     std::atomic<UINT64> wantedSize_ = 0;
     Plugin plugin_;
     FakeMenu menu_;
+    FakeOverlay overlay_;
     HWND window_ = nullptr;
     HANDLE waitable_ = nullptr;
     ComPtr<IDXGIFactory4> factory_;
@@ -661,6 +668,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--10bits") o.tenBits = true;
         else if (a == L"--hilo") o.thread = true;
         else if (a == L"--sonda") o.probe = true;
+        else if (a == L"--overlay") o.overlay = true;
         else if (a == L"--datos") o.inputs = true;
         else if (a == L"--hudless") o.inputs = o.hudless = true;
         else if (a == L"--esquina") o.inputs = o.corner = true;  // como FFXVI: datos en la esquina de texturas de toda la pantalla

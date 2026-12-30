@@ -74,6 +74,7 @@ SecondGpuOutput::SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND windo
     ComPtr<IDXGISwapChain1> sc;
     HR(f->CreateSwapChainForHwnd(queue_.Get(), window, &d, fullscreen, nullptr, &sc));
     HR(sc.As(&swapchain_));
+    discreet_.emplace(queue_);  // después: al crear la swapchain, DXGI exige una directa
     HR(swapchain_->SetMaximumFrameLatency(1));
     turn_ = Handle(swapchain_->GetFrameLatencyWaitableObject());
     if (!turn_) throw HrError(E_FAIL, "la swapchain no dio objeto de espera");
