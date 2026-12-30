@@ -115,7 +115,8 @@ void drawLowLatency() {
 }
 
 void drawNetworkDetail() {
-    static const char* const kNames[] = {"Full", "3/4", "3/4, half on side frames", "1/2"};
+    // Cortos: con más de unos 28 caracteres no caben en la lista cerrada.
+    static const char* const kNames[] = {"Full (original)", "3/4 (recommended)", "3/4, sides 1/2 (4x and up)", "1/2 (fastest)"};
     static_assert(std::size(kNames) == kNetworkDetails);
     int32_t current = static_cast<int32_t>(networkDetail().load());
     if (menu->Combo("Network resolution", &current, kNames, kNetworkDetails, nullptr)) {
@@ -123,9 +124,13 @@ void drawNetworkDetail() {
         menu->SetInt(self, kNetworkDetailKey, current);
         logLine("resolución de la red: %s", kNames[current]);
     }
-    menu->ItemTooltip("Runs XeFG's heaviest part at a lower resolution. Generates faster, so there's a bit less latency\n"
-                      "and room for more fps. The cost: softer edges on moving things. Side frames are the ones away from\n"
-                      "the middle, from 3x up. Only for GPUs on DP4a, like the RX 6000 series. From Valarck's fork.");
+    menu->ItemTooltip("Runs XeFG's heaviest part at a lower resolution: faster, with a bit less latency and room for more fps.\n\n"
+                      "Full: XeFG as it comes.\n"
+                      "3/4: a good pick for any multiplier. Faster, with no quality loss in our tests.\n"
+                      "3/4, sides 1/2: for 4x and up, if the GPU falls short. Softer edges on moving things in the frames\n"
+                      "away from the middle. In 2x it's the same as 3/4.\n"
+                      "1/2: when nothing else keeps up. In 2x it's where it could show the most.\n\n"
+                      "Only for GPUs on DP4a, like the RX 6000 series. From Valarck's fork.");
 }
 
 void drawLimitTest(unsigned refreshHz) {

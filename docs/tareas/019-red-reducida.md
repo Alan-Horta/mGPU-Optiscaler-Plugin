@@ -6,6 +6,8 @@
 
 **0.8.1, en `paquete-020`:** cuarto nivel, "1/2", y Low latency oculta. Falta probar ese nivel en Requiem.
 
+**0.8.2, en `paquete-021`:** la lista dice para qué conviene cada nivel. "3/4, half on side frames" ahora se llama "3/4, sides 1/2". Solo textos; compilada, sin correr las pruebas.
+
 ## Qué cambia
 1. **dlssg-to-xefg pasa de b69320e (build 33) a c2ee449 (build 36).** Mismo tiempo; arreglos de imagen en marcadores que se mueven, Cleaner UI con RenoDX y Monster Hunter Wilds. FakeMichau quitó de su menú "Quality tweaks" y "Performance tweaks": ahora van siempre.
 2. **"Network resolution"**, lista en la pestaña del plugin, en "Full" por defecto. Corre a menos resolución la red de fusión, lo que más tarda de XeFG. Viene del fork de Valarck.
