@@ -45,7 +45,7 @@ Con PCIe más lento que el 4.0 x4 actual, el cruce pesaría más. Sin medir.
 **Medido** en `juego.exe`: en esos topes se pierde como mucho un frame en 10 s. 4x y 6x son de la 0.8.0; 5x, de antes. Cada imagen extra cuesta 4.2 ms, o 3.1 con la red reducida. Con este monitor, 5x y 6x piden bajar el juego a menos de 30 fps reales; tienen sentido con un monitor más rápido. Detalle en `docs/tareas/015-hasta-6x.md`.
 
 ## Medirlo en el juego
-El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem dio 127 y 77.
+El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem dio 127 y 77; en GTA V Enhanced, 134 a 138 y 80 a 84. Supuesto: ahí XeFG recibe los vectores a 1720x720 y le cuesta algo menos.
 
 ## Contra Lossless Scaling
 | RX 6600 en PCIe 4.0 x4, 3440x1440, 2x | fps en pantalla | ms por generado | Origen |

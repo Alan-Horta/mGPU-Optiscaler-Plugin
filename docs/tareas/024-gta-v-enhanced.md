@@ -1,6 +1,6 @@
 # Tarea 024: GTA V Enhanced
 
-**Estado:** primera prueba fallida (2026-12-29): crasheó una vez y la segunda se quedó cargando. Causa encontrada y corregida en el plugin 0.9.2; **falta probarlo en el juego**. Solo modo historia y sin BattlEye.
+**Estado:** **funciona**, probado por el usuario (2026-12-30) con el plugin 0.9.2, `paquete-028`. La primera prueba había fallado por el overlay de Rockstar. Solo modo historia y sin BattlEye.
 
 - DirectX 12, con DLSS Frame Generation y Reflex propios (Streamline 2.9.1): entra igual que FFXVI, `FGInput=dlssg`.
 - Entra como `dxgi.dll`. El juego nunca había tenido OptiScaler, así que se puso completo con `poner-optiscaler.ps1` (nuevo) y luego `cambiar.ps1`, desde `paquete-027`. Los binarios son los de `paquete-023`.
@@ -14,7 +14,7 @@ El overlay (`SocialClubD3D12Renderer.dll`) se engancha con el juego ya presentan
 
 - **Medido, primer intento:** el volcado muestra al overlay ejecutando una lista de la 3080 en la cola de la 6600; revienta dentro del driver de AMD (0xc0000005).
 - **Medido, segundo intento:** `socialclub.log` repite `Failed to init D3D12 renderer resources` en cada frame durante los 3 minutos. Fuera del juego, señalar un fence de la 3080 en una cola de la 6600 devuelve 0x80070057, y el overlay toma ese error por arranque fallido.
-- **Supuesto:** que la carga eterna sea porque el juego espera a ese overlay. Cuadra, pero solo lo confirma el juego.
+- **Carga eterna:** con el arreglo el juego carga y el registro del overlay queda con 0 fallos. Era lo mismo.
 
 **Arreglo** (`adapters/dxgi/discreet_queue`): la cola que presenta contesta en `GetDesc()` que es de cómputo, y el overlay la descarta. Solo cambia esa respuesta en esa cola: DXGI ya la tiene como directa desde que se creó la swapchain. Dueño: `SecondGpuOutput`, que la restaura después de soltar la swapchain y antes de soltar la cola. No cambia ningún fence.
 
@@ -38,5 +38,8 @@ Con 0.9.2 también pasan los cambios de tamaño y recreaciones (también con la 
 Enhanced no tiene mods puestos. ScriptHookV 1.0.3411, NativeTrainer y Menyoo están en la carpeta vieja de la versión clásica (`D:\Juegos\Steam`), de la que ya no está el juego. Esas versiones son de la clásica.
 
 ## Falta
-- Que arranque sin BattlEye y que el menú deje encender DLSS Frame Generation.
-- Que genere, la latencia con Reflex y cómo queda la interfaz.
+- La latencia con Reflex y cómo queda la interfaz: el usuario no lo comentó.
+
+## Medido en la partida
+- 2x, 5 min: 58 a 70 fps reales, 117 a 140 en pantalla; 0 perdidos en los tramos ya estables. Sin límite llegó a 95.6 reales y 190 en pantalla, con 4 perdidos en 10 s.
+- "Test FG limit", tres corridas: 134 a 138 fps reales en 2x, 80 a 84 en 3x, 59 a 61 en 4x. En Requiem fueron 127 y 77.

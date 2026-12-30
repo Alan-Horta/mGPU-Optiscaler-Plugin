@@ -672,3 +672,14 @@ Crysis no trae Reflex y OptiScaler limita con su espera propia ("Fallback"). `ju
 - El juego de prueba usa una sola hebra. Crysis puede simular en otra, así que ahí los números serán distintos.
 
 **En Crysis**, del registro del usuario: 2x de 67 a 68.4 fps reales en casi toda la partida (el límite de 138 pide 69) y bajones a 53 y 55. 3x a 46.0 y 4x a 34.5, justo en el límite. O sea: en 2x iba rozando el límite, sin alcanzarlo siempre. Desviación de 0.6 a 1.0 ms casi siempre; dos huecos de 65 y 94 ms al final.
+
+## GTA V Enhanced, primera partida (2026-12-30)
+Plugin 0.9.2, 3440x1440, 8 bits, vectores de 1720x720. Del registro del plugin.
+
+| Tramo | Reales | En pantalla | Perdidos en 10 s |
+|---|---|---|---|
+| Sin generar | 104 a 135 | igual | 0 |
+| 2x, estable | 58 a 70 | 117 a 140 | 0 |
+| 2x, lo más alto visto | 95.6 | 190.1 | 4 |
+
+"Test FG limit", tres corridas: 2x 138, 134 y 135 fps reales; 3x 84, 80 y 80; 4x 61, 59 y 59; 5x 48, 47 y 46; 6x 39, 38 y 37.
