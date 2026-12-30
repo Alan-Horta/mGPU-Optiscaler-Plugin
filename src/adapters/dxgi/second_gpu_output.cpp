@@ -46,6 +46,21 @@ ComPtr<IDXGIAdapter1> adapterOf(LUID gpu, DXGI_ADAPTER_DESC1& found) {
     return adapter;
 }
 
+// En un juego con Streamline, su fábrica envuelve también esta salida. Se usa la de dentro: el overlay de Rockstar se
+// engancha a esas envolturas y se queda con la primera que presenta. Si es esta, no arranca y el juego no pasa de cargar.
+ComPtr<IDXGISwapChain4> behindStreamline(const ComPtr<IDXGISwapChain1>& created) {
+    // StreamlineRetrieveBaseInterface, como en OptiScaler (Util::CheckForRealObject).
+    constexpr GUID kBase = {0xadec44e2, 0x61f0, 0x45c3, {0xad, 0x9f, 0x1b, 0x37, 0x37, 0x92, 0x84, 0xff}};
+    ComPtr<IUnknown> inside;
+    ComPtr<IDXGISwapChain4> swapchain;
+    if (SUCCEEDED(created->QueryInterface(kBase, reinterpret_cast<void**>(inside.GetAddressOf()))) && inside && SUCCEEDED(inside.As(&swapchain))) {
+        logLine("la salida venía envuelta por Streamline: se usa la de dentro");
+        return swapchain;
+    }
+    HR(created.As(&swapchain));
+    return swapchain;
+}
+
 }  // namespace
 
 SecondGpuOutput::SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND window, const DXGI_SWAP_CHAIN_DESC1& wanted,
@@ -73,7 +88,7 @@ SecondGpuOutput::SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND windo
     d.Flags = realFlags(wanted.Flags);
     ComPtr<IDXGISwapChain1> sc;
     HR(f->CreateSwapChainForHwnd(queue_.Get(), window, &d, fullscreen, nullptr, &sc));
-    HR(sc.As(&swapchain_));
+    swapchain_ = behindStreamline(sc);
     discreet_.emplace(queue_);  // después: al crear la swapchain, DXGI exige una directa
     HR(swapchain_->SetMaximumFrameLatency(1));
     turn_ = Handle(swapchain_->GetFrameLatencyWaitableObject());

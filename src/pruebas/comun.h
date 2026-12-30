@@ -22,6 +22,30 @@ inline void check(HRESULT hr, const char* what) {
 #define HR(expression) check((expression), #expression)
 
 // Errores que la capa de depuración guardó para esta GPU; 0 si la capa no está activa.
+// Dice qué hilo provocó cada error, con su pila (módulo+desplazamiento): el aviso llega en ese mismo hilo.
+inline void traceErrors(ID3D12Device* device) {
+    ComPtr<ID3D12InfoQueue1> info;
+    if (!device || FAILED(device->QueryInterface(IID_PPV_ARGS(&info)))) return;
+    const auto onMessage = [](D3D12_MESSAGE_CATEGORY, D3D12_MESSAGE_SEVERITY severity, D3D12_MESSAGE_ID, LPCSTR text, void*) {
+        if (severity > D3D12_MESSAGE_SEVERITY_ERROR) return;
+        void* stack[40];
+        const USHORT count = CaptureStackBackTrace(1, 40, stack, nullptr);
+        std::string line = "pila de: " + std::string(text).substr(0, 80);
+        for (USHORT i = 0; i < count; ++i) {
+            HMODULE module = nullptr;
+            char path[MAX_PATH] = "?";
+            if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(stack[i]), &module)) GetModuleFileNameA(module, path, MAX_PATH);
+            const char* name = strrchr(path, '\\');
+            char at[MAX_PATH + 32];
+            snprintf(at, sizeof(at), "\n    %s+0x%llx", name ? name + 1 : path, static_cast<unsigned long long>(static_cast<char*>(stack[i]) - reinterpret_cast<char*>(module)));
+            line += at;
+        }
+        std::printf("%s\n", line.c_str());
+    };
+    DWORD cookie = 0;
+    info->RegisterMessageCallback(onMessage, D3D12_MESSAGE_CALLBACK_FLAG_NONE, nullptr, &cookie);
+}
+
 inline size_t reportErrors(ID3D12Device* device, const char* who) {
     ComPtr<ID3D12InfoQueue> info;
     if (!device || FAILED(device->QueryInterface(IID_PPV_ARGS(&info)))) return 0;

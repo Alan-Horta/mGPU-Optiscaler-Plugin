@@ -80,7 +80,7 @@ target_link_options(plugin PRIVATE /OPT:NOICF)
 
 add_executable(juego pruebas/juego.cpp)
 target_include_directories(juego SYSTEM PRIVATE "${FAKE}/src")  # solo optiscaler_plugin.h
-target_include_directories(juego SYSTEM PRIVATE "${OPTI}/external/nvapi" "${OPTI}/OptiScaler/include")  # Reflex y Detours, MIT
+target_include_directories(juego SYSTEM PRIVATE "${OPTI}/external/nvapi" "${OPTI}/OptiScaler/include" "${OPTI}/external/streamline")  # Reflex, Detours y Streamline, MIT
 target_link_directories(juego PRIVATE "${OPTI}/OptiScaler/library/detours")
 # Un juego de DirectX 11 con DLSS, para la ruta de OptiScaler que pasa por DirectX 12.
 add_executable(juego_dx11 pruebas/juego_dx11.cpp)
