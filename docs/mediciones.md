@@ -615,3 +615,29 @@ Fuera del juego, 3440x1440, imagen sin interfaz, por OptiScaler. Una corrida por
 
 - Los 97 ms son del juego de prueba sin límite, con la 3080 llena. Con menos carga, 69 fps reales en 2x: 32.8 ms.
 - Cruce con datos de 1720x720: 4.77 ms. Con la imagen sin interfaz: 7.65 ms. Igual que antes.
+
+### FFXVI, primera partida con framegen (0.9.1, 2026-12-29)
+SDR de 8 bits, 3440x1440, datos de 1720x720, 10 minutos. Del registro del plugin y de las capturas del usuario. La latencia va del Present del juego al real en pantalla.
+
+| Network resolution, 2x a ~54 reales | Latencia | Desviación | GPU por imagen |
+|---|---|---|---|
+| Full | 41.5 ms | 0.15 ms | 6.34 ms |
+| 3/4 | 40.8 | 0.22 | 5.86 |
+| 3/4 y lados a la mitad | 40.5 | 0.18 | 5.87 |
+| 1/2 | 41.3 | 0.21 | 7.13 |
+
+- En 2x a ese ritmo, bajar la red no se nota en la latencia.
+- Topes por "Test FG limit", en fps reales de 2x a 6x: Full 146, 84, 60, 46, 38. 3/4: 156, 91, 65, 50, 41. Lados a la mitad: 157, 97, 73, 54, 47. 1/2: 177, 105, 78, 60, 48. **Casi iguales a los de Requiem.**
+- 77 frames descartados en la partida; 47 fueron durante las cuatro pruebas de límite.
+
+**De dónde salen los 41.5 ms:** `GpuRender` 18.6 (medido por Reflex) + cruce 4.8 (medido fuera) + generar 6.3 = 29.7; el registro da 30.0 hasta el generado listo. Retener medio frame real, 9.3 (calculado). Margen del ritmo, ~2.2 (por diferencia).
+
+**Tiempos de Reflex, con límite de 138 en pantalla:**
+
+| | fps reales | Simulation | RenderSubmit | GpuRender | Total |
+|---|---|---|---|---|---|
+| 2x | 50.9 | 9.2 ms | 19.6 | 18.6 | 47.3 |
+| 3x | 46.2 | 8.9 | 20.7 | 18.7 | 48.3 |
+| 6x | 22.2 | 6.9 | 44.0 | 18.9 | 69.8 |
+
+En 6x la espera del límite cae dentro de `RenderSubmit`, después de simular. En Requiem cae antes: 13.6 ms antes del Present en 6x, contra 51 aquí.

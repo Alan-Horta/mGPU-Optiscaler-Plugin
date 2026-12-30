@@ -1,6 +1,6 @@
 # Tarea 021: datos en el formato que dé el juego (FFXVI)
 
-**Estado:** hecha fuera del juego (2026-12-29). **Falta probarla en FFXVI.** Plugin 0.9.1 y OptiScaler nuevo, en `paquete-023`.
+**Estado:** hecha y **funciona en FFXVI**, probada por el usuario (2026-12-29): 54 fps reales a 108. Plugin 0.9.1, en `paquete-023`. OptiScaler no cambia.
 
 ## Qué pasaba
 FFXVI encendía DLSS-G y mandaba todo, pero el plugin rechazaba su profundidad: es R16_FLOAT, de 16 bits, y solo aceptaba 32. Sin profundidad no hay frames generados. Era un límite nuestro.
@@ -11,18 +11,14 @@ FFXVI encendía DLSS-G y mandaba todo, pero el plugin rechazaba su profundidad: 
 - Vectores: RG16F, y ahora también RG32F y RGBA16F.
 - Profundidad de 24 bits: sigue sin aceptarse, habría que convertirla.
 
-**2. Escala de los vectores** (parche `0007` de OptiScaler). FFXVI usa texturas de 3440x1440 con los datos en la esquina, a 1720x720. OptiScaler calculó la escala con la textura completa: 3440x1440. **Deducido, por confirmar en el juego:** el movimiento saldría al doble. Con el DLSS-G nativo, un registro viejo muestra vectores de 1720x720. Ahora, si solo la profundidad trae región y las dos texturas miden igual, la escala usa esa región.
-
-**3. `terceros/parches/0004`:** dlssg-to-xefg reconoce R16_FLOAT cuando la profundidad y los vectores no miden lo mismo.
+**2. `terceros/parches/0004`:** dlssg-to-xefg reconoce R16_FLOAT cuando la profundidad y los vectores no miden lo mismo.
 
 ## Dueños y fences
 Nada nuevo. Las copias del lado del juego son una por formato: se crean al llegar y nunca se reemplazan, así que no se suelta nada en uso. El buffer del cruce se reserva una vez, para la pantalla entera con profundidad de 32 bits. Si algo más pesado no cabe, ese frame va sin generar.
 
 ## Revisión aparte
 Una pasada: sin fallos en fences, tamaños ni copias. Se corrigió:
-- La escala confundía "sin región" con "región entera".
 - Pasar de 16 a 32 bits a media partida podía dejar sin generar.
-- La línea nueva del registro no tenía tope.
 
 Lo corregido se probó, pero no volvió a revisarse.
 
@@ -33,6 +29,7 @@ Lo corregido se probó, pero no volvió a revisarse.
 - Latencia por OptiScaler igual que con el paquete 022.
 
 ## Sin probar
-- **La escala.** Ninguna prueba nuestra pasa por Streamline. El registro de OptiScaler ahora escribe una línea `Depth: … motion vectors: … scale:` para confirmarlo.
 - Que un juego cambie de formato a media partida.
-- Por las otras salidas de OptiScaler (XeFG nativo, FlipMeter), los vectores de FFXVI siguen con la textura completa como región. Ya era así.
+
+## Intentado y retirado
+Un parche de OptiScaler para la escala de los vectores. Los datos van a 1720x720 y la escala era 3440, y se dedujo que salía al doble. **Era falso:** el juego da la región de los dos y pide un factor de 2, así que 3440 es lo correcto. El OptiScaler instalado en FFXVI todavía lo trae y ahí no cambia nada.

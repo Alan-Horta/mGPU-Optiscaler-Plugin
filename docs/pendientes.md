@@ -7,11 +7,14 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **Red a 1/2** (tarea 019). Falta verla en Requiem.
 
-**FFXVI** (tarea 021). Con el paquete 022 no generaba: su profundidad es de 16 bits. Corregido en el 023, sin probar en el juego. Entra como `dxgi.dll`. El respaldo de lo que había está en `../respaldo-ffxvi`.
+**FFXVI** (tarea 021). Ya genera, con el paquete 023. Entra como `dxgi.dll`. El respaldo de lo que había está en `../respaldo-ffxvi`.
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
 ## Propuesto, sin aprobar
+### Mover la espera de Reflex en FFXVI
+El juego espera a Reflex después de simular, dentro de su envío de render (OptiScaler ya lo dice en `GameConfigs.cpp`). Lo que leyó del control envejece mientras tanto. Idea: esperar al empezar la simulación y saltarse la espera del juego. **Calculado:** hasta ~24 ms menos en 6x, ~1 en 3x a 46 reales; en 2x sin límite no se sabe. Riesgo: que el juego simule y dibuje en hilos distintos y bajen los fps. Cambio en OptiScaler, solo para ese juego.
+
 ### Adaptador para generadores externos
 HelixSR y ANR se presentan como `nvngx_dlssg.dll`. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. Primero hay que probar si esas DLL aceptan una GPU que no es la del juego. Análisis en `docs/analisis/helixsr.md`.
 

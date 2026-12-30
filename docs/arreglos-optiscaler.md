@@ -85,17 +85,6 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 **Falta:** verlo en Requiem. En Vulkan no se cambió.
 
-## 0007. Escala de los vectores en FFXVI
-**Problema:** el juego da profundidad y vectores en texturas del tamaño de la pantalla, con los datos en una esquina. La escala salía con la textura completa. **Deducido:** el movimiento quedaba al doble.
-
-**Cambio:** si solo la profundidad trae región, las dos texturas miden igual y los vectores no van a resolución de pantalla, la escala usa la región de la profundidad. También escribe esos tamaños en el registro, hasta 20 veces. Archivo: `Streamline_Inputs`.
-
-**Afecta a todas las salidas de FG,** no solo al plugin, y únicamente en ese caso.
-
-**Riesgo:** un juego con vectores a resolución de pantalla que no lo avise y no dé región quedaría con movimiento corto. No conocemos ninguno.
-
-**Falta:** probarlo en FFXVI. Nuestras pruebas no pasan por Streamline.
-
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
 
