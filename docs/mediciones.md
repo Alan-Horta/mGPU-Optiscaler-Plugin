@@ -724,3 +724,17 @@ La segunda tabla es de una corrida por caso. Contando el arranque, 7 s: 84.2 fps
 **Por qué no se notó antes:** estaba medido (0.55 ms en el prototipo; 69.5 a 66.4 fps con los limitadores), pero no se destacó. Casi todas las pruebas iban con límite de fps, donde no se ve. El 7 % salía inflado por la carga de copias y por contar el arranque.
 
 **Falta:** medirlo en un juego.
+
+## "Test FG limit" da menos sin límite de fps, solo en Crysis (2026-12-30)
+Visto por el usuario con la 0.9.4. El tope no es fijo: sale de lo que tarda la 6600 en ese momento (0.92 × 1000 / ms).
+
+| Crysis, 2x | ms por generado en la 6600 | Tope que dice |
+|---|---|---|
+| Con límite de 138 en pantalla (dos) | 6.25 y 6.37 | 147 y 144 |
+| Sin límite, juego a 65-90 fps (cinco) | 10.43 a 11.07 | 83 a 88 |
+
+- **Es real, no solo el cálculo:** sin límite, a 84-90 fps reales, se perdieron de 2 a 97 frames por 10 s. Con límite, casi siempre 0 o 1.
+- De 4x a 6x a veces sale normal aun sin límite. El 2026-12-29 también salió una vez alto (11.86) con el límite puesto.
+- **No pasa en otros juegos:** GTA V a 105 fps reales, 6.80 ms. FFXVI y Requiem, de 5.2 a 7.3.
+- **No se reproduce fuera del juego**, con `juego.exe` en DX12: 6.45 a 69 fps, 6.53 a 90, 6.54 a 112 con la 3080 cargada, y 6.44 a 69 con esa carga. No depende solo de la cantidad de frames ni de que la 3080 esté ocupada.
+- **Causa sin confirmar.** Se supone que algo más usa la 6600 en Crysis cuando va suelto, o que le baja la velocidad. Falta leer el uso de sus motores y su frecuencia con el juego abierto.
