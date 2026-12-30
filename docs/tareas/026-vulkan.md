@@ -1,6 +1,6 @@
 # Tarea 026: juegos de Vulkan, con Red Dead Redemption 2
 
-**Estado:** plan, sin aprobar (2026-12-30). Sin código.
+**Estado:** aprobada (2026-12-30). Paso 1 hecho; falta decidir si se sigue con el 2.
 
 **Meta:** que un juego de Vulkan en la 3080 salga por la 6600 con frames generados, con el mismo plugin y el mismo menú.
 
@@ -32,11 +32,13 @@ Juego (Vulkan, 3080) -> imagen compartida -> DirectX 12 en la 3080 -> cruce -> X
 - Un solo DLL para las dos carpetas.
 - **Dueños y fences:** los mismos turnos que en DirectX 12. Cambia quién avisa: la cola de Vulkan, con un fence de DirectX 12 importado como semáforo. Pasa por revisión aparte (regla 5).
 
+- **Los datos no pasan por una cola de dibujo de DirectX 12.** Vulkan los copia directo en las texturas de `GameInputs`, que tienen que ser compartidas. Copiarlos otra vez del lado de DirectX 12 cuesta 0.6 ms por frame (medido en el paso 1).
+
 **Descartado por ahora:** copiar de Vulkan directo a la memoria que cruza, sin DirectX 12 en medio. Ahorraría un paso, pero obliga a rehacer el cruce. Se retoma si lo medido sale caro.
 
 ## Pasos
-1. **Prototipo aparte.** Vulkan dibuja en la 3080 en una imagen compartida, DirectX 12 la lee y la cruza. Se compara bit a bit y se mide el costo. **Si no sale, se para aquí.**
-2. **Solo frames reales.** Separar la lógica común, agregar la entrada de Vulkan y un `juego_vulkan.exe` de prueba. Las pruebas de DX12 y DX11 tienen que seguir igual.
+1. **Prototipo aparte.** Vulkan dibuja en la 3080 en una imagen compartida, DirectX 12 la lee y la cruza. Se compara bit a bit y se mide el costo. **Si no sale, se para aquí.** Hecho en `prototipos/026-vulkan`: llega idéntico, el color no cuesta nada medible y los datos 0.27 ms por frame (`docs/mediciones.md`).
+2. **Solo frames reales.** Separar la lógica común, agregar la entrada de Vulkan y un `juego_vulkan.exe` de prueba. Las pruebas de DX12 y DX11 tienen que seguir igual. Aquí se comprueba el contenido con varios frames a la vez, que el paso 1 no cubre.
 3. **Generar.** Profundidad y vectores, los dos parches y el menú.
 4. **RDR2.** Instalar con respaldo y probar en modo historia.
 

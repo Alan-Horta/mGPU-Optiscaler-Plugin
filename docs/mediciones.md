@@ -738,3 +738,24 @@ Visto por el usuario con la 0.9.4. El tope no es fijo: sale de lo que tarda la 6
 - **No pasa en otros juegos:** GTA V a 105 fps reales, 6.80 ms. FFXVI y Requiem, de 5.2 a 7.3.
 - **No se reproduce fuera del juego**, con `juego.exe` en DX12: 6.45 a 69 fps, 6.53 a 90, 6.54 a 112 con la 3080 cargada, y 6.44 a 69 con esa carga. No depende solo de la cantidad de frames ni de que la 3080 esté ocupada.
 - **Causa sin confirmar.** Se supone que algo más usa la 6600 en Crysis cuando va suelto, o que le baja la velocidad. Falta leer el uso de sus motores y su frecuencia con el juego abierto.
+
+## Vulkan: prototipo del cruce (tarea 026, paso 1)
+
+2026-12-30. `prototipos/026-vulkan`: Vulkan dibuja en la 3080 en texturas de DirectX 12 importadas; de ahí a la 6600 va el cruce del plugin (0.9.4), sin cambios. RTX 3080 con 621.40, RX 6600 con 26.12.1, 3440x1440 con datos de 1720x720.
+
+**Contenido:** idéntico bit a bit en la 6600. Seis combinaciones, 7 frames cada una: color BGRA8, RGBA8, RGB10A2, RGBA16F y los dos de 8 bits en sRGB; profundidad D32, D32S8 y D16; vectores RG16F, RG32F y RGBA16F. Con las capas de validación de Vulkan y DirectX 12: 0 errores. Quitando a propósito la espera al dibujo, falla (profundidad y vectores 1 de 7).
+
+**Costo en la 3080**, con una carga sin límite de unos 4.7 ms, dos frames en vuelo. Mediana de 3 corridas de 2 s:
+
+| | ms por frame | De más | No cruzaron |
+|---|---|---|---|
+| Imagen propia de Vulkan | 4.706 | | |
+| Imagen compartida, sin cruzar | 4.712 | +0.01 | |
+| Cruza el color | 4.711 | +0.01 | 0% |
+| Vulkan copia profundidad y vectores | 4.980 | +0.27 | 0% |
+| Y también cruzan | 4.980 | +0.27 | 0% |
+| Con otra copia de los datos en la cola de DirectX 12 | 5.588 | +0.88 | 25% |
+
+La última es `GameInputs` como está hoy, en una cola de dibujo de DirectX 12 aparte. Esa copia cuesta 0.61 ms. Suposición: la 3080 tiene que alternar entre las dos colas de dibujo.
+
+**No cubre:** el contenido con varios frames a la vez (ahí solo se midió el tiempo), generar, presentar, un juego real ni otros drivers.
