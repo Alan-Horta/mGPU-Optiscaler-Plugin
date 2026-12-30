@@ -32,6 +32,9 @@ Medida de punta a punta fuera del juego, en `docs/mediciones.md`. En corto: todo
 ## Fuera del juego
 Tabla completa en `docs/tareas/016-vsync-y-limitadores.md`: 0 frames perdidos en los 8 casos, contra 38 a 246 en 10 s antes en los 4 que se midieron.
 
+## Juegos sin Reflex ("Fallback")
+Da la misma latencia que Reflex si el juego alcanza el límite; si no, no frena y suma ~30 ms en 2x. Pon el límite un poco abajo de lo que el juego sostiene, contando los generados. Medido fuera del juego en DX11, en `docs/mediciones.md`.
+
 ## Lo que un limitador no arregla
 En los menús de Requiem, sin límite efectivo, el juego fue a 100-118 fps con 6x pedido. La 6600 no alcanza a generar tanto: 485 a 589 frames perdidos por 10 s y 6.4 ms de desviación. No es la pantalla, es la generación.
 

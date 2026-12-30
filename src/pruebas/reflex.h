@@ -9,7 +9,7 @@
 
 class ReflexGame {
 public:
-    void start(ID3D12Device* device, bool boost) {
+    void start(IUnknown* device, bool boost) {
         device_ = device;
         const HMODULE dll = LoadLibraryW(L"nvapi64.dll");
         const auto query = dll ? reinterpret_cast<void* (*)(NvU32)>(reinterpret_cast<void*>(GetProcAddress(dll, "nvapi_QueryInterface"))) : nullptr;
@@ -41,7 +41,7 @@ public:
     }
 
 private:
-    ID3D12Device* device_ = nullptr;
+    IUnknown* device_ = nullptr;  // de DirectX 11 o 12
     decltype(&NvAPI_D3D_Sleep) sleep_ = nullptr;
     decltype(&NvAPI_D3D_SetLatencyMarker) mark_ = nullptr;
 };

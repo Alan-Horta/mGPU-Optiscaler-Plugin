@@ -1,6 +1,6 @@
 # Tarea 023: juegos de DirectX 11
 
-**Estado:** funciona fuera del juego (2026-12-29). **Falta Crysis Remastered.** No hizo falta cambiar ni el plugin ni OptiScaler: son los mismos de `paquete-023`.
+**Estado:** funciona fuera del juego y en Crysis Remastered, en 2x, 3x y 4x (2026-12-29). No hizo falta cambiar ni el plugin ni OptiScaler: son los mismos de `paquete-023`.
 
 ## Cómo llega un juego DX11 al plugin
 OptiScaler crea un dispositivo de DirectX 12 en la misma GPU del juego y copia ahí cada frame. El plugin recibe esa cola y esa salida como si fuera un juego DX12. Se pide con `FGInput=upscaler`: profundidad y vectores salen del DLSS del juego, así que **sin DLSS encendido no se genera**.
@@ -26,6 +26,12 @@ Los generados caen en su lugar exacto. La pantalla completa exclusiva falla igua
 ## Instalado en Crysis
 `paquete-026`, con `cambiar.ps1 -Proxy dxgi.dll -Dx11`. Usa un `OptiScaler.ini` nuevo y apaga los plugins `.asi`: ahí está XeFGUnlock, que también modifica XeFG. `quitar.ps1` regresa lo anterior.
 
+## Probado en Crysis
+El usuario lo vio muy parejo. 2x: ~68 → 136 fps; 3x: 46 → 138; 4x: 34.5 → 138. De 0 a 2 frames descartados cada 10 s.
+
+## Latencia sin Reflex
+Crysis no trae Reflex y el limitador queda en "Fallback". Fuera del juego eso da lo mismo que Reflex **mientras se alcance el límite**; si no, suma ~30 ms. Se arregla con un límite que el juego sí sostenga: 120 en vez de 138 para ~65 fps reales. Tabla en `docs/mediciones.md`.
+
 ## Falta
-- Crysis: que arranque, que genere, y cómo quedan la interfaz y el menú.
+- Crysis: latencia con el límite en 120, y cómo queda la interfaz.
 - Crysis con ray tracing, que usa Vulkan por dentro.

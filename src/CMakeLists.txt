@@ -81,7 +81,7 @@ target_include_directories(juego SYSTEM PRIVATE "${FAKE}/src")  # solo optiscale
 target_include_directories(juego SYSTEM PRIVATE "${OPTI}/external/nvapi")  # Reflex, MIT
 # Un juego de DirectX 11 con DLSS, para la ruta de OptiScaler que pasa por DirectX 12.
 add_executable(juego_dx11 pruebas/juego_dx11.cpp)
-target_include_directories(juego_dx11 SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk")  # solo encabezados
+target_include_directories(juego_dx11 SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk" "${OPTI}/external/nvapi")  # solo encabezados
 target_link_libraries(juego_dx11 PRIVATE d3d11 dxgi dxguid user32)
 # Cuándo llega a la pantalla cada frame de juego.exe --latencia.
 add_executable(lector_pantalla pruebas/lector_pantalla.cpp)

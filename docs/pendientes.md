@@ -9,13 +9,16 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **FFXVI** (tarea 021). Ya genera, con el paquete 023. Entra como `dxgi.dll`. El respaldo de lo que había está en `../respaldo-ffxvi`.
 
-**Crysis Remastered, DX11** (tarea 023). Instalado con el paquete 026, sin probar. Sigue GTA V Enhanced (DX12, solo historia y sin BattlEye) y después un juego de Vulkan.
+**Crysis Remastered, DX11** (tarea 023). Funciona. Falta sentir la latencia con el límite en 120. Sigue GTA V Enhanced (DX12, solo historia y sin BattlEye) y después un juego de Vulkan.
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
 ## Propuesto, sin aprobar
 ### Adaptador para generadores externos
 HelixSR y ANR se presentan como `nvngx_dlssg.dll`. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. Primero hay que probar si esas DLL aceptan una GPU que no es la del juego. Análisis en `docs/analisis/helixsr.md`.
+
+### Reflex para juegos que no lo traen
+Que OptiScaler llame a Reflex por su cuenta después de cada Present cuando el juego no lo hace. Serviría cuando los fps suben y bajan y no hay un límite fijo que alcance. Fuera del juego, sin límite: 72.5 → 51.3 ms en 2x; un límite bien puesto da 41.1. Antes de escribirlo hay que medir en Crysis, y arreglar que en DX11 Reflex se reinicia cientos de veces.
 
 ### Vulkan
 El plugin solo habla DirectX 12. OptiScaler carga los generadores de Vulkan por otra puerta (`ffx_fg_vk`), así que hace falta otro adaptador: pasar los frames del juego de Vulkan a la segunda GPU y presentar ahí. Para probar hay Red Dead Redemption 2 instalado, con DLSS.

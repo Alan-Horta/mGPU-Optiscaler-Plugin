@@ -1,10 +1,13 @@
 // Hace de juego de DirectX 11 con DLSS, para probar el plugin a través de OptiScaler (FGInput=upscaler).
-//   juego_dx11.exe [--fps <n>] [--seconds <s>] [--pantalla] [--ciclos]
+//   juego_dx11.exe [--fps <n>] [--seconds <s>] [--pantalla] [--ciclos] [--carga <ms>] [--cpu <ms>] [--latencia <csv>] [--reflex]
 // Va junto a OptiScaler con el nombre dxgi.dll y le habla a DLSS por las funciones NGX que OptiScaler exporta.
 // Como Crysis Remastered: primero crea una salida chica, la agranda, la suelta y crea la buena.
 // Con --pantalla entra y sale de pantalla completa cada dos segundos; con --ciclos cambia el tamaño cada segundo.
+// --carga, --cpu, --latencia y --reflex, igual que en juego.exe. Sin límite de fps si --fps es 0.
 
+#include "pruebas/codigo_de_frame.h"
 #include "pruebas/comun.h"
+#include "pruebas/reflex.h"
 
 #include <d3d11_1.h>
 #include <nvsdk_ngx.h>
@@ -16,6 +19,7 @@
 #include <cstdio>
 #include <string>
 #include <thread>
+#include <vector>
 
 // Como Crysis: así DXGI le da la pantalla a la NVIDIA aunque el monitor esté en la otra tarjeta.
 extern "C" {
@@ -32,7 +36,9 @@ constexpr float kBarStep = 24.0f;  // pixeles de salida por frame
 
 struct Options {
     double fps = 60, seconds = 10;
-    bool fullscreen = false, cycles = false;
+    bool fullscreen = false, cycles = false, reflex = false;
+    double gpuMs = 0, cpuMs = 0;
+    std::wstring latencyFile;
 };
 
 struct Surface {
@@ -62,7 +68,10 @@ public:
         intro();
         createSwapchain(width_, height_);
         createFeature();
+        if (o_.gpuMs > 0) prepareLoad();
+        if (o_.reflex) reflex_.start(device_.Get(), false);
         play();
+        writeLatency();
         checkNgx(ngxFunction<decltype(&NVSDK_NGX_D3D11_ReleaseFeature)>("NVSDK_NGX_D3D11_ReleaseFeature")(feature_), "ReleaseFeature");
         const HRESULT removed = device_->GetDeviceRemovedReason();
         std::printf("dispositivo al final: 0x%08lX\n", static_cast<unsigned long>(removed));
@@ -217,9 +226,61 @@ private:
         ComPtr<ID3D11RenderTargetView> view;
         HR(device_->CreateRenderTargetView(buffer.Get(), nullptr, &view));
         rect(context_.Get(), view.Get(), 60, 60, 400, 40, 0.1f, 0.9f, 0.3f);  // la interfaz
+        if (!o_.latencyFile.empty()) {
+            const float black[] = {0, 0, 0, 1}, white[] = {1, 1, 1, 1};
+            const RECT area = FrameCode::area();
+            const auto cells = FrameCode::white(static_cast<unsigned>(frameId_ % FrameCode::kCount));
+            context_->ClearView(view.Get(), black, &area, 1);
+            context_->ClearView(view.Get(), white, cells.data(), static_cast<UINT>(cells.size()));
+        }
         view.Reset();
         buffer.Reset();
+        reflex_.mark(RENDERSUBMIT_END, frameId_);
+        reflex_.mark(PRESENT_START, frameId_);
         HR(swapchain_->Present(0, 0));
+        reflex_.mark(PRESENT_END, frameId_);
+    }
+
+    // Desde aquí cuenta la latencia: es cuando un juego lee el ratón.
+    void beginFrame() {
+        reflex_.sleep();
+        reflex_.mark(SIMULATION_START, ++frameId_);
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        started_.push_back(now.QuadPart);
+        const auto start = Clock::now();
+        while (Clock::now() - start < std::chrono::duration<double, std::milli>(o_.cpuMs)) YieldProcessor();
+        reflex_.mark(SIMULATION_END, frameId_);
+        reflex_.mark(RENDERSUBMIT_START, frameId_);
+    }
+
+    void writeLatency() {
+        if (o_.latencyFile.empty()) return;
+        FILE* file = nullptr;
+        if (_wfopen_s(&file, o_.latencyFile.c_str(), L"w") || !file) throw std::runtime_error("no se pudo escribir el CSV");
+        LARGE_INTEGER frequency;
+        QueryPerformanceFrequency(&frequency);
+        std::fprintf(file, "frame,ms\n");
+        for (std::size_t i = 0; i < started_.size(); ++i) std::fprintf(file, "%zu,%.4f\n", i + 1, static_cast<double>(started_[i]) * 1000 / static_cast<double>(frequency.QuadPart));
+        std::fclose(file);
+    }
+
+    // Trabajo para la GPU del juego: copias entre dos texturas suyas, tantas como quepan en gpuMs.
+    void prepareLoad() {
+        for (auto& s : load_) s = surface(3440, 1440, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        const D3D11_QUERY_DESC d = {D3D11_QUERY_EVENT, 0};
+        ComPtr<ID3D11Query> done;
+        HR(device_->CreateQuery(&d, &done));
+        double perCopy = 0;
+        for (int round = 0; round < 20; ++round) {  // las primeras suben el reloj de la GPU
+            const auto start = Clock::now();
+            for (int i = 0; i < 200; ++i) context_->CopyResource(load_[1].texture.Get(), load_[0].texture.Get());
+            context_->End(done.Get());
+            while (context_->GetData(done.Get(), nullptr, 0, 0) == S_FALSE) YieldProcessor();
+            perCopy = std::chrono::duration<double, std::milli>(Clock::now() - start).count() / 200;
+        }
+        copies_ = static_cast<UINT>(o_.gpuMs / perCopy);
+        std::printf("carga de %.1f ms: %u copias de %.3f ms\n", o_.gpuMs, copies_, perCopy);
     }
 
     static void pump() {
@@ -243,6 +304,8 @@ private:
                     HR(swapchain_->ResizeBuffers(2, reduced ? 1280 : width_, reduced ? 720 : height_, kFormat, 0));
                 }
             }
+            beginFrame();
+            for (UINT i = 0; i < copies_; ++i) context_->CopyResource(load_[1].texture.Get(), load_[0].texture.Get());
             drawScene();
             upscale();
             present();
@@ -263,7 +326,11 @@ private:
     ComPtr<ID3D11Device> device_;
     ComPtr<ID3D11DeviceContext1> context_;
     ComPtr<IDXGISwapChain1> swapchain_;
-    Surface color_, depth_, motion_, output_;
+    Surface color_, depth_, motion_, output_, load_[2];
+    UINT copies_ = 0;
+    UINT64 frameId_ = 0;
+    std::vector<LONGLONG> started_;
+    ReflexGame reflex_;
     NVSDK_NGX_Parameter* parameters_ = nullptr;
     NVSDK_NGX_Handle* feature_ = nullptr;
     Evaluate evaluate_ = nullptr;
@@ -278,6 +345,10 @@ int wmain(int argc, wchar_t** argv) try {
         const std::wstring a = argv[i];
         if (a == L"--pantalla") o.fullscreen = true;
         else if (a == L"--ciclos") o.cycles = true;
+        else if (a == L"--reflex") o.reflex = true;
+        else if (a == L"--carga" && i + 1 < argc) o.gpuMs = _wtof(argv[++i]);
+        else if (a == L"--cpu" && i + 1 < argc) o.cpuMs = _wtof(argv[++i]);
+        else if (a == L"--latencia" && i + 1 < argc) o.latencyFile = argv[++i];
         else if (a == L"--fps" && i + 1 < argc) o.fps = _wtof(argv[++i]);
         else if (a == L"--seconds" && i + 1 < argc) o.seconds = _wtof(argv[++i]);
         else throw std::runtime_error("opción desconocida");

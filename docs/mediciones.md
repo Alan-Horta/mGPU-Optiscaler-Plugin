@@ -650,3 +650,25 @@ Mover la espera no cambia nada: 40.10 ms contra 40.13 hasta acabar la GPU, 2x a 
 
 ### DirectX 11 a través de OptiScaler (2026-12-29)
 Fuera del juego con `juego_dx11.exe`: 60.0 → 119.8 fps en 2x y 34.2 → 129.2 en 4x, con los generados en su posición exacta. Pantalla completa exclusiva: rechazada, igual que en DX12. Tabla en `docs/tareas/023-directx-11.md`.
+
+## DX11 sin Reflex: latencia con el limitador en "Fallback" (2026-12-29)
+Crysis no trae Reflex y OptiScaler limita con su espera propia ("Fallback"). `juego_dx11.exe` con `--latencia`, 3440x1440, 3 ms de CPU, 10 s por caso, una corrida cada uno. Latencia de punta a punta: del inicio del frame a que se ve en la pantalla. "Reflex" es el juego llamándolo por NVAPI.
+
+| Caso | fps reales | Latencia media |
+|---|---|---|
+| Sin framegen, sin límite, GPU al tope | 64.4 | 51.8 ms |
+| 2x, sin límite, GPU al tope | 63.6 | 72.5 ms |
+| 2x, límite 138 que la GPU no alcanza | 63.6 | 72.3 ms |
+| 2x, sin límite, con Reflex | 67.6 | 51.3 ms |
+| **2x, límite 120 en Fallback** | 60.1 | **41.1 ms** |
+| 2x, límite 110 en Fallback | 55.0 | 44.6 ms |
+| 2x, límite 138 que sí alcanza, Fallback | 69.0 | 43.4 ms |
+| 2x, límite 138 que sí alcanza, Reflex | 52.6 | 44.9 ms |
+| 4x, límite 138, Fallback | 34.7 | 66.2 ms |
+| 4x, límite 138, Reflex | 35.0 | 69.8 ms |
+
+- El Fallback no es peor que Reflex **si el juego alcanza el límite**. Si no lo alcanza, no frena nada y se junta cola: ~30 ms de más.
+- Los casos con Reflex salen algo castigados: OptiScaler lo apagó y volvió a prender 1836 y 1602 veces en las corridas de 2x. Alguien más lo llama desde otro dispositivo; no se buscó quién. Puede explicar los 52.6 fps.
+- El juego de prueba usa una sola hebra. Crysis puede simular en otra, así que ahí los números serán distintos.
+
+**En Crysis**, del registro del usuario: 2x de 67 a 68.4 fps reales en casi toda la partida (el límite de 138 pide 69) y bajones a 53 y 55. 3x a 46.0 y 4x a 34.5, justo en el límite. O sea: en 2x iba rozando el límite, sin alcanzarlo siempre. Desviación de 0.6 a 1.0 ms casi siempre; dos huecos de 65 y 94 ms al final.
