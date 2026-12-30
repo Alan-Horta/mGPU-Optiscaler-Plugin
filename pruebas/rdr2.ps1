@@ -1,7 +1,7 @@
 ﻿# Pone o quita (-Quitar) el plugin en Red Dead Redemption 2. Su carpeta solo la escriben administradores: se corre como uno.
 param(
     [string]$Juego = 'D:\Juegos\Rockstar Games\Red Dead Redemption 2',
-    [string]$Paquete = (Join-Path $PSScriptRoot '..\paquete-032'),
+    [string]$Paquete = (Join-Path $PSScriptRoot '..\paquete-033'),
     [string]$Base = (Join-Path $PSScriptRoot '..\..\optiscaler\x64\Release\a'),
     [string]$Respaldo = (Join-Path $PSScriptRoot '..\..\respaldo-rdr2\dlsstweaks'),
     [switch]$Quitar

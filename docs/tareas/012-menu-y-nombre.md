@@ -1,17 +1,21 @@
 # Tarea 012: menú propio y nombre correcto
 
-**Estado:** el usuario usó las dos pestañas en Requiem (2026-12-29). Después se juntaron en una, a petición suya; eso falta verlo en Requiem, igual que "Save Settings". El nombre ya salió bien: "mgpu-xefg x2".
+**Estado:** en uso en varios juegos. Reordenado a petición del usuario el 2026-12-30 (0.10.2, `paquete-033`): visto dentro de OptiScaler con `juego_vulkan.exe`, falta en un juego. El nombre ya salió bien: "mgpu-xefg x2".
 
 ## Qué hace
-- **Una pestaña, `mgpu-xefg`.** Arriba, lo nuestro: si genera y por qué no, las dos GPUs, fps reales y en pantalla, latencia, ritmo y frames perdidos del último segundo.
-- Debajo, lo de `dlssg-to-xefg`: el menú de FakeMichau, sin modificar. Variante, Quality y Performance tweaks, Cleaner UI, líneas de depuración y prueba de velocidad.
+- **Una pestaña, `mgpu-xefg`**, en cuatro partes (`docs/imagenes/menu.png`):
+  - **Status:** si genera y, si no, por qué; fps reales y en pantalla, latencia, las dos GPUs. Los frames perdidos solo salen si los hay.
+  - **Settings:** multiplicador, resolución de la red, Cleaner UI, bordes e interpolación de la interfaz. El multiplicador sale en gris cuando lo elige OptiScaler con "Frame Gen".
+  - **FG limit:** la prueba de límite.
+  - **Advanced**, cerrado al empezar (`docs/imagenes/menu-avanzado.png`): variante, modelo (solo Intel), marcas de depuración, ritmo, tiempo de GPU, versiones y la prueba de cada mejora.
+- **Ya no se dibuja la pestaña de FakeMichau:** repetía el estado y la configuración. Se usan sus mismos ajustes, con los mismos nombres guardados. Se quitó su petición de publicar resultados en su proyecto: aquí se mide en otra situación. Su crédito y su aviso siguen abajo.
 - **Aviso "Can't keep up":** si se pierden frames 3 segundos seguidos, con un límite de fps sugerido (`docs/limites.md`).
 - **Nombre:** OptiScaler muestra el del proveedor (`mgpu-xefg`), no "FSR-FG". Parche `0004`.
 - **Registro:** el de la vez anterior queda en `mgpu-xefg.anterior.log`. Tras un cierre, lo normal es volver a abrir el juego, y eso lo borraba.
 - **Ajustes:** OptiScaler los guarda en `[Plugin.mgpu-xefg]` con "Save Settings". `cambiar.ps1` los conserva al actualizar.
 
 ## Cómo
-- `OptiPluginInit` (`plugin/menu.cpp`) registra la nuestra. dlssg-to-xefg cree registrar la suya, pero se guarda su función y la nuestra la dibuja al final.
+- `OptiPluginInit` (`plugin/menu.cpp`) registra la nuestra. `plugin/xefg_menu.cpp` dibuja lo que es de XeFG; otro generador traería el suyo. dlssg-to-xefg cree registrar su pestaña, pero no se usa.
 - `PipelineStats` da un resumen por segundo; el hilo que presenta lo deja en `StatusBoard` y el del menú lo copia. No se consulta la swapchain: el menú se dibuja dentro de su `Present`.
 - Los ajustes de dlssg-to-xefg son atómicos. Los lee el hilo que genera, que rehace el contexto de XeFG si hace falta. Lo viejo se suelta cuando la GPU terminó (`DeferredDestroy`, con marcas que escribe la propia lista).
 
@@ -20,9 +24,11 @@
 - Cambiar de variante detiene la imagen unos 100 ms, una vez, y pierde 11 frames entre dos cambios.
 - Prueba de velocidad en la 6600: **7.33 ms** por frame con todo activado, 8.30 con XeFG solo (+13 %), 6.74 sin Cleaner UI. Ruido 0.9 %.
 - A través de OptiScaler: la pestaña aparece en su menú.
+- **0.10.2:** los 17 cambios de ajustes con la generación en marcha, la prueba de límite y la de mejoras funcionan (`juego.exe --menu`, `--limite` y `--prueba-velocidad`, 3440x1440).
 
 ## Sin probar
-- El nombre en pantalla y la pestaña abierta en el menú real: en `juego.exe` OptiScaler no maneja la generación, y elegir pestaña pide mover el ratón del usuario.
+- Usar los controles con el ratón en el menú real desde la 0.10.2. Las capturas son con una copia temporal de OptiScaler que abre directo la pestaña.
+- El modelo de Intel: solo sale con una GPU Intel.
 - Que "Save Settings" guarde y al volver a abrir se recuerden.
 
 - Que la generación vuelva sola tras un ajuste que falle: ninguno falló en la 6600.

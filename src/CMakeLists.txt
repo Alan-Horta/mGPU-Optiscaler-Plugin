@@ -35,7 +35,7 @@ target_compile_definitions(xefg PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND
 target_compile_options(xefg PRIVATE /MP /W0 /utf-8)
 target_compile_features(xefg PRIVATE cxx_std_20)
 set_target_properties(xefg PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-# Su pestaña para el menú de OptiScaler la registra la nuestra (plugin/menu.cpp): sin exportar y con otro nombre.
+# Su pestaña para el menú de OptiScaler no se usa (plugin/xefg_menu.cpp dibuja sus ajustes): sin exportar y con otro nombre.
 # Report, renombrado, pasa antes por adapters/xefg/reporte.cpp.
 set_source_files_properties("${FAKE}/src/Plugin.cpp" PROPERTIES COMPILE_DEFINITIONS "dllexport=noinline;OptiPluginInit=xefgPluginInit;Report=xefgReport")
 
@@ -81,7 +81,8 @@ add_library(plugin SHARED
     plugin/generation_inputs.cpp
     plugin/menu.cpp
     plugin/swapchain_request.cpp
-    plugin/vulkan_request.cpp)
+    plugin/vulkan_request.cpp
+    plugin/xefg_menu.cpp)
 set_target_properties(plugin PROPERTIES OUTPUT_NAME mgpu-xefg)
 # OptiScaler engancha los métodos de la swapchain por dirección: dos iguales no pueden compartirla.
 target_link_options(plugin PRIVATE /OPT:NOICF)

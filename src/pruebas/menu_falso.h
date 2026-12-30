@@ -24,7 +24,7 @@ public:
         const auto init = reinterpret_cast<PFN_OptiPluginInit>(reinterpret_cast<void*>(GetProcAddress(dll, OPTI_PLUGIN_INIT_NAME)));
         if (!init) throw std::runtime_error("el plugin no exporta " OPTI_PLUGIN_INIT_NAME);
         if (mode == Mode::Settings) actions_ = settings();
-        if (mode == Mode::SpeedTest) actions_ = {{"Run test", 0}};
+        if (mode == Mode::SpeedTest) actions_ = {{"Show advanced", 1}, {"Test speedups", 0}};
         if (mode == Mode::LimitTest) actions_ = {{"Test FG limit", 0}};
         api_ = makeApi();
         if (!init(&api_, &plugin_)) throw std::runtime_error("el plugin no quiso el menú");
@@ -69,9 +69,9 @@ private:
     static std::vector<Action> settings() {
         return {{"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Low latency", 1}, {"Low latency", 0},
                 {"Network resolution", 1}, {"Network resolution", 2}, {"Network resolution", 3}, {"Low latency", 1}, {"Network resolution", 0}, {"Low latency", 0},
-                {"UI interpolation", 0}, {"UI interpolation", 1}, {"UI interpolation", 0},
-                {"Variant", 0}, {"Variant", 2}, {"Variant", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100},
-                {"Show", 1}, {"Show", 0}, {"Debug lines", 1}, {"Debug lines", 0}};
+                {"UI interpolation", 0}, {"UI interpolation", 1},
+                {"Show advanced", 1}, {"Variant", 0}, {"Variant", 2}, {"Variant", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100},
+                {"Show what Cleaner UI finds", 1}, {"Show what Cleaner UI finds", 0}, {"Debug lines", 1}, {"Debug lines", 0}, {"UI interpolation", 0}};
     }
     static bool wants(const char* label) { return pending_ && !disabled_ && !std::strcmp(pending_->label, label); }
     static int take() {

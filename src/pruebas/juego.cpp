@@ -6,7 +6,7 @@
 // ajusta los buffers desde WM_SIZE; con --hilo dibuja en otro hilo, como muchos juegos.
 // Con --datos entrega profundidad y vectores como OptiScaler, y cambia su tamaño cada segundo.
 // Con --hudless entrega además la imagen sin interfaz, menos en uno de cada 50 frames.
-// Con --menu hace del menú de OptiScaler y cambia ajustes en marcha; con --prueba-velocidad corre la de dlssg-to-xefg.
+// Con --menu hace del menú de OptiScaler y cambia ajustes en marcha; con --prueba-velocidad corre la de dlssg-to-xefg, detrás de "Show advanced".
 // --multi es el multiplicador; con --limite corre la prueba de límite de fps.
 // Con --por-optiscaler la salida la crea OptiScaler y al plugin solo se le entregan los datos.
 // Con --fg-del-juego usa FSR FG como un juego y OptiScaler (FGInput=fsrfg) le pasa todo al plugin; --plugin es la DLL de AMD.
