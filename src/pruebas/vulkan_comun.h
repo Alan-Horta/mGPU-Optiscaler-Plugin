@@ -44,6 +44,7 @@ public:
         bool ownQueue = false;             // una cola aparte, como las que aparta OptiScaler
         std::vector<const char*> extensions;
         bool timeline = false;
+        uint32_t vendor = 0x10DE;          // la NVIDIA; 0x1002 es AMD
         bool old = false;  // Vulkan 1.1, como RDR2: lo nuevo solo existe como extensión, con su nombre
     };
 
@@ -69,7 +70,7 @@ public:
         PRUEBA_INSTANCIA(X)
 #undef X
         if (s.debug) listen();
-        pickGpu();
+        pickGpu(s.vendor);
         createDevice(s);
     }
 
@@ -174,6 +175,7 @@ public:
     PFN_vkGetInstanceProcAddr getInstance = nullptr;
     VkInstance instance = VK_NULL_HANDLE;
     VkPhysicalDevice gpu = VK_NULL_HANDLE;
+    std::string name;
     VkDevice device = VK_NULL_HANDLE;
     VkQueue queue = VK_NULL_HANDLE, other = VK_NULL_HANDLE;
     uint32_t family = 0, otherFamily = 0;
@@ -200,16 +202,16 @@ private:
         VkDebugUtilsMessengerEXT made;
         VK(reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(getInstance(instance, "vkCreateDebugUtilsMessengerEXT"))(instance, &ci, nullptr, &made));
     }
-    void pickGpu() {
+    void pickGpu(uint32_t vendor) {
         uint32_t n = 8;
         VkPhysicalDevice all[8];
         vkEnumeratePhysicalDevices(instance, &n, all);
         for (uint32_t i = 0; i < n; ++i) {
             VkPhysicalDeviceProperties p;
             vkGetPhysicalDeviceProperties(all[i], &p);
-            if (p.vendorID == 0x10DE) gpu = all[i], period = p.limits.timestampPeriod;
+            if (p.vendorID == vendor && p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) gpu = all[i], period = p.limits.timestampPeriod, name = p.deviceName;
         }
-        if (!gpu) throw std::runtime_error("no hay GPU NVIDIA en Vulkan");
+        if (!gpu) throw std::runtime_error("no hay una GPU de esa marca en Vulkan");
     }
     void createDevice(const Setup& s) {
         uint32_t n = 0;

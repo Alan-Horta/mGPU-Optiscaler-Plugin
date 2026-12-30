@@ -43,7 +43,7 @@ Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder fra
 Más ligeros que XeFG, como FSR 3 o ANR de Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md` y `docs/analisis/anr.md`. ANR espera a que publiquen su licencia.
 
 ### Proponer los cambios a OptiScaler
-Ordenados en tres niveles, con borradores, en `docs/arreglos-optiscaler.md`. El primero es el `0008`; le falta probarse en una AMD. Nada se publica sin que el usuario lo pida.
+Ordenados en tres niveles, con borradores, en `docs/arreglos-optiscaler.md`. El primero es el `0008`: ya está listo, en la rama `vk-fg-depth-stencil` de `../optiscaler`. Nada se publica sin que el usuario lo pida.
 
 ### La 6600 se pierde a veces al cambiar de tamaño, solo con la capa de depuración
 `juego.exe --datos --ciclos --debug`, DX12: "Command lists must be closed before execution" en la GPU que presenta, 3 de 10 corridas. También con la 0.9.4 (1 de 4, incluida), así que no es de Vulkan. Sin la capa, 0 de 13. La pila no pasa por el plugin: es un hilo de la capa que llama por el gancho de RTSS. Se supone que es un choque entre los dos; se confirmaría cerrando RTSS.

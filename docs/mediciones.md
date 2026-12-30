@@ -829,3 +829,15 @@ OptiScaler de ese día (`248994c`), compilado sin parches y con los 11. Sin prov
 - **No cubre** overlays, DX11, DXVK ni juegos reales.
 
 **Hilo sin TLS**, 3 de 3 en cada caso, con un programa aparte: liberar una DLL va bien en los dos; cargarla los cierra a los dos en `Util::ExePath()`. El `0002` no agrega ese cierre.
+
+## El 0008 en la RX 6600 y solo sobre OptiScaler de hoy (2026-12-30)
+`juego_vulkan.exe --dlss --fps 60` (`--amd` para la 6600), 1280x720, FSR FG normal, sin el plugin. OptiScaler `248994c`: original, con los 11 parches y solo con el `0008`. Drivers 621.40 y Adrenalin 26.12.1.
+
+| Profundidad D32 con stencil | Original | Con los 11 | Solo `0008` |
+|---|---|---|---|
+| RTX 3080 | se pierde la GPU, 4 de 4 | bien, 4 de 4 | bien, 6 de 6 |
+| RX 6600 | bien, 5 de 5 | bien, 5 de 5 | bien, 4 de 4 |
+
+- En la 3080, la mitad de las corridas del original y de los 11 fueron con DLSS y la otra con FSR 2.2. Se cae igual.
+- **Capa de validación, en la 6600:** `VUID-VkImageViewCreateInfo-image-01762` sale con el original y no con el parche. `VUID-VkImageMemoryBarrier-image-03320` sale en los dos.
+- **Descartadas:** las corridas con las dos tarjetas a la vez. Se cuelgan también con el original y sin stencil (9 de 12), así que no miden el parche.

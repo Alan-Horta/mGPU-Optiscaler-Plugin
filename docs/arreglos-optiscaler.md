@@ -16,7 +16,7 @@ El nivel dice qué tan fácil es que lo acepten. La otra columna, cuánto lo nec
 
 | Nivel | Parche | Qué hace | Para el plugin |
 |---|---|---|---|
-| **1. Arreglos para todos** | `0008` | FSR FG en Vulkan ya no se cae si la profundidad trae stencil | No lo usa |
+| **1. Arreglos para todos** | `0008` | FSR FG en Vulkan ya no se cae en NVIDIA si la profundidad trae stencil | No lo usa |
 | | `0002` | El juego ya no pierde de vista una tarjeta | Importante: sin él, a veces no aparece la 3080 |
 | | `0003` | Sin cierre con el overlay de Steam y REFramework | Necesario en Requiem con Steam |
 | **2. Para proveedores propios** | `0004` | El menú muestra el nombre del proveedor | Comodidad |
@@ -90,7 +90,7 @@ Leído en su repositorio el 2026-12-30.
 
 | Paso | Qué | Forma | Antes de mandarlo |
 |---|---|---|---|
-| 1 | `0008` | PR solo | Probarlo en una AMD, y si se puede en un juego |
+| 1 | `0008` | PR solo | Listo. Un juego real lo haría más fuerte |
 | 2 | `0002` | PR solo | Listo; mencionar los dos antecedentes |
 | 3 | `0003` | PR solo | Probar otros overlays, DX11 y DXVK; arreglar el formato de un comentario |
 | 4 | Preguntarle a FakeMichau por el nivel 2 | Mensaje, sin código | Que los primeros ya se hayan visto |
@@ -98,7 +98,7 @@ Leído en su repositorio el 2026-12-30.
 | 6 | `0010` | Un PR, para Vulkan | Que entre el paso 5 |
 | 7 | `0001`, `0009`, `0011` | No se piden; se ofrecen si preguntan | El plugin publicado y con gente usándolo |
 
-- **Por qué `0008` primero:** es lo más chico, falla siempre igual y no tiene nada que ver con dos tarjetas.
+- **Por qué `0008` primero:** es lo más chico, en NVIDIA falla siempre y no tiene nada que ver con dos tarjetas.
 - **Por qué `0003` al final de los arreglos:** cambia el orden en que se enganchan OptiScaler y el overlay, y eso toca a mucha gente.
 - **Si rechazan algo,** se queda en nuestra versión y el plugin no pierde nada.
 
@@ -115,21 +115,30 @@ Sobre `248994c`, 6 commits después de nuestra base:
 En inglés, listos para ajustar. **No se han mandado.** La última línea de cada PR dice que tú revisaste y probaste el cambio: déjala solo si es cierto.
 
 <details>
-<summary><b>PR del 0008</b></summary>
+<summary><b>PR del 0008</b> (listo)</summary>
 
 **Fix device lost with FSR FG on Vulkan when the depth has stencil**
 
-**Problem:** with FSR FG output on Vulkan, the GPU is lost as soon as generation starts if the game's depth is `D32_SFLOAT_S8_UINT`.
+**Problem:** with FSR FG output on Vulkan and a `D32_SFLOAT_S8_UINT` depth, NVIDIA loses the device as soon as generation starts.
 
-**Cause:** `FSRFG_Vk` tells FFX the image is a depth target but not that it has stencil. FFX picks the view format from those flags, so it asks for a `D32_SFLOAT` view of a `D32_SFLOAT_S8_UINT` image.
+**Cause:** `FSRFG_Vk` tells FFX the image is a depth target but not that it has stencil. FFX picks the view format from those flags, so it creates a `D32_SFLOAT` view of a `D32_SFLOAT_S8_UINT` image. The validation layer reports it as `VUID-VkImageViewCreateInfo-image-01762`.
 
-**Change:** also set the stencil usage flag. `FFXFeature_Vk.cpp` already does the same for the upscaler.
+**Change:** also set the stencil usage flag, 3 lines. `FFXFeature_Vk.cpp` already does the same for the upscaler.
 
-**Tested:** Vulkan test app with DLSS and FSR FG, RTX 3080, driver 621.40. Before: device lost 7 out of 7. After: 0 out of 5. Plain D32 depth is unaffected. Not tested in a real game yet.
+**Tested** on master (248994c) with a small Vulkan test app, FGInput=upscaler, FGOutput=FSRFG, Windows 11:
 
-**Risk:** low, it only runs for depth formats with stencil.
+| Depth with stencil | Before | After |
+|---|---|---|
+| RTX 3080, driver 621.40 | device lost, 4 of 4 | fine, 6 of 6 |
+| RX 6600, Adrenalin 26.12.1 | runs, but with the validation error | fine, 4 of 4, no 01762 error |
 
-Written with help from Claude; I reviewed and tested it.
+On the RTX 3080 it fails the same with DLSS and with FSR 2.2 as the upscaler. Depth without stencil still works on both cards.
+
+**Not covered:** I haven't tested it in a real game. FFX's own barriers still use only the depth aspect on these images (`VUID-VkImageMemoryBarrier-image-03320`), with and without this change. It didn't cause any trouble here.
+
+Written with AI assistance (Claude). Reviewed and tested by me.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
 </details>
 
 <details>
@@ -178,23 +187,31 @@ Would you take that as a PR? If you'd rather have it in the plugin API or shaped
 
 ## Nivel 1. Arreglos para todos
 
-### 0008. FSR FG en Vulkan se cae si la profundidad trae stencil
-**Problema:** es de OptiScaler, no del plugin. Le dice a FidelityFX que la imagen es de profundidad, pero no que trae stencil. En cuanto empieza a generar se pierde la GPU. Pasa con FSR FG normal en una sola tarjeta.
+### 0008. FSR FG en Vulkan se cae en NVIDIA si la profundidad trae stencil
+**Problema:** es de OptiScaler, no del plugin. Le dice a FidelityFX que la imagen es de profundidad, pero no que trae stencil. En NVIDIA se pierde la GPU en cuanto empieza a generar. Pasa con FSR FG normal en una sola tarjeta. AMD lo tolera, aunque el uso sea inválido.
 
 **Cambio:** marcar también el stencil. Tres líneas en `FSRFG_Vk.cpp`.
 
-**Causa, leída y no comprobada con la capa de validación:** FidelityFX elige el formato de la vista según esas marcas (`ffx_vk.cpp`, `getVkFormatFromSurfaceFormatAndUsage`). Sin la del stencil pide una vista D32 de una imagen D32 con stencil, y Vulkan exige que coincidan. El upscaler de OptiScaler ya marca las dos (`FFXFeature_Vk.cpp`).
+**Causa, confirmada con la capa de validación en la 6600:** FidelityFX elige el formato de la vista según esas marcas. Sin la del stencil crea una vista D32 de una imagen D32 con stencil, y Vulkan exige que coincidan (`VUID-VkImageViewCreateInfo-image-01762`). Con el parche ese error desaparece. El upscaler de OptiScaler ya marca las dos (`FFXFeature_Vk.cpp`).
 
 **Dueños:** no toca fences ni recursos.
 
-**Probado** con `juego_vulkan.exe`, DLSS y FSR FG normal, en la 3080 con 621.40:
+**Probado** con `juego_vulkan.exe` y FSR FG normal, profundidad D32 con stencil:
 
-| Profundidad | Sin el parche | Con el parche |
+| GPU | Sin el parche | Con el parche |
 |---|---|---|
-| D32 con stencil | se cae, 7 de 7 | bien, 5 de 5 |
-| D32 sola | bien, 3 de 3 | bien, 1 de 1 |
+| RTX 3080, 621.40 | se cae, 11 de 11 | bien, 15 de 15 |
+| RX 6600, Adrenalin 26.12.1 | bien, 5 de 5, con el error de validación | bien, 9 de 9, sin ese error |
 
-**Falta:** un juego de verdad y una GPU AMD.
+- En la 3080 falla igual con DLSS y con FSR 2.2, así que no depende del upscaler.
+- Solo con el `0008` sobre la versión de hoy, que es lo que llevaría el PR: 6 de 6 en la 3080 y 4 de 4 en la 6600.
+- D32 sin stencil: bien en las dos tarjetas, sin el parche y con él.
+
+**La rama del PR:** `vk-fg-depth-stencil` en `../optiscaler`, un commit sobre `248994c`. Compila y su formato está bien según clang-format 19. El mensaje del parche en `parches/optiscaler/` todavía culpa a las barreras; el de la rama ya dice la causa correcta.
+
+**Queda en FidelityFX:** sus barreras solo cubren la profundidad (`VUID-VkImageMemoryBarrier-image-03320`), con el parche y sin él. No dio problemas.
+
+**Falta:** un juego de verdad.
 
 ### 0002. La 3080 que desaparece
 **Problema:** un aviso interno (`skipDxgiLoadChecks`) era compartido por todos los hilos. Si el juego listaba las tarjetas mientras otro hilo las detectaba, recibía dos órdenes mezclados: la 6600 dos veces y la 3080 ninguna.
@@ -309,6 +326,7 @@ Would you take that as a PR? If you'd rather have it in the plugin API or shaped
 ## Fallos vistos, sin parche
 - **ReShade sin overlay:** OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres primeros. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
 - **Hilos sin TLS que cargan una DLL:** se cierra en `Util::ExePath()`, también en el original. Provocado con un programa propio; no se ha visto en un juego. Se les puede avisar en el PR del `0002`.
+- **Dos juegos de Vulkan a la vez con FSR FG:** se cuelgan casi siempre, también con el original (9 de 12, uno en cada GPU). De uno en uno, 0 de 10. Causa sin buscar; casi nadie juega así.
 - **Vulkan, dos cambios de tamaño seguidos** (leído, sin provocar): solo recuerda la última swapchain retirada. Si el juego destruye una más vieja, le llega al driver una dirección ya liberada.
 - **Vulkan con juegos de Unity** (leído, sin provocar): sus copias volteadas de profundidad y vectores no permiten copiarse (`IFGFeature_Vk.cpp`, `CreateCopy`), y el plugin las copia. Es uso inválido; en NVIDIA puede funcionar igual. Hay que arreglarlo antes de probar un Unity de Vulkan.
 

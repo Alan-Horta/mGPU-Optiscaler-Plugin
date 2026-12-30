@@ -1,7 +1,8 @@
 // Hace de juego de Vulkan: dibuja en la NVIDIA y presenta en la swapchain que le den.
 //   juego_vulkan.exe [--plugin <dll>] [--datos] [--hudless] [--multi <2 a 6>] [--dlss] [--formato <bgra8|srgb|rgba8|10bits|hdr10|scrgb>]
 //                    [--modo <fifo|mailbox|immediate>] [--imagenes <n>] [--grande] [--ciclos] [--ventana] [--carga <ms>] [--latencia <csv>]
-//                    [--vulkan11] [--sin-stencil] [--debug] [--fps <n>] [--seconds <s>]
+//                    [--vulkan11] [--sin-stencil] [--amd] [--debug] [--fps <n>] [--seconds <s>]
+// Con --amd dibuja en la AMD en vez de la NVIDIA.
 // Con --version como primera opción, OptiScaler entra como version.dll en vez de dxgi.dll.
 // Sin --plugin presenta por Vulkan normal; ahí se engancha OptiScaler si está en su carpeta como dxgi.dll. Con --plugin llama a la
 // interfaz ffx como lo haría OptiScaler. --datos entrega profundidad, vectores y, con --hudless, la imagen sin interfaz.
@@ -45,7 +46,7 @@ constexpr LONG kBarStep = 24;  // pixeles de salida por frame
 
 struct Options {
     std::wstring plugin, latencyFile, format = L"bgra8", mode = L"mailbox";
-    bool data = false, hudless = false, dlss = false, large = false, cycles = false, window = false, debug = false, old = false, stencil = true;
+    bool data = false, hudless = false, dlss = false, large = false, cycles = false, window = false, debug = false, old = false, amd = false, stencil = true;
     int multi = 0;
     uint32_t images = 3;
     double fps = 60, seconds = 10, gpuMs = 0;
@@ -239,6 +240,7 @@ public:
     explicit Game(const Options& o) : o_(o), format_(screenFormat(o.format)), v_(setup(o)) {}
 
     int run() {
+        std::printf("juego en: %s\n", v_.name.c_str());
         createWindow();
         if (!o_.plugin.empty()) plugin_ = std::make_unique<PluginSide>(o_.plugin, v_, o_.multi);
         for (Turn& t : turns_) t.list = v_.list(), t.done = v_.fence(true), t.acquired = v_.semaphore();
@@ -268,6 +270,7 @@ private:
         s.debug = o.debug;
         s.window = true;
         s.old = o.old;
+        if (o.amd) s.vendor = 0x1002;
         if (!o.plugin.empty()) {  // lo que OptiScaler agrega por vulkan_requirements.ini
             s.ownQueue = s.timeline = true;
             s.extensions = {VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME, VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME};
@@ -290,7 +293,7 @@ private:
         VK(v_.vkCreateWin32SurfaceKHR(v_.instance, &ci, nullptr, &surface_));
         VkBool32 can = VK_FALSE;
         VK(v_.vkGetPhysicalDeviceSurfaceSupportKHR(v_.gpu, v_.family, surface_, &can));
-        if (!can) throw std::runtime_error("la NVIDIA no puede presentar en esta ventana");
+        if (!can) throw std::runtime_error("esa GPU no puede presentar en esta ventana");
     }
 
     // Al tamaño más grande: con otro se usa solo una parte.
@@ -572,6 +575,7 @@ int wmain(int argc, wchar_t** argv) try {
         else if (a == L"--debug") o.debug = true;
         else if (a == L"--vulkan11") o.old = true;
         else if (a == L"--sin-stencil") o.stencil = false;
+        else if (a == L"--amd") o.amd = true;
         else if (a == L"--fps") o.fps = std::stod(value());
         else if (a == L"--seconds") o.seconds = std::stod(value());
         else throw std::runtime_error("opción desconocida");
