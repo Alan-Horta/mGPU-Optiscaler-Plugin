@@ -44,6 +44,7 @@ public:
         bool ownQueue = false;             // una cola aparte, como las que aparta OptiScaler
         std::vector<const char*> extensions;
         bool timeline = false;
+        bool old = false;  // Vulkan 1.1, como RDR2: lo nuevo solo existe como extensión, con su nombre
     };
 
     explicit TestVulkan(const Setup& s) {
@@ -52,7 +53,7 @@ public:
         const auto create = reinterpret_cast<PFN_vkCreateInstance>(reinterpret_cast<void*>(GetProcAddress(loader, "vkCreateInstance")));
         if (!getInstance || !create) throw std::runtime_error("no hay vulkan-1.dll");
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-        app.apiVersion = VK_API_VERSION_1_3;
+        app.apiVersion = s.old ? VK_API_VERSION_1_1 : VK_API_VERSION_1_3;
         std::vector<const char*> extensions;
         const char* layer = "VK_LAYER_KHRONOS_validation";
         if (s.window) extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME};
@@ -134,15 +135,20 @@ public:
                               static_cast<uint32_t>(signals.size()), signals.data()};
         VK(vkQueueSubmit(queue, 1, &si, done));
     }
+    // ATTACHMENT_OPTIMAL es de Vulkan 1.3: se cambia por el que ya existía para esa imagen.
+    static VkImageLayout known(const VulkanImage& i, VkImageLayout l) {
+        if (l != VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL) return l;
+        return i.aspect == VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    }
     void barrier(VkCommandBuffer c, const VulkanImage& i, VkImageLayout from, VkImageLayout to) const {
-        const VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, from, to,
+        const VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, known(i, from), known(i, to),
                                      VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, i.image, {i.all, 0, 1, 0, 1}};
         vkCmdPipelineBarrier(c, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
     }
     // Rectángulos sobre la imagen, que está en ATTACHMENT_OPTIMAL. Se salen sin problema: se recortan.
     void draw(VkCommandBuffer c, const VulkanImage& to, const std::vector<VulkanRect>& rects) const {
         const bool depth = to.aspect == VK_IMAGE_ASPECT_DEPTH_BIT;
-        VkRenderingAttachmentInfo a{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, nullptr, to.view, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL};
+        VkRenderingAttachmentInfo a{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, nullptr, to.view, known(to, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL)};
         a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo r{VK_STRUCTURE_TYPE_RENDERING_INFO, nullptr, 0, {{}, to.size}, 1};
@@ -219,15 +225,24 @@ private:
         f13.dynamicRendering = f13.synchronization2 = VK_TRUE;
         VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13};
         f12.timelineSemaphore = s.timeline;
+        const VkPhysicalDeviceTimelineSemaphoreFeatures timeline{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES, nullptr, VK_TRUE};
+        const VkPhysicalDeviceDynamicRenderingFeatures rendering{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES,
+                                                                 s.timeline ? const_cast<VkPhysicalDeviceTimelineSemaphoreFeatures*>(&timeline) : nullptr, VK_TRUE};
         std::vector<const char*> extensions = s.extensions;
+        if (s.old) {
+            for (const char* e : {VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME, VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME}) extensions.push_back(e);
+            if (s.timeline) extensions.push_back(VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME);
+        }
         if (s.window) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME), extensions.push_back(VK_EXT_HDR_METADATA_EXTENSION_NAME);
-        VkDeviceCreateInfo ci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f12};
+        VkDeviceCreateInfo ci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, s.old ? static_cast<const void*>(&rendering) : &f12};
         ci.queueCreateInfoCount = s.ownQueue ? 2 : 1;
         ci.pQueueCreateInfos = queues;
         ci.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
         ci.ppEnabledExtensionNames = extensions.data();
         VK(vkCreateDevice(gpu, &ci, nullptr, &device));
-#define X(name) name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name));
+#define X(name) \
+    name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name)); \
+    if (!name) name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name "KHR"));
         PRUEBA_DISPOSITIVO(X)
 #undef X
         vkGetDeviceQueue(device, family, 0, &queue);

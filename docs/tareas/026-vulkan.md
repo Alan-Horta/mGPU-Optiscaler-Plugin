@@ -1,6 +1,6 @@
 # Tarea 026: juegos de Vulkan, con Red Dead Redemption 2
 
-**Estado:** aprobada (2026-12-30). Paso 1 hecho; falta decidir si se sigue con el 2.
+**Estado:** aprobada (2026-12-30). Pasos 1, 2 y 3 hechos, fuera de un juego real. Sigue el 4, que necesita permiso.
 
 **Meta:** que un juego de Vulkan en la 3080 salga por la 6600 con frames generados, con el mismo plugin y el mismo menú.
 
@@ -43,6 +43,18 @@ Juego (Vulkan, 3080) -> imagen compartida -> DirectX 12 en la 3080 -> cruce -> X
 4. **RDR2.** Instalar con respaldo y probar en modo historia.
 
 Entre un paso y otro se enseña lo medido.
+
+## Cómo quedó (pasos 2 y 3)
+- `GameOutput` es la salida común. `VulkanSwapchain`, `VulkanGameQueue` y `VulkanInputCopier` son lo propio de Vulkan.
+- **Sin cola de DirectX 12 en medio:** los fences del cruce y del dibujo se importan en Vulkan como semáforos.
+- **Imágenes del juego.** Dueño: el contexto de ffx. Son del juego desde que se señala lo que pidió en Acquire, cuando salió hacia la 6600 el último frame que las usó (fence del cruce). En Present pasan a la cola que cruza cuando la 3080 termina de dibujar (fence `drawn`).
+- **Copias de profundidad y vectores.** Las escribe la lista del juego; no se reescriben hasta que salió el frame que las usó.
+- **Si la salida falla o cambia la ventana**, el juego recibe el aviso normal de Vulkan y hace otra swapchain.
+- **No se devuelve la imagen a la cola del juego con una barrera:** cuenta con que el juego no conserve lo que había en ella, que es lo habitual.
+- `vulkan_requirements.ini` va junto a la DLL: pide las extensiones antes de que el juego cree su dispositivo.
+- La profundidad de 24 bits no se puede usar: se registra y no se genera.
+
+**Revisión aparte:** ningún fallo en el camino normal. Se corrigieron cinco casos raros: un semáforo a medio importar que podía bloquear, frames descartados que nadie esperaba (al cerrar y al reusar su imagen), imágenes compartidas entre colas, y un cambio de tamaño durante la creación. Se probó provocando un fallo cada 40 frames: 8 recreaciones, 0 errores de validación. El semáforo a medio importar y el cambio durante la creación no se provocaron. Las correcciones no volvieron a revisarse aparte.
 
 ## Red Dead Redemption 2
 - Versión 1.0.1491.50, ya en Vulkan, 3440x1440, ventana sin bordes, DLSS, VSync y triple buffer puestos, Reflex apagado.

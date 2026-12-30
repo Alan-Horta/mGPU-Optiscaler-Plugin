@@ -44,6 +44,9 @@ std::optional<VulkanRequest> VulkanRequest::from(const ffxCreateContextDescHeade
     r.game = {d.gameQueue.queue, d.gameQueue.familyIndex};
     r.acquire = {d.imageAcquireQueue.queue, d.imageAcquireQueue.familyIndex};
     r.window = window;
+    RECT area{};
+    GetClientRect(window, &area);
+    r.client = {area.right, area.bottom};
     r.info = info;
     r.out = d.swapchain;
     r.desc.Width = info.imageExtent.width;

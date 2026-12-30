@@ -101,5 +101,5 @@ std::unique_ptr<VulkanSwapchain> assembleVulkanSwapchain(const VulkanRequest& re
     VulkanGameQueue& queue = *game;
     auto copier = std::make_unique<VulkanInputCopier>(request.device, device, request.game.family);
     return std::make_unique<VulkanSwapchain>(request.device, assembleOutput(factory.Get(), std::move(game), std::move(copier), request.window, request.desc, nullptr),
-                                             queue, request.window, request.info);
+                                             queue, request.window, request.client, request.info);
 }

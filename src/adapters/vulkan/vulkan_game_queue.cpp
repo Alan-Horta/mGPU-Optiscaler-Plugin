@@ -40,15 +40,19 @@ VkSemaphore VulkanGameQueue::import(ID3D12Fence* fence) {
     }
     const VkSemaphoreTypeCreateInfo type{VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO, nullptr, VK_SEMAPHORE_TYPE_TIMELINE};
     const VkSemaphoreCreateInfo info{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &type};
-    imported_.push_back({fence, VK_NULL_HANDLE});
-    VkSemaphore& semaphore = imported_.back().semaphore;
-    VK(vulkan_->vkCreateSemaphore(vulkan_->handle(), &info, nullptr, &semaphore));
     HANDLE raw = nullptr;
     HR(device()->CreateSharedHandle(fence, nullptr, GENERIC_ALL, nullptr, &raw));
     const Handle shared(raw);
+    VkSemaphore semaphore = VK_NULL_HANDLE;
+    VK(vulkan_->vkCreateSemaphore(vulkan_->handle(), &info, nullptr, &semaphore));
     const VkImportSemaphoreWin32HandleInfoKHR from{VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_WIN32_HANDLE_INFO_KHR, nullptr, semaphore, 0,
                                                    VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_D3D12_FENCE_BIT, raw};
-    VK(vulkan_->vkImportSemaphoreWin32HandleKHR(vulkan_->handle(), &from));
+    if (const VkResult r = vulkan_->vkImportSemaphoreWin32HandleKHR(vulkan_->handle(), &from); r != VK_SUCCESS) {
+        // Sin importar no lo señala nadie: guardarlo dejaría una cola esperando para siempre.
+        vulkan_->vkDestroySemaphore(vulkan_->handle(), semaphore, nullptr);
+        throw VulkanError(r, "vkImportSemaphoreWin32HandleKHR");
+    }
+    imported_.push_back({fence, semaphore});
     return semaphore;
 }
 
@@ -65,22 +69,17 @@ void VulkanGameQueue::submit(VkQueue queue, const std::vector<Point>& waits, VkC
     VK(vulkan_->vkQueueSubmit(queue, 1, &info, fence));
 }
 
-void VulkanGameQueue::presenting(VkQueue queue, VkImage image, uint32_t count, const VkSemaphore* waits) {
+void VulkanGameQueue::presenting(VkQueue queue, VkImage image, bool concurrent, uint32_t count, const VkSemaphore* waits) {
     presentQueue_ = queue;
     presentImage_ = image;
+    presentConcurrent_ = concurrent;
     presentWaits_.clear();
     for (uint32_t i = 0; i < count; ++i) presentWaits_.push_back({waits[i], 0});
 }
 
-void VulkanGameQueue::skip(VkQueue queue, uint32_t count, const VkSemaphore* waits) {
-    if (!count) return;
-    presenting(queue, VK_NULL_HANDLE, count, waits);
-    submit(queue, std::exchange(presentWaits_, {}), VK_NULL_HANDLE, {});
-}
-
 void VulkanGameQueue::markDrawn(UINT64 seq) {
     // De otra cola no se sabe la familia, y la lista es de la nuestra: va sin ella. El aviso ya hace visible lo dibujado.
-    const VkCommandBuffer list = presentQueue_ == game_.queue ? handOver(presentImage_, seq) : VK_NULL_HANDLE;
+    const VkCommandBuffer list = presentImage_ && presentQueue_ == game_.queue ? handOver(presentImage_, seq) : VK_NULL_HANDLE;
     submit(presentQueue_, std::exchange(presentWaits_, {}), list, {{drawnInVulkan_, seq}});
     lastDrawn_ = seq;
 }
@@ -93,7 +92,8 @@ VkCommandBuffer VulkanGameQueue::handOver(VkImage image, UINT64 seq) {
     VK(vulkan_->vkResetCommandBuffer(l.commands, 0));
     const VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     VK(vulkan_->vkBeginCommandBuffer(l.commands, &begin));
-    imageBarrier(*vulkan_, l.commands, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_GENERAL, game_.family, VK_QUEUE_FAMILY_EXTERNAL);
+    imageBarrier(*vulkan_, l.commands, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_GENERAL,
+                 presentConcurrent_ ? VK_QUEUE_FAMILY_IGNORED : game_.family, VK_QUEUE_FAMILY_EXTERNAL);
     VK(vulkan_->vkEndCommandBuffer(l.commands));
     l.usedBy = seq;
     return l.commands;

@@ -12,6 +12,10 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 | `0004` | El menú decía "FSR-FG" para cualquier proveedor | A quien use un proveedor propio |
 | `0005` | Un proveedor propio no podía pasar de 2x | A quien use un proveedor propio |
 | `0006` | XeFG se apagaba un cuarto de segundo al cambiar la cámara | A quien use un proveedor propio |
+| `0007` | "Allow Async" salía aunque no hiciera nada | A quien use un proveedor propio |
+| `0008` | FSR FG en Vulkan se cae si la profundidad trae stencil | A todos, con una o dos GPUs |
+| `0009` | Un proveedor de Vulkan no podía saber la ventana | Solo a plugins que presentan por su cuenta |
+| `0010` | En Vulkan, un proveedor propio no podía pasar de 2x | A quien use un proveedor propio |
 
 ## 0001. Dos tarjetas
 **Problema:** si el plugin presenta desde otra GPU, OptiScaler guardaba la cola y el dispositivo de esa GPU como si fueran los del juego.
@@ -59,7 +63,7 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 ## 0004. Nombre del proveedor
 **Cambio:** con un proveedor de `custom`, el menú y el contador muestran su nombre. Con FSR normal, igual que antes. Archivos: `FSRFG_Dx12`, `menu_common`.
 
-**Falta:** verlo en un juego. En Vulkan sigue diciendo "FSR-FG".
+**Falta:** verlo en un juego. Vulkan, en el 0010.
 
 ## 0005. Más de un frame generado con un proveedor propio
 **Problema:** la salida FSR FG es siempre 2X. Un proveedor de `custom` que genera más no podía decirlo: ni el control, ni el contador, ni el límite de fps, ni el juego se enteraban.
@@ -83,7 +87,7 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 **Probado** con un OptiScaler de prueba que alterna la opción cada 100 frames: 4 contextos sin la función, 1 con ella. FSR normal sigue en 4.
 
-**Falta:** verlo en Requiem. En Vulkan no se cambió.
+**Falta:** verlo en Requiem. Vulkan, en el 0010.
 
 ## 0007. Esconder "Allow Async" si no se usa
 **Problema:** con el plugin esa casilla no hace nada, y moverla reinicia la generación.
@@ -94,8 +98,48 @@ Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama
 
 **Probado** con capturas de `juego.exe`: con el plugin 0.9.3 no sale; con el 0.9.2, que no lo declara, sí.
 
+## 0008. FSR FG en Vulkan se cae si la profundidad trae stencil
+**Problema:** es de OptiScaler, no del plugin. Le dice a FidelityFX que la imagen es de profundidad, pero no que trae stencil. En cuanto empieza a generar se pierde la GPU. Pasa con FSR FG normal en una sola tarjeta.
+
+**Cambio:** marcar también el stencil. Dos líneas en `FSRFG_Vk.cpp`.
+
+**Dueños:** no toca fences ni recursos.
+
+**Probado** con `juego_vulkan.exe`, DLSS y FSR FG normal, en la 3080 con 621.40:
+
+| Profundidad | Sin el parche | Con el parche |
+|---|---|---|
+| D32 con stencil | se cae, 7 de 7 | bien, 5 de 5 |
+| D32 sola | bien, 2 de 2 | |
+
+**Falta:** un juego de verdad y una GPU AMD. Se supone que la causa es que las barreras de FidelityFX solo cubren la profundidad.
+
+## 0009. La ventana, para un proveedor de Vulkan
+**Problema:** en Vulkan, FidelityFX solo entrega la superficie (`VkSurfaceKHR`), y a esa no se le puede preguntar de qué ventana es. Un proveedor que presenta por DXGI en otra GPU la necesita.
+
+**Cambio:** el proveedor puede exportar `OptiFgSetWindow`. OptiScaler, que ya guardaba esa ventana, se la dice justo antes de crear la salida. Sin la función, igual que antes. Archivos: `FSRFG_Vk`, `FfxApi_Proxy`, `plugin_sdk`.
+
+**Dueños:** no toca fences ni recursos.
+
+**Probado** con `juego_vulkan.exe`, con DLSS y `FGInput=upscaler`.
+
+## 0010. Más de un frame generado, también en Vulkan
+**Problema:** los parches 0004 a 0007 eran solo de DX12. En Vulkan el proveedor se quedaba en 2X.
+
+**Cambio:** lo mismo que en DX12: el multiplicador del menú y del juego llega al proveedor en marcha, lo que no usa no recrea su contexto, el menú muestra su nombre y esconde "Allow Async". Archivos: `FSRFG_Vk`, `FfxApi_Proxy`, `menu_common`, `plugin_sdk`.
+
+**Dueños:** no toca fences ni recursos.
+
+**Probado** con `juego_vulkan.exe`: 2x, 4x y 6x por `OptiScaler.ini`, y el menú con capturas.
+
+**Falta:** cambiar el multiplicador en marcha con el menú (no se le pueden mandar clics sin mover el ratón), y un juego de verdad. FSR FG normal en Vulkan sigue bien.
+
 ## Visto y sin arreglar
 Con ReShade y sin overlay, OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
+
+Leído en el código, sin provocar (revisión de la tarea 026):
+- **Vulkan, dos cambios de tamaño seguidos:** solo recuerda la última swapchain retirada. Si el juego destruye una más vieja, le llega al driver una dirección ya liberada.
+- **Vulkan con juegos de Unity:** sus copias volteadas de profundidad y vectores no permiten copiarse (`IFGFeature_Vk.cpp`, `CreateCopy`), y el plugin las copia. Es uso inválido; en NVIDIA puede funcionar igual. Hay que arreglarlo antes de probar un Unity de Vulkan.
 
 ## Antes de proponerlos
 Falta probar en juegos reales con una sola tarjeta (salidas FSR, XeFG y DLSSG), DX11, Vulkan y DXVK.

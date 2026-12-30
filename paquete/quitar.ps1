@@ -8,6 +8,8 @@ foreach ($r in $respaldos) {
     Move-Item -LiteralPath $r.FullName $original -Force
     "Restaurado: $(Split-Path $original -Leaf)"
 }
-$dll = Join-Path $Juego 'OptiScaler\custom\mgpu-xefg\ffx_fg\mgpu-xefg.dll'
-if (Test-Path -LiteralPath $dll) { Remove-Item -LiteralPath $dll }
-"El registro mgpu-xefg.log se queda en OptiScaler\custom\mgpu-xefg\ffx_fg"
+foreach ($n in 'ffx_fg\mgpu-xefg.dll', 'ffx_fg_vk\mgpu-xefg.dll', 'ffx_fg_vk\vulkan_requirements.ini') {
+    $p = Join-Path $Juego "OptiScaler\custom\mgpu-xefg\$n"
+    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p }
+}
+"El registro mgpu-xefg.log se queda en OptiScaler\custom\mgpu-xefg"

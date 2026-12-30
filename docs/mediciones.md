@@ -759,3 +759,39 @@ Visto por el usuario con la 0.9.4. El tope no es fijo: sale de lo que tarda la 6
 La última es `GameInputs` como está hoy, en una cola de dibujo de DirectX 12 aparte. Esa copia cuesta 0.61 ms. Suposición: la 3080 tiene que alternar entre las dos colas de dibujo.
 
 **No cubre:** el contenido con varios frames a la vez (ahí solo se midió el tiempo), generar, presentar, un juego real ni otros drivers.
+
+## Vulkan: el plugin completo con el juego de prueba (tarea 026, pasos 2 y 3)
+
+2026-12-30, plugin 0.10.0. `juego_vulkan.exe` en la 3080, salida y generación en la 6600. 3440x1440 salvo donde se diga.
+
+**Contenido.** `prueba_vulkan` dibuja con Vulkan y lee con DirectX 12: 8 tipos de imagen (profundidad D32, D32 con stencil, D16 y R32; vectores RG16 y RG32; color de 8 y 10 bits), 2 tamaños: 0 pixeles mal. Con el número de frame pintado, leído de la pantalla: 0 frames repetidos o hacia atrás, a 60, 120 y sin límite.
+
+**Latencia, solo frames reales**, 6 ms de carga en la 3080. Una corrida de 8 s por caso, mediana en ms de principio de frame a pantalla:
+
+| | Vulkan normal | Por la 6600 |
+|---|---|---|
+| 60 fps | 11.1 | 11.5 |
+| Sin límite, FIFO (143.9 fps) | 28.5 | 21.0 |
+| Sin límite, MAILBOX | 41.6 (143.9 fps) | 25.9 (167.2 fps) |
+| 60 fps, generando 2x | | 28.7 |
+| Sin límite, FIFO, generando 2x (71.7 reales) | 11.0 a 72 fps, sin generar | 27.5 |
+
+**Lo que le quita a la 3080**, 10 ms de carga, sin límite, IMMEDIATE, tres corridas iguales:
+
+| | fps reales |
+|---|---|
+| Vulkan normal | 96.1 |
+| Por la 6600, solo reales | 100.9 |
+| Por la 6600, generando 2x con profundidad, vectores e imagen sin interfaz | 96.9 |
+
+Suposición: Vulkan normal sale más caro porque el monitor está en la 6600 y el driver también tiene que cruzar cada imagen.
+
+**Generación:** la posición del objeto cae donde toca (mitad en 2x, tercios, cuartos y sextos), directo y por OptiScaler con DLSS (`FGInput=upscaler`) en 2x, 4x y 6x.
+
+**Sin errores de validación de Vulkan** en 6 formatos de pantalla (BGRA8, sRGB, RGBA8, 10 bits, HDR10 y scRGB), FIFO, MAILBOX e IMMEDIATE, cambio de tamaño y de swapchain cada segundo, y Vulkan 1.1 con lo nuevo como extensión, que es el caso de RDR2. Por OptiScaler con DLSS salen 19, los mismos con la generación apagada.
+
+**DX12 y DX11 siguen igual:** cruce, ring, ritmo, flujo y generador bien; Streamline real con overlay 3 de 3; DX11 con DLSS.
+
+**No cubre:** un juego real; el HDR visto a ojo; cambiar el multiplicador en marcha desde el menú.
+
+**De paso, un fallo de OptiScaler:** su FSR FG normal en Vulkan pierde la GPU si la profundidad trae stencil: 7 de 7 sin el parche 0008, 0 de 5 con él. Detalles en `docs/arreglos-optiscaler.md`.

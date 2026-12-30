@@ -13,6 +13,7 @@ struct VulkanRequest {
     std::shared_ptr<const VulkanDevice> device;
     VulkanQueue game, acquire;
     HWND window = nullptr;
+    SIZE client{};  // de la ventana
     DXGI_SWAP_CHAIN_DESC1 desc{};  // la salida real que hace falta
     VkSwapchainCreateInfoKHR info{};
     VkSwapchainKHR* out = nullptr;

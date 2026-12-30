@@ -17,8 +17,8 @@
 
 class VulkanSwapchain {
 public:
-    // queue es la de output. window: para saber si cambió de tamaño.
-    VulkanSwapchain(std::shared_ptr<const VulkanDevice> vulkan, std::shared_ptr<GameOutput> output, VulkanGameQueue& queue, HWND window,
+    // queue es la de output. client: lo que medía window cuando el juego la pidió, para saber si cambió.
+    VulkanSwapchain(std::shared_ptr<const VulkanDevice> vulkan, std::shared_ptr<GameOutput> output, VulkanGameQueue& queue, HWND window, SIZE client,
                     const VkSwapchainCreateInfoKHR& info);
     // El juego ya no usa las imágenes. Lo que les mandó dibujar puede seguir en su GPU: se espera.
     ~VulkanSwapchain();
@@ -37,14 +37,17 @@ public:
 private:
     struct Image {
         std::unique_ptr<SharedImage> image;
-        UINT64 busyUntil = 0;  // frame que tiene que salir antes de reescribirla; con output_->lock()
+        // Con output_->lock(). Antes de reescribirla: el último frame que la usó salió hacia la otra GPU...
+        UINT64 busyUntil = 0;
+        UINT64 drawn = 0;  // ...y la GPU del juego terminó este, aunque se haya perdido sin salir
     };
     bool resized() const;
 
     const std::shared_ptr<GameOutput> output_;
     VulkanGameQueue& queue_;
     const HWND window_;
-    SIZE client_{};  // de la ventana al crearla
+    const SIZE client_;
+    const bool concurrent_;
     PresentMode mode_;
     std::vector<Image> images_;
 

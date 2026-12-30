@@ -3,15 +3,16 @@ param(
     [Parameter(Mandatory)][string]$Juego,
     [string]$Proxy = 'version.dll',
     [switch]$ConReShade,
-    [switch]$Dx11
+    [switch]$Dx11,
+    [switch]$Vulkan
 )
 $ErrorActionPreference = 'Stop'
 $carpeta = (Resolve-Path -LiteralPath $Juego).ProviderPath.TrimEnd('\')
 $abierto = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$carpeta\", [StringComparison]::OrdinalIgnoreCase) }
 if ($abierto) { throw "Cierra antes el juego: $($abierto.Name -join ', ')" }
 
-foreach ($n in 'mgpu-xefg.log', 'mgpu-xefg.anterior.log') {
-    $registro = Join-Path $carpeta "OptiScaler\custom\mgpu-xefg\ffx_fg\$n"
+foreach ($n in 'ffx_fg\mgpu-xefg.log', 'ffx_fg\mgpu-xefg.anterior.log', 'ffx_fg_vk\mgpu-xefg.log', 'ffx_fg_vk\mgpu-xefg.anterior.log') {
+    $registro = Join-Path $carpeta "OptiScaler\custom\mgpu-xefg\$n"
     if (-not (Test-Path -LiteralPath $registro)) { continue }
     $copia = Join-Path (Split-Path $registro) ('mgpu-xefg-{0:yyyyMMdd-HHmmss}.log' -f (Get-Item -LiteralPath $registro).LastWriteTime)
     Copy-Item -LiteralPath $registro $copia -Force
@@ -29,7 +30,7 @@ foreach ($linea in Get-Content -LiteralPath $ini -Encoding UTF8) {
     if ($linea -match '^\s*(\w+)\s*=' -and $multiplicador.Contains("$seccion $($Matches[1])")) { $multiplicador["$seccion $($Matches[1])"] = $linea }
 }
 if (Get-ChildItem -LiteralPath $carpeta -Filter '*.antes-mgpu') { & (Join-Path $PSScriptRoot 'quitar.ps1') -Juego $carpeta }
-& (Join-Path $PSScriptRoot 'instalar.ps1') -Juego $carpeta -Proxy $Proxy -ConReShade:$ConReShade -Dx11:$Dx11
+& (Join-Path $PSScriptRoot 'instalar.ps1') -Juego $carpeta -Proxy $Proxy -ConReShade:$ConReShade -Dx11:$Dx11 -Vulkan:$Vulkan
 $lineas = [Collections.Generic.List[string]](Get-Content -LiteralPath $ini -Encoding UTF8)
 foreach ($k in $multiplicador.Keys) {
     if (-not $multiplicador[$k]) { continue }

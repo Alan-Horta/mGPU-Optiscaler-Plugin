@@ -1,13 +1,13 @@
 // Hace de juego de Vulkan: dibuja en la NVIDIA y presenta en la swapchain que le den.
 //   juego_vulkan.exe [--plugin <dll>] [--datos] [--hudless] [--multi <2 a 6>] [--dlss] [--formato <bgra8|srgb|rgba8|10bits|hdr10|scrgb>]
 //                    [--modo <fifo|mailbox|immediate>] [--imagenes <n>] [--grande] [--ciclos] [--ventana] [--carga <ms>] [--latencia <csv>]
-//                    [--debug] [--fps <n>] [--seconds <s>]
+//                    [--vulkan11] [--sin-stencil] [--debug] [--fps <n>] [--seconds <s>]
 // Sin --plugin presenta por Vulkan normal; ahí se engancha OptiScaler si está en su carpeta como dxgi.dll. Con --plugin llama a la
 // interfaz ffx como lo haría OptiScaler. --datos entrega profundidad, vectores y, con --hudless, la imagen sin interfaz.
 // Con --dlss usa DLSS por las funciones NGX que OptiScaler exporta (FGInput=upscaler).
 // --ciclos hace otra swapchain cada segundo, sin esperar a que la pidan; --ventana cambia el tamaño de la ventana y espera a que se la pidan.
 // --carga son los milisegundos de trabajo por frame en su GPU. Con --latencia pinta el número de cada frame y anota cuándo empezó.
-// Sin límite de fps si --fps es 0.
+// Con --vulkan11 usa esa versión, como RDR2: lo más nuevo solo está como extensión. Sin límite de fps si --fps es 0.
 
 #include "pruebas/codigo_de_frame.h"
 #include "pruebas/comun.h"
@@ -44,7 +44,7 @@ constexpr LONG kBarStep = 24;  // pixeles de salida por frame
 
 struct Options {
     std::wstring plugin, latencyFile, format = L"bgra8", mode = L"mailbox";
-    bool data = false, hudless = false, dlss = false, large = false, cycles = false, window = false, debug = false;
+    bool data = false, hudless = false, dlss = false, large = false, cycles = false, window = false, debug = false, old = false, stencil = true;
     int multi = 0;
     uint32_t images = 3;
     double fps = 60, seconds = 10, gpuMs = 0;
@@ -264,6 +264,7 @@ private:
         TestVulkan::Setup s;
         s.debug = o.debug;
         s.window = true;
+        s.old = o.old;
         if (!o.plugin.empty()) {  // lo que OptiScaler agrega por vulkan_requirements.ini
             s.ownQueue = s.timeline = true;
             s.extensions = {VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME, VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME};
@@ -295,7 +296,7 @@ private:
         constexpr VkImageUsageFlags kRead = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         for (Turn& t : turns_) {
             t.color = v_.image(VK_FORMAT_R16G16B16A16_SFLOAT, render, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | kRead);
-            t.depth = v_.image(VK_FORMAT_D32_SFLOAT_S8_UINT, render, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | kRead);  // como RDR2
+            t.depth = v_.image(o_.stencil ? VK_FORMAT_D32_SFLOAT_S8_UINT : VK_FORMAT_D32_SFLOAT, render, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | kRead);  // como RDR2
             t.motion = v_.image(VK_FORMAT_R16G16_SFLOAT, render, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | kRead);
             t.output = v_.image(o_.dlss ? VK_FORMAT_R16G16B16A16_SFLOAT : withoutSrgb(format_.format), size_,
                                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (o_.dlss ? VK_IMAGE_USAGE_STORAGE_BIT : 0u) | kRead);
@@ -564,6 +565,8 @@ int wmain(int argc, wchar_t** argv) try {
         else if (a == L"--carga") o.gpuMs = std::stod(value());
         else if (a == L"--latencia") o.latencyFile = value();
         else if (a == L"--debug") o.debug = true;
+        else if (a == L"--vulkan11") o.old = true;
+        else if (a == L"--sin-stencil") o.stencil = false;
         else if (a == L"--fps") o.fps = std::stod(value());
         else if (a == L"--seconds") o.seconds = std::stod(value());
         else throw std::runtime_error("opción desconocida");

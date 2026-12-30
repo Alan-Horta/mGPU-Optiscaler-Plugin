@@ -33,13 +33,10 @@ PresentMode modeOf(VkPresentModeKHR m) {
 
 }  // namespace
 
-VulkanSwapchain::VulkanSwapchain(std::shared_ptr<const VulkanDevice> vulkan, std::shared_ptr<GameOutput> output, VulkanGameQueue& queue, HWND window,
+VulkanSwapchain::VulkanSwapchain(std::shared_ptr<const VulkanDevice> vulkan, std::shared_ptr<GameOutput> output, VulkanGameQueue& queue, HWND window, SIZE client,
                                  const VkSwapchainCreateInfoKHR& info)
-    : output_(std::move(output)), queue_(queue), window_(window), mode_(modeOf(info.presentMode)), images_(std::max(info.minImageCount, 2u)) {
-    RECT area{};
-    GetClientRect(window_, &area);
-    client_ = {area.right, area.bottom};
-
+    : output_(std::move(output)), queue_(queue), window_(window), client_(client),
+      concurrent_(info.imageSharingMode == VK_SHARING_MODE_CONCURRENT), mode_(modeOf(info.presentMode)), images_(std::max(info.minImageCount, 2u)) {
     VkImageCreateInfo image{};
     image.format = info.imageFormat;
     image.usage = info.imageUsage;
@@ -113,7 +110,9 @@ VkResult VulkanSwapchain::acquire(uint64_t timeoutNs, VkSemaphore semaphore, VkF
         const auto lock = output_->lock();
         if (!output_->ready()) return VK_ERROR_OUT_OF_DATE_KHR;
         queue_.whenFree(semaphore, fence, [&] {
-            if (images_[i].busyUntil) output_->holdGameUntilSent(images_[i].busyUntil);
+            const Image& image = images_[i];
+            if (image.busyUntil) output_->holdGameUntilSent(image.busyUntil);
+            if (image.drawn > image.busyUntil) queue_.waitFor(queue_.drawn(), image.drawn);
         });
         return VK_SUCCESS;
     });
@@ -131,11 +130,13 @@ VkResult VulkanSwapchain::present(VkQueue queue, uint32_t index, uint32_t waitCo
     const VkResult result = guardedVk("vkQueuePresentKHR", [&] {
         const auto lock = output_->lock();
         if (!output_->ready() || FAILED(output_->failure())) {
-            queue_.skip(queue, waitCount, waits);
+            queue_.presenting(queue, VK_NULL_HANDLE, false, waitCount, waits);
+            output_->discard();
             return VK_ERROR_OUT_OF_DATE_KHR;
         }
-        queue_.presenting(queue, images_[index].image->image(), waitCount, waits);
+        queue_.presenting(queue, images_[index].image->image(), concurrent_, waitCount, waits);
         if (const UINT64 frame = output_->show(index, mode_)) images_[index].busyUntil = frame;
+        images_[index].drawn = output_->frames();
         return VK_SUCCESS;
     });
     {

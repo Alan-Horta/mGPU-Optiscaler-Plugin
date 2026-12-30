@@ -26,9 +26,8 @@ public:
 
     // Lo que sigue es el Present del juego: image queda en PRESENT_SRC, en queue, cuando se señalen waits.
     // El markDrawn() siguiente las espera, le pasa la imagen a DirectX 12 y señala drawn().
-    void presenting(VkQueue queue, VkImage image, uint32_t count, const VkSemaphore* waits);
-    // Un Present que no se va a mostrar: solo consume los semáforos, que el juego va a reusar.
-    void skip(VkQueue queue, uint32_t count, const VkSemaphore* waits);
+    // concurrent: la imagen se creó con VK_SHARING_MODE_CONCURRENT.
+    void presenting(VkQueue queue, VkImage image, bool concurrent, uint32_t count, const VkSemaphore* waits);
     // Señala semaphore y fence cuando terminen las esperas que pida holds, que las pide con waitFor().
     void whenFree(VkSemaphore semaphore, VkFence fence, const std::function<void()>& holds);
 
@@ -65,6 +64,7 @@ private:
     std::array<List, 8> lists_;  // más que los frames que el juego puede adelantarse a su GPU
     VkQueue presentQueue_ = VK_NULL_HANDLE;
     VkImage presentImage_ = VK_NULL_HANDLE;
+    bool presentConcurrent_ = false;
     std::vector<Point> presentWaits_;
     std::vector<Point>* holds_ = nullptr;  // dentro de whenFree()
     UINT64 lastDrawn_ = 0;

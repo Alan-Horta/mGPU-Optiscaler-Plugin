@@ -1,0 +1,211 @@
+From 4b530d769c523cb66fbf49f5fb3cb5671143fefa Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 12:46:17 -0600
+Subject: [PATCH 10/10] Let a custom Vulkan FG provider generate more than one
+ frame
+
+Same as the DX12 output: the menu's and the game's multiplier reach the provider while it runs, the flags it ignores
+don't recreate its context, and the menu shows its name and hides Allow Async when it makes no use of it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/framegen/ffx/FSRFG_Vk.cpp | 47 +++++++++++++++++++++++++++-
+ OptiScaler/framegen/ffx/FSRFG_Vk.h   |  6 +++-
+ OptiScaler/menu/menu_common.cpp      | 11 ++++---
+ OptiScaler/proxies/FfxApi_Proxy.h    |  8 ++++-
+ plugin_sdk/optiscaler_plugin.h       |  4 +--
+ 5 files changed, 66 insertions(+), 10 deletions(-)
+
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+index 0188679..e1e13b4 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+@@ -726,12 +726,54 @@ bool FSRFG_Vk::Shutdown()
+     return true;
+ }
+ 
++const char* FSRFG_Vk::Name() { return _custom != nullptr ? State::Instance().activeFsrFgProvider.c_str() : "FSR-FG"; }
++
++void FSRFG_Vk::UpdateInterpolatedFrameCount()
++{
++    if (_custom == nullptr || _custom->setGeneratedFrames == nullptr)
++        return;
++
++    auto config = Config::Instance();
++    const int target =
++        std::clamp(config->FGInterpolationCount(config->FSRFGInterpolationCount.value_or_default()), 1,
++                   _maxInterpolationCount);
++
++    if (_framesToInterpolate == target)
++        return;
++
++    LOG_INFO("Interpolation count changed {} -> {}", _framesToInterpolate, target);
++    _custom->setGeneratedFrames(target);
++    _framesToInterpolate = target;
++}
++
++bool FSRFG_Vk::NeedsContextFor(const flag_set<FG_Flags>& flags) const
++{
++    static constexpr std::pair<FG_Flags, uint32_t> createFlags[] = {
++        { FG_Flags::Async, FFX_FRAMEGENERATION_ENABLE_ASYNC_WORKLOAD_SUPPORT },
++        { FG_Flags::DisplayResolutionMVs, FFX_FRAMEGENERATION_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS },
++        { FG_Flags::JitteredMVs, FFX_FRAMEGENERATION_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION },
++        { FG_Flags::InvertedDepth, FFX_FRAMEGENERATION_ENABLE_DEPTH_INVERTED },
++        { FG_Flags::InfiniteDepth, FFX_FRAMEGENERATION_ENABLE_DEPTH_INFINITE },
++        { FG_Flags::Hdr, FFX_FRAMEGENERATION_ENABLE_HIGH_DYNAMIC_RANGE },
++    };
++
++    const uint32_t unused = _custom != nullptr ? _custom->unusedCreateFlags : 0;
++
++    return std::ranges::any_of(createFlags,
++                               [&](const auto& flag)
++                               {
++                                   return (unused & flag.second) == 0 &&
++                                          bool(flags & flag.first) != bool(_contextFlags & flag.first);
++                               });
++}
++
+ void FSRFG_Vk::OnDeviceCreated(VkDevice device)
+ {
+     IFGFeature_Vk::OnDeviceCreated(device);
+ 
+     // The previous device may not have been able to run it
+     _custom = FfxApiProxy::ActiveCustomFgVk();
++    _maxInterpolationCount = _custom != nullptr ? _custom->maxGeneratedFrames : 1;
+ 
+     if (_custom == nullptr)
+         return;
+@@ -742,6 +784,7 @@ void FSRFG_Vk::OnDeviceCreated(VkDevice device)
+         ImGui::InsertNotification({ ImGuiToastType::Warning, 10000, "This device can't run %s, missing: %s",
+                                     _custom->name.c_str(), missing.c_str() });
+         _custom = nullptr;
++        _maxInterpolationCount = 1;
+     }
+ }
+ 
+@@ -1016,7 +1059,7 @@ void FSRFG_Vk::EvaluateState(FG_Constants& fgConstants)
+         return;
+     }
+ 
+-    if (_fgContext != nullptr && fgConstants.flags != _contextFlags)
++    if (_fgContext != nullptr && NeedsContextFor(fgConstants.flags))
+     {
+         LOG_DEBUG("FG flags changed, recreating the context");
+         state.fgChanged = true;
+@@ -1085,6 +1128,8 @@ VkSemaphore FSRFG_Vk::Dispatch(const VkPresentInfoKHR* pPresentInfo)
+     if (State::Instance().fsrfgFramePaceTuningChanged)
+         ConfigureFramePaceTuning();
+ 
++    UpdateInterpolatedFrameCount();
++
+     auto depth = GetResource(FG_ResourceType::Depth, fIndex);
+     auto velocity = GetResource(FG_ResourceType::Velocity, fIndex);
+ 
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Vk.h b/OptiScaler/framegen/ffx/FSRFG_Vk.h
+index da1e3ec..9dbae2c 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Vk.h
++++ b/OptiScaler/framegen/ffx/FSRFG_Vk.h
+@@ -80,6 +80,10 @@ class FSRFG_Vk : public virtual IFGFeature_Vk
+     void ReleaseSwapchainContext();
+     ffxReturnCode_t ConfigureEnabled(bool enabled);
+     void ConfigureFramePaceTuning();
++    void UpdateInterpolatedFrameCount();
++
++    // Flags that need a new context when they change, a custom provider can say that it ignores some
++    bool NeedsContextFor(const flag_set<FG_Flags>& flags) const;
+ 
+     VkSemaphore Dispatch(const VkPresentInfoKHR* pPresentInfo);
+     ffxReturnCode_t DispatchCallback(ffxDispatchDescFrameGeneration* params);
+@@ -91,7 +95,7 @@ class FSRFG_Vk : public virtual IFGFeature_Vk
+     static VkImageLayout GetLayout(uint32_t state);
+ 
+     // IFGFeature
+-    const char* Name() override final { return "FSR-FG"; }
++    const char* Name() override final;
+     feature_version Version() override final { return _version; }
+ 
+     bool Present() override final;
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index 2dfdbad..39f0acd 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -5900,7 +5900,7 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
+                 ImGui::PushItemWidth(115.0f * menuResScale);
+ 
+                 // A custom provider isn't always FSR
+-                const bool customFG = state.currentVkFG == nullptr && FfxApiProxy::ActiveCustomFgDx12() != nullptr;
++                const bool customFG = FfxApiProxy::ActiveCustomFg() != nullptr;
+                 const char* fgName = customFG ? state.activeFsrFgProvider.c_str() : "FSR";
+ 
+                 auto currentName = StrFmt("%s %s", fgName, state.ffxFGVersionNames[_ffxFGIndex]);
+@@ -5926,14 +5926,15 @@ void MenuCommon::RenderFrameGenerationRuntimeSettings(RenderMenuContext& ctx)
+             }
+ 
+             // A custom FG can generate more and takes a new count without a restart
+-            const int maxCount = fgOutput != nullptr ? std::max(fgOutput->GetMaxInterpolationCount(), 1) : 1;
++            const auto output = state.CurrentFG();
++            const int maxCount = output != nullptr ? std::max(output->GetMaxInterpolationCount(), 1) : 1;
+             RenderFGModeSlider(ctx, "Frame Gen##fsrfg", maxCount,
+                                maxCount > 1 ? &config->FSRFGInterpolationCount : nullptr, nullptr, maxCount > 1);
+ 
+             // A custom FG can say that it makes no use of async
+-            const auto customFgDx12 = state.currentVkFG == nullptr ? FfxApiProxy::ActiveCustomFgDx12() : nullptr;
+-            const bool showAsync = customFgDx12 == nullptr || (customFgDx12->unusedCreateFlags &
+-                                                               FFX_FRAMEGENERATION_ENABLE_ASYNC_WORKLOAD_SUPPORT) == 0;
++            const auto customFg = FfxApiProxy::ActiveCustomFg();
++            const bool showAsync = customFg == nullptr || (customFg->unusedCreateFlags &
++                                                           FFX_FRAMEGENERATION_ENABLE_ASYNC_WORKLOAD_SUPPORT) == 0;
+ 
+             if (showAsync)
+             {
+diff --git a/OptiScaler/proxies/FfxApi_Proxy.h b/OptiScaler/proxies/FfxApi_Proxy.h
+index 7d323fc..078b88f 100644
+--- a/OptiScaler/proxies/FfxApi_Proxy.h
++++ b/OptiScaler/proxies/FfxApi_Proxy.h
+@@ -230,6 +230,12 @@ class FfxApiProxy
+         return result;
+     }
+ 
++    // Of the output in use, Vulkan's or DX12's
++    static CustomFfxModule* ActiveCustomFg()
++    {
++        return State::Instance().currentVkFG != nullptr ? ActiveCustomFgVk() : ActiveCustomFgDx12();
++    }
++
+     // Custom FFX FG picked for FSR FG output (State::activeFsrFgProvider), nullptr for the regular one
+     static CustomFfxModule* ActiveCustomFgDx12()
+     {
+@@ -2569,7 +2575,7 @@ class FfxApiProxy
+             if (kind == CustomProviders::Kind::FfxFgVk)
+                 it->second.setWindow = (PFN_OptiFgSetWindow) exports(OPTI_FG_SET_WINDOW_NAME);
+ 
+-            if (kind == CustomProviders::Kind::FfxFg)
++            if (kind == CustomProviders::Kind::FfxFg || kind == CustomProviders::Kind::FfxFgVk)
+             {
+                 auto max = (PFN_OptiFgMaxGeneratedFrames) exports(OPTI_FG_MAX_GENERATED_FRAMES_NAME);
+                 auto set = (PFN_OptiFgSetGeneratedFrames) exports(OPTI_FG_SET_GENERATED_FRAMES_NAME);
+diff --git a/plugin_sdk/optiscaler_plugin.h b/plugin_sdk/optiscaler_plugin.h
+index 62d12e9..96491d7 100644
+--- a/plugin_sdk/optiscaler_plugin.h
++++ b/plugin_sdk/optiscaler_plugin.h
+@@ -190,7 +190,7 @@ extern "C"
+     // Exported by the plugin. Return false to not use the API (nothing registered is kept).
+     typedef bool (*PFN_OptiPluginInit)(const OptiPluginApi* api, OptiPlugin* plugin);
+ 
+-    // Optional exports of a custom ffx_fg dll that can generate more than one frame per game frame.
++    // Optional exports of a custom ffx_fg(_vk) dll that can generate more than one frame per game frame.
+     // Without both of them it's used at 2X only.
+ 
+     // The most it can generate per game frame, 2 is 3X. Can be called before any context exists
+@@ -202,7 +202,7 @@ extern "C"
+ #define OPTI_FG_SET_GENERATED_FRAMES_NAME "OptiFgSetGeneratedFrames"
+     typedef void (*PFN_OptiFgSetGeneratedFrames)(uint32_t count);
+ 
+-    // Optional export of a custom ffx_fg dll: the FFX_FRAMEGENERATION_ENABLE_* creation flags it makes no use of, ORed.
++    // Optional export of a custom ffx_fg(_vk) dll: the FFX_FRAMEGENERATION_ENABLE_* creation flags it makes no use of, ORed.
+     // FFX only takes those flags with a new context, so when the game changes one OptiScaler recreates it and pauses
+     // for some frames. Not for the ones returned here: the context keeps the flags it was created with.
+     // With ..._ENABLE_ASYNC_WORKLOAD_SUPPORT the menu also hides "Allow Async".
+-- 
+2.39.2.windows.1
+

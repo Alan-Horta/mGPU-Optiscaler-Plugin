@@ -11,7 +11,9 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **Crysis Remastered, DX11** (tarea 023). Funciona. Falta sentir la latencia con el límite en 120.
 
-**GTA V Enhanced, DX12** (tarea 024). Funciona con el paquete 030, que arregla la carga infinita (2026-12-30). Falta medir ahí lo que le quita a la 3080 (tarea 025). Sigue Vulkan, en espera por el usuario.
+**GTA V Enhanced, DX12** (tarea 024). Funciona con el paquete 030, que arregla la carga infinita (2026-12-30). Falta medir ahí lo que le quita a la 3080 (tarea 025). 
+
+**Vulkan** (tarea 026). Pasos 1 a 3 hechos: ya genera con el juego de prueba, de 2x a 6x y con el menú. Sigue Red Dead Redemption 2, que necesita permiso para instalar.
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
@@ -21,9 +23,6 @@ HelixSR y ANR se presentan como `nvngx_dlssg.dll`. Un adaptador que cargue la co
 
 ### Reflex para juegos que no lo traen
 Que OptiScaler llame a Reflex por su cuenta después de cada Present cuando el juego no lo hace. Serviría cuando los fps suben y bajan y no hay un límite fijo que alcance. Fuera del juego, sin límite: 72.5 → 51.3 ms en 2x; un límite bien puesto da 41.1. Antes de escribirlo hay que medir en Crysis, y arreglar que en DX11 Reflex se reinicia cientos de veces.
-
-### Vulkan
-Plan en `docs/tareas/026-vulkan.md`, con Red Dead Redemption 2. El prototipo salió bien; sigue el paso 2.
 
 ### Crysis sin límite: la 6600 tarda más en generar
 Sin límite de fps, cada generado tarda ~10.6 ms en vez de 6.3 y se pierden frames; con el límite de 138 va bien. Solo pasa en Crysis: el usuario lo comprobó también en Requiem (6.5 ms con la 0.9.4). Causa sin confirmar. Para saberla hay que leer el uso y la frecuencia de la 6600 con el juego abierto. Sin prisa. Medidas en `docs/mediciones.md`.
@@ -36,6 +35,9 @@ Más ligeros que XeFG, como FSR 3 o ANR de Apex. Fase posterior, idea del usuari
 
 ### Proponer los cambios a OptiScaler
 Propuestas separadas, con lo que falta para cada una, en `docs/arreglos-optiscaler.md`. Nada se publica sin que el usuario lo pida.
+
+### La 6600 se pierde a veces al cambiar de tamaño, solo con la capa de depuración
+`juego.exe --datos --ciclos --debug`, DX12: "Command lists must be closed before execution" en la GPU que presenta, 3 de 10 corridas. También con la 0.9.4 (1 de 4, incluida), así que no es de Vulkan. Sin la capa, 0 de 13. La pila no pasa por el plugin: es un hilo de la capa que llama por el gancho de RTSS. Se supone que es un choque entre los dos; se confirmaría cerrando RTSS.
 
 ## Equipo inestable
 El pantallazo azul del 2026-12-29 no apunta a la GPU sino a memoria o procesador. En `docs/mediciones.md`. Si se repite un fallo raro, descartar esto antes de buscarlo en el plugin.

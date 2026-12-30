@@ -1,0 +1,86 @@
+From 0b890e45b9560713d0ed5be850d8688600c3a954 Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 12:46:16 -0600
+Subject: [PATCH 09/10] Give a custom Vulkan FG provider its swapchain's window
+
+FFX only passes the VkSurfaceKHR, which can't be asked for its window. A provider that presents by other means, like
+DXGI on a second GPU, needs it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/framegen/ffx/FSRFG_Vk.cpp | 3 +++
+ OptiScaler/proxies/FfxApi_Proxy.h    | 6 ++++++
+ plugin_sdk/README.md                 | 1 +
+ plugin_sdk/optiscaler_plugin.h       | 6 ++++++
+ 4 files changed, 16 insertions(+)
+
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+index c9732e9..0188679 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+@@ -541,6 +541,9 @@ bool FSRFG_Vk::CreateSwapchain(VkDevice device, const VkSwapchainCreateInfoKHR*
+         }
+     }
+ 
++    if (_custom != nullptr && _custom->setWindow != nullptr)
++        _custom->setWindow(VulkanHooks::SurfaceWindow(pCreateInfo->surface));
++
+     auto result = _ffxSwapchain->CreateContext(&_swapChainContext, &desc.header, nullptr);
+     LOG_INFO("Swapchain context creation result: {}", FfxApiProxy::ReturnCodeToString(result));
+ 
+diff --git a/OptiScaler/proxies/FfxApi_Proxy.h b/OptiScaler/proxies/FfxApi_Proxy.h
+index 42f8817..7d323fc 100644
+--- a/OptiScaler/proxies/FfxApi_Proxy.h
++++ b/OptiScaler/proxies/FfxApi_Proxy.h
+@@ -69,6 +69,9 @@ struct CustomFfxModule
+ 
+     // Creation flags of an FG that can change without a new context, none for the ones that don't say
+     uint32_t unusedCreateFlags = 0;
++
++    // Only of a Vulkan FG that wants the window of its swapchain
++    PFN_OptiFgSetWindow setWindow = nullptr;
+ };
+ 
+ class FfxApiProxy
+@@ -2563,6 +2566,9 @@ class FfxApiProxy
+ 
+             GetMethods(module, exports);
+ 
++            if (kind == CustomProviders::Kind::FfxFgVk)
++                it->second.setWindow = (PFN_OptiFgSetWindow) exports(OPTI_FG_SET_WINDOW_NAME);
++
+             if (kind == CustomProviders::Kind::FfxFg)
+             {
+                 auto max = (PFN_OptiFgMaxGeneratedFrames) exports(OPTI_FG_MAX_GENERATED_FRAMES_NAME);
+diff --git a/plugin_sdk/README.md b/plugin_sdk/README.md
+index 5191ef2..0a6c5a8 100644
+--- a/plugin_sdk/README.md
++++ b/plugin_sdk/README.md
+@@ -76,6 +76,7 @@ if (OPTI_API_HAS(api, RegisterProvider))
+ - The name shows up in the upscaler or FG lists like a `custom/<name>` folder and can be put in `OptiScaler.ini` (`Dx12Upscaler=My Upscaler`). A registered name replaces a folder with the same name.
+ - `OptiProvider_Ffx` and `OptiProvider_Dlss` also run in DX11 games through DX12, `OptiProvider_Ffx` in Vulkan games too.
+ - `OptiProvider_FfxFg` and `OptiProvider_FfxFgVk` are picked as the FSR FG Provider. They create the frame generation swapchain context as well, so the plugin runs its own swapchain. To go over 2X, export `OptiFgMaxGeneratedFrames` and `OptiFgSetGeneratedFrames` too (custom `ffx_fg` dlls can as well): the game's and the menu's multiplier then reach the provider. `OptiFgUnusedCreateFlags` avoids recreating the context when the game changes a flag the provider ignores.
++- `OptiProvider_FfxFgVk` can export `OptiFgSetWindow` to get the window of the swapchain it's about to create, when it presents without Vulkan.
+ - `OptiProvider_Dlssd` runs the game's ray reconstruction, it's picked as the RR upscaler (`RRUpscaler=<name>`).
+ - Vulkan FFX providers take the FFX SDK 2.x backend type, `FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_V2`.
+ 
+diff --git a/plugin_sdk/optiscaler_plugin.h b/plugin_sdk/optiscaler_plugin.h
+index 8851e9d..62d12e9 100644
+--- a/plugin_sdk/optiscaler_plugin.h
++++ b/plugin_sdk/optiscaler_plugin.h
+@@ -209,6 +209,12 @@ extern "C"
+ #define OPTI_FG_UNUSED_CREATE_FLAGS_NAME "OptiFgUnusedCreateFlags"
+     typedef uint32_t (*PFN_OptiFgUnusedCreateFlags)(void);
+ 
++    // Optional export of a custom ffx_fg_vk dll: gets the HWND of the swapchain right before every creation of its
++    // context, for a dll that presents by its own means. FFX only gives the VkSurfaceKHR, which can't be asked for it.
++    // window is NULL when the surface isn't of a window OptiScaler knows
++#define OPTI_FG_SET_WINDOW_NAME "OptiFgSetWindow"
++    typedef void (*PFN_OptiFgSetWindow)(void* window);
++
+ #define OPTI_PLUGIN_INIT_NAME "OptiPluginInit"
+ 
+ #ifdef __cplusplus
+-- 
+2.39.2.windows.1
+

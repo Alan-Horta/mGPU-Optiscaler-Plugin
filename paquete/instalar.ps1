@@ -4,6 +4,7 @@ param(
     [string]$Proxy = 'version.dll',   # nombre con el que entra OptiScaler en ese juego
     [switch]$ConReShade,
     [switch]$Dx11,                    # juego de DirectX 11 con DLSS y sin generación propia
+    [switch]$Vulkan,                  # lo mismo, en Vulkan
     [switch]$SinREFramework
 )
 $ErrorActionPreference = 'Stop'
@@ -16,10 +17,12 @@ if (Get-ChildItem -LiteralPath $Juego -Filter '*.antes-mgpu') { throw 'Ya está 
 Move-Item -LiteralPath $proxyPath "$proxyPath.antes-mgpu"
 Copy-Item -LiteralPath $ini "$ini.antes-mgpu"
 Copy-Item (Join-Path $PSScriptRoot 'OptiScaler.dll') $proxyPath
-if ($Dx11) { Copy-Item (Join-Path $PSScriptRoot 'OptiScaler.ini') $ini -Force }  # el original ya está respaldado
-$destino = Join-Path $Juego 'OptiScaler\custom\mgpu-xefg\ffx_fg'
+if ($Dx11 -or $Vulkan) { Copy-Item (Join-Path $PSScriptRoot 'OptiScaler.ini') $ini -Force }  # el original ya está respaldado
+$tipo = if ($Vulkan) { 'ffx_fg_vk' } else { 'ffx_fg' }
+$destino = Join-Path $Juego "OptiScaler\custom\mgpu-xefg\$tipo"
 New-Item -ItemType Directory -Force $destino | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'mgpu-xefg.dll') $destino
+if ($Vulkan) { Copy-Item (Join-Path $PSScriptRoot 'vulkan_requirements.ini') $destino }
 
 # ReShade cambia la salida (RenoDX la pasa a HDR): se apaga, salvo con -ConReShade.
 $apagar = @()
@@ -33,6 +36,7 @@ foreach ($n in $apagar) {
 $valores = @{ FGInput = 'dlssg'; FGOutput = 'fsrfg'; Provider = 'mgpu-xefg'; LogToFile = 'true'; LogLevel = '2' }
 # En DirectX 11 los datos salen del DLSS del juego. Los plugins .asi se apagan: XeFGUnlock también modifica XeFG.
 if ($Dx11) { $valores.FGInput = 'upscaler'; $valores.Dx11Upscaler = 'dlss'; $valores.ForceVsync = 'true'; $valores.LoadAsiPlugins = 'false' }
+if ($Vulkan) { $valores.FGInput = 'upscaler'; $valores.VulkanUpscaler = 'dlss'; $valores.LoadAsiPlugins = 'false' }
 $lineas = Get-Content -LiteralPath $ini -Encoding UTF8
 foreach ($k in $valores.Keys) {
     $n = @($lineas -match "^\s*$k\s*=").Count

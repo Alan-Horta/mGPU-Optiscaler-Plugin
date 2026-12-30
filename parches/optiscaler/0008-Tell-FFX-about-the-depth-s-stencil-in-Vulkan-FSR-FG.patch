@@ -1,0 +1,29 @@
+From 5c3243d584c14bec748f9077121f8a6a4a69aa5b Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 12:46:16 -0600
+Subject: [PATCH 08/10] Tell FFX about the depth's stencil in Vulkan FSR FG
+
+FFX's barriers only cover the depth aspect without it. With a D32S8 depth the device is lost as soon as FG starts.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/framegen/ffx/FSRFG_Vk.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+index d9a48ef..c9732e9 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+@@ -39,6 +39,9 @@ static FfxApiResource GetFfxResource(const VkFGResource& resource, uint32_t stat
+     if (ffxApiIsDepthFormat(resource.format))
+         desc.usage |= FFX_API_RESOURCE_USAGE_DEPTHTARGET;
+ 
++    if (ffxApiIsStencilFormat(resource.format))
++        desc.usage |= FFX_API_RESOURCE_USAGE_STENCILTARGET;
++
+     return ffxApiGetResourceVK(resource.image, desc, state);
+ }
+ 
+-- 
+2.39.2.windows.1
+

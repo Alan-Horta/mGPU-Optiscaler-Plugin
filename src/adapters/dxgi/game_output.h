@@ -60,6 +60,8 @@ public:
     // El juego terminó de enviar el dibujo de ese buffer. Devuelve el número del frame, o 0 si se pierde: la segunda GPU
     // no alcanza o la pantalla está cambiando. Un buffer no se vuelve a escribir hasta que salga el último frame que lo usó.
     UINT64 show(std::size_t buffer, const PresentMode& mode);
+    // Un Present que no se puede mostrar: el juego lo dibujó igual, y drain() también tiene que esperarlo.
+    void discard() { game_->markDrawn(++frame_); }
     void holdGameUntilSent(UINT64 frame) { pipeline_->holdGameUntilSent(frame); }
     // El juego nunca se adelanta a su propia GPU más de lo que permitiría DXGI.
     void waitBehind(UINT frames);
