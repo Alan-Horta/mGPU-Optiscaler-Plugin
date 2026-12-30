@@ -71,11 +71,17 @@ add_library(plugin SHARED
     adapters/dxgi/game_output.cpp
     adapters/dxgi/game_swapchain.cpp
     adapters/dxgi/latency_credits.cpp
+    adapters/vulkan/shared_image.cpp
+    adapters/vulkan/vulkan_device.cpp
+    adapters/vulkan/vulkan_game_queue.cpp
+    adapters/vulkan/vulkan_input_copier.cpp
+    adapters/vulkan/vulkan_swapchain.cpp
     plugin/assembly.cpp
     plugin/exports.cpp
     plugin/generation_inputs.cpp
     plugin/menu.cpp
-    plugin/swapchain_request.cpp)
+    plugin/swapchain_request.cpp
+    plugin/vulkan_request.cpp)
 set_target_properties(plugin PROPERTIES OUTPUT_NAME mgpu-xefg)
 # OptiScaler engancha los métodos de la swapchain por dirección: dos iguales no pueden compartirla.
 target_link_options(plugin PRIVATE /OPT:NOICF)
@@ -88,6 +94,10 @@ target_link_directories(juego PRIVATE "${OPTI}/OptiScaler/library/detours")
 add_executable(juego_dx11 pruebas/juego_dx11.cpp)
 target_include_directories(juego_dx11 SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk" "${OPTI}/external/nvapi")  # solo encabezados
 target_link_libraries(juego_dx11 PRIVATE d3d11 dxgi dxguid user32)
+# Un juego de Vulkan, solo o a través de OptiScaler. Carga vulkan-1.dll por su cuenta.
+add_executable(juego_vulkan pruebas/juego_vulkan.cpp common/errors.cpp adapters/vulkan/vulkan_device.cpp)
+target_include_directories(juego_vulkan SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk" "${FFX}" "${FAKE}/third_party/Vulkan-Headers/include")
+target_link_libraries(juego_vulkan PRIVATE d3d12 dxgi dxguid user32)
 # Cuándo llega a la pantalla cada frame de juego.exe --latencia.
 add_executable(lector_pantalla pruebas/lector_pantalla.cpp)
 target_link_libraries(lector_pantalla PRIVATE d3d11 dxgi user32)
@@ -99,6 +109,10 @@ add_executable(prueba_flujo pruebas/prueba_flujo.cpp ${NUCLEO})
 # Lo que llega a la otra GPU, bit a bit. Necesita las dos.
 add_executable(prueba_cruce pruebas/prueba_cruce.cpp ${NUCLEO} ${CRUCE})
 # El frame generado contra el que de verdad toca, en la GPU que presenta.
+add_executable(prueba_vulkan pruebas/prueba_vulkan.cpp common/errors.cpp adapters/vulkan/vulkan_device.cpp adapters/vulkan/shared_image.cpp
+    adapters/vulkan/vulkan_input_copier.cpp)
+target_include_directories(prueba_vulkan SYSTEM PRIVATE "${FAKE}/third_party/Vulkan-Headers/include")
+target_link_libraries(prueba_vulkan PRIVATE d3d12 dxgi dxguid)
 add_executable(prueba_generador pruebas/prueba_generador.cpp ${NUCLEO} ${CRUCE} ${GENERACION})
 
 target_link_libraries(plugin PRIVATE xefg)
@@ -109,7 +123,7 @@ foreach(t plugin juego prueba_cruce prueba_generador)
     target_link_libraries(${t} PRIVATE d3d12 dxgi dxguid user32)
     target_include_directories(${t} SYSTEM PRIVATE "${FFX}")
 endforeach()
-foreach(t plugin juego juego_dx11 lector_pantalla prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador)
+foreach(t plugin juego juego_dx11 juego_vulkan lector_pantalla prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_vulkan prueba_generador)
     target_include_directories(${t} PRIVATE "${CMAKE_SOURCE_DIR}")
     target_compile_features(${t} PRIVATE cxx_std_20)
     set_target_properties(${t} PROPERTIES CXX_EXTENSIONS OFF MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -117,7 +131,7 @@ foreach(t plugin juego juego_dx11 lector_pantalla prueba_ring prueba_ritmo prueb
     target_compile_options(${t} PRIVATE /W4 /WX /permissive- /utf-8)
 endforeach()
 # Aparte del DLL: comparten el nombre del registro.
-set_target_properties(prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_generador PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pruebas")
+set_target_properties(prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_vulkan prueba_generador PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pruebas")
 # XeFG de Intel, de la copia de OptiScaler. No se sube al repositorio.
 foreach(t plugin prueba_generador)
     add_custom_command(TARGET ${t} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${OPTI}/external/xess/bin/libxess_fg.dll" "$<TARGET_FILE_DIR:${t}>")
@@ -126,3 +140,5 @@ enable_testing()
 add_test(NAME ring COMMAND prueba_ring)
 add_test(NAME ritmo COMMAND prueba_ritmo)
 add_test(NAME flujo COMMAND prueba_flujo)
+# Va junto a la DLL en custom/mgpu-xefg/ffx_fg_vk.
+add_custom_command(TARGET plugin POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/plugin/vulkan_requirements.ini" "$<TARGET_FILE_DIR:plugin>")

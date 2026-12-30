@@ -3,6 +3,7 @@
 #include "adapters/d3d12/generation_stage.h"
 #include "adapters/d3d12_cross_adapter/frame_transport.h"
 #include "adapters/dxgi/frame_presenter.h"
+#include "adapters/vulkan/vulkan_input_copier.h"
 #include "adapters/xefg/xefg_interpolator.h"
 #include "common/clock.h"
 #include "common/log.h"
@@ -49,6 +50,14 @@ unsigned refreshRate(HWND window) {
     return mode.dmDisplayFrequency > 1 ? mode.dmDisplayFrequency : 0;  // 0 y 1 significan "la normal"
 }
 
+std::shared_ptr<GameOutput> assembleOutput(IDXGIFactory* factory, std::unique_ptr<GameQueue> game, std::unique_ptr<InputCopier> copier, HWND window,
+                                           const DXGI_SWAP_CHAIN_DESC1& desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen) {
+    const LUID gameGpu = game->device()->GetAdapterLuid();
+    auto output = std::make_unique<SecondGpuOutput>(factory, gameGpu, window, desc, fullscreen);
+    statusBoard().opened(gpuName(factory, gameGpu), gpuName(factory, output->device()->GetAdapterLuid()), refreshRate(window));
+    return std::make_shared<GameOutput>(std::move(game), std::move(copier), std::move(output), assemblePipeline);
+}
+
 }  // namespace
 
 StatusBoard& statusBoard() {
@@ -74,11 +83,23 @@ std::atomic<bool>& lowLatency() {
 ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request) {
     auto game = std::make_unique<D3D12GameQueue>(request.gameQueue);
     auto copier = std::make_unique<D3D12InputCopier>(game->device());
-    auto output = std::make_unique<SecondGpuOutput>(request.factory, game->device()->GetAdapterLuid(), request.window, request.desc,
-                                                    request.fullscreen ? &*request.fullscreen : nullptr);
-    statusBoard().opened(gpuName(request.factory, game->device()->GetAdapterLuid()), gpuName(request.factory, output->device()->GetAdapterLuid()),
-                         refreshRate(request.window));
+    auto output = assembleOutput(request.factory, std::move(game), std::move(copier), request.window, request.desc,
+                                 request.fullscreen ? &*request.fullscreen : nullptr);
     ComPtr<GameSwapChain> swapchain;
-    swapchain.Attach(new GameSwapChain(std::make_shared<GameOutput>(std::move(game), std::move(copier), std::move(output), assemblePipeline), request.desc));
+    swapchain.Attach(new GameSwapChain(std::move(output), request.desc));
     return swapchain;
+}
+
+std::unique_ptr<VulkanSwapchain> assembleVulkanSwapchain(const VulkanRequest& request) {
+    ComPtr<IDXGIFactory4> factory;
+    HR(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
+    ComPtr<IDXGIAdapter1> adapter;
+    HR(factory->EnumAdapterByLuid(request.device->luid(), IID_PPV_ARGS(&adapter)));
+    ComPtr<ID3D12Device> device;  // la GPU del juego, por DirectX 12
+    HR(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device)));
+    auto game = std::make_unique<VulkanGameQueue>(request.device, device, request.game, request.acquire);
+    VulkanGameQueue& queue = *game;
+    auto copier = std::make_unique<VulkanInputCopier>(request.device, device, request.game.family);
+    return std::make_unique<VulkanSwapchain>(request.device, assembleOutput(factory.Get(), std::move(game), std::move(copier), request.window, request.desc, nullptr),
+                                             queue, request.window, request.info);
 }

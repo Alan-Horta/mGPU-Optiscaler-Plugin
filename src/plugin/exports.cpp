@@ -6,6 +6,8 @@
 #include "plugin/generation_inputs.h"
 #include "plugin/version.h"
 
+#include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -13,6 +15,8 @@ namespace {
 
 struct Context {
     std::shared_ptr<GameOutput> output;  // vacía en el contexto de generación
+    // En Vulkan, la swapchain es del contexto; en DXGI, del juego.
+    std::unique_ptr<VulkanSwapchain> vulkan;
     // Solo en el de generación:
     UINT32 generationFlags = 0;
     FfxApiResource hudless{};  // la imagen sin interfaz de hudlessFrame; vale hasta su Present
@@ -20,33 +24,36 @@ struct Context {
 };
 
 // La salida en uso. Prepare llega por el contexto de generación, que no dice a cuál pertenece.
+struct Active {
+    std::shared_ptr<GameOutput> output;
+    GameApi api = GameApi::D3D12;
+};
 std::mutex activeMutex;
-std::shared_ptr<GameOutput> active;
+Active active;
+std::atomic<HWND> vulkanWindow = nullptr;  // ver OptiFgSetWindow
 
-void setActive(const std::shared_ptr<GameOutput>& output) {
+void setActive(const Context& c) {
     std::lock_guard lock(activeMutex);
-    active = output;
+    active = {c.output, c.vulkan ? GameApi::Vulkan : GameApi::D3D12};
 }
 void clearActive(const std::shared_ptr<GameOutput>& output) {
     std::lock_guard lock(activeMutex);
-    if (active == output) active.reset();
+    if (active.output == output) active = {};
 }
-std::shared_ptr<GameOutput> getActive() {
+Active getActive() {
     std::lock_guard lock(activeMutex);
     return active;
 }
 
-ffxReturnCode_t createSwapChain(ffxContext* out, const std::optional<SwapChainRequest>& request) {
-    if (!request) return FFX_API_RETURN_ERROR_PARAMETER;
+// create llena output y le da la swapchain al juego.
+ffxReturnCode_t createSwapChain(ffxContext* out, const std::function<void(Context&)>& create) {
     try {
         // El hilo que presenta vive en este DLL: que no lo descarguen.
         HMODULE self = nullptr;
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&createSwapChain), &self);
         auto context = std::make_unique<Context>();
-        ComPtr<GameSwapChain> swapchain = assembleSwapChain(*request);
-        context->output = swapchain->output();
-        *request->out = swapchain.Detach();
-        setActive(context->output);
+        create(*context);
+        setActive(*context);
         *out = context.release();
         return FFX_API_RETURN_OK;
     } catch (const std::exception& e) {
@@ -55,17 +62,38 @@ ffxReturnCode_t createSwapChain(ffxContext* out, const std::optional<SwapChainRe
     }
 }
 
+ffxReturnCode_t createForDxgi(ffxContext* out, const std::optional<SwapChainRequest>& request) {
+    if (!request) return FFX_API_RETURN_ERROR_PARAMETER;
+    return createSwapChain(out, [&](Context& c) {
+        ComPtr<GameSwapChain> swapchain = assembleSwapChain(*request);
+        c.output = swapchain->output();
+        *request->out = swapchain.Detach();
+    });
+}
+
+ffxReturnCode_t createForVulkan(ffxContext* out, const VulkanRequest& request) {
+    return createSwapChain(out, [&](Context& c) {
+        c.vulkan = assembleVulkanSwapchain(request);
+        c.output = c.vulkan->output();
+        *request.out = c.vulkan->handle();
+    });
+}
+
 }  // namespace
 
 extern "C" {
 
+// Opcional, en plugin_sdk/optiscaler_plugin.h de OptiScaler (parche 0008): la ventana de la swapchain de Vulkan que va a
+// crear. FFX no la pide, y a una VkSurfaceKHR no se le puede preguntar.
+__declspec(dllexport) void OptiFgSetWindow(void* window) { vulkanWindow = static_cast<HWND>(window); }
+
 __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext* context, ffxCreateContextDescHeader* desc, const ffxAllocationCallbacks*) {
     if (!context || !desc) return FFX_API_RETURN_ERROR_PARAMETER;
     if (desc->type == FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_FOR_HWND_DX12) {
-        return createSwapChain(context, SwapChainRequest::from(*reinterpret_cast<const ffxCreateContextDescFrameGenerationSwapChainForHwndDX12*>(desc)));
+        return createForDxgi(context, SwapChainRequest::from(*reinterpret_cast<const ffxCreateContextDescFrameGenerationSwapChainForHwndDX12*>(desc)));
     }
     if (desc->type == FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATIONSWAPCHAIN_NEW_DX12) {
-        return createSwapChain(context, SwapChainRequest::from(*reinterpret_cast<const ffxCreateContextDescFrameGenerationSwapChainNewDX12*>(desc)));
+        return createForDxgi(context, SwapChainRequest::from(*reinterpret_cast<const ffxCreateContextDescFrameGenerationSwapChainNewDX12*>(desc)));
     }
     if (desc->type == FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION) {
         const auto* d = reinterpret_cast<const ffxCreateContextDescFrameGeneration*>(desc);
@@ -75,6 +103,12 @@ __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext* context, ffxC
         generation->generationFlags = d->flags;
         *context = generation.release();
         return FFX_API_RETURN_OK;
+    }
+    try {
+        if (const auto request = VulkanRequest::from(*desc, vulkanWindow)) return createForVulkan(context, *request);
+    } catch (const std::exception& e) {
+        logLine("NO SE PUDO CREAR LA SALIDA: %s", e.what());
+        return FFX_API_RETURN_ERROR_PARAMETER;
     }
     return FFX_API_RETURN_ERROR_UNKNOWN_DESCTYPE;
 }
@@ -109,10 +143,10 @@ __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context, const ffx
     if (desc && desc->type == FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE) {
         const auto& prepare = *reinterpret_cast<const ffxDispatchDescFrameGenerationPrepare*>(desc);
         logInputs(prepare);
-        if (const auto output = getActive()) {
+        if (const auto [output, api] = getActive(); output) {
             const Context* const generation = context ? static_cast<const Context*>(*context) : nullptr;
             const bool hasHudless = generation && generation->hudlessFrame == prepare.frameID;
-            output->captureInputs(inputTextures(prepare, generation ? generation->generationFlags : 0,
+            output->captureInputs(inputTextures(api, prepare, generation ? generation->generationFlags : 0,
                                                    hasHudless ? generation->hudless : FfxApiResource{}, wantsHudless()));
         }
     }
@@ -120,6 +154,7 @@ __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context, const ffx
 }
 
 __declspec(dllexport) ffxReturnCode_t ffxQuery(ffxContext*, ffxQueryDescHeader* desc) {
+    if (desc && answerVulkanQuery(*desc)) return FFX_API_RETURN_OK;
     if (!desc || desc->type != FFX_API_QUERY_DESC_TYPE_GET_VERSIONS) return FFX_API_RETURN_ERROR_UNKNOWN_DESCTYPE;
     auto* q = reinterpret_cast<ffxQueryDescGetVersions*>(desc);
     if (!q->outputCount) return FFX_API_RETURN_ERROR_PARAMETER;

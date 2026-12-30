@@ -1,5 +1,6 @@
 #include "plugin/generation_inputs.h"
 
+#include "adapters/vulkan/vulkan_device.h"
 #include "common/log.h"
 
 #include <mutex>
@@ -36,16 +37,60 @@ D3D12_RESOURCE_STATES stateOf(uint32_t s) {
     }
 }
 
-InputImage describe(const FfxApiResource& r) { return D3D12InputCopier::describe(static_cast<ID3D12Resource*>(r.resource), stateOf(r.state)); }
+// Como OptiScaler los traduce (FSRFG_Vk.cpp, GetFfxState) y él, de AMD.
+VkImageLayout layoutOf(uint32_t s) {
+    switch (s) {
+        case FFX_API_RESOURCE_STATE_COMPUTE_READ:
+        case FFX_API_RESOURCE_STATE_PIXEL_READ:
+        case FFX_API_RESOURCE_STATE_PIXEL_COMPUTE_READ: return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        case FFX_API_RESOURCE_STATE_COPY_SRC: return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        case FFX_API_RESOURCE_STATE_COPY_DEST: return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        case FFX_API_RESOURCE_STATE_RENDER_TARGET: return VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        default: return VK_IMAGE_LAYOUT_GENERAL;
+    }
+}
+
+DXGI_FORMAT dxgiFormatOf(uint32_t f) {
+    switch (f) {
+        case FFX_API_SURFACE_FORMAT_R32_FLOAT: return DXGI_FORMAT_R32_FLOAT;
+        case FFX_API_SURFACE_FORMAT_R32_UINT: return DXGI_FORMAT_R24G8_TYPELESS;  // la profundidad de 24 bits: no se puede usar
+        case FFX_API_SURFACE_FORMAT_R16_FLOAT: return DXGI_FORMAT_R16_FLOAT;
+        case FFX_API_SURFACE_FORMAT_R16_UNORM: return DXGI_FORMAT_R16_UNORM;
+        case FFX_API_SURFACE_FORMAT_R16G16_FLOAT: return DXGI_FORMAT_R16G16_FLOAT;
+        case FFX_API_SURFACE_FORMAT_R32G32_FLOAT: return DXGI_FORMAT_R32G32_FLOAT;
+        case FFX_API_SURFACE_FORMAT_R16G16B16A16_FLOAT: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+        case FFX_API_SURFACE_FORMAT_R8G8B8A8_UNORM: return DXGI_FORMAT_R8G8B8A8_UNORM;
+        case FFX_API_SURFACE_FORMAT_R8G8B8A8_SRGB: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+        case FFX_API_SURFACE_FORMAT_B8G8R8A8_UNORM: return DXGI_FORMAT_B8G8R8A8_UNORM;
+        case FFX_API_SURFACE_FORMAT_B8G8R8A8_SRGB: return DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+        case FFX_API_SURFACE_FORMAT_R10G10B10A2_UNORM: return DXGI_FORMAT_R10G10B10A2_UNORM;
+        default: return DXGI_FORMAT_UNKNOWN;
+    }
+}
+
+InputImage describe(GameApi api, const FfxApiResource& r) {
+    if (api == GameApi::D3D12) return D3D12InputCopier::describe(static_cast<ID3D12Resource*>(r.resource), stateOf(r.state));
+    // A una imagen de Vulkan no se le puede preguntar cómo es: vale lo que diga OptiScaler.
+    InputImage i;
+    if (!r.resource) return i;
+    i.resource = r.resource;
+    i.format = dxgiFormatOf(r.description.format);
+    i.size = {r.description.width, r.description.height};
+    i.state = static_cast<UINT>(layoutOf(r.state));
+    i.plain = r.description.type == FFX_API_RESOURCE_TYPE_TEXTURE2D;
+    i.depth = (r.description.usage & FFX_API_RESOURCE_USAGE_DEPTHTARGET) != 0;
+    i.stencil = (r.description.usage & FFX_API_RESOURCE_USAGE_STENCILTARGET) != 0;
+    return i;
+}
 
 }  // namespace
 
-InputTextures inputTextures(const ffxDispatchDescFrameGenerationPrepare& d, UINT32 contextFlags, const FfxApiResource& hudless, bool separateUi) {
+InputTextures inputTextures(GameApi api, const ffxDispatchDescFrameGenerationPrepare& d, UINT32 contextFlags, const FfxApiResource& hudless, bool separateUi) {
     InputTextures t;
     t.list = d.commandList;
-    t.depth = describe(d.depth);
-    t.motion = describe(d.motionVectors);
-    if (separateUi) t.hudless = describe(hudless);
+    t.depth = describe(api, d.depth);
+    t.motion = describe(api, d.motionVectors);
+    if (separateUi) t.hudless = describe(api, hudless);
     t.render = {d.renderSize.width, d.renderSize.height};
     t.motionAtOutput = (contextFlags & FFX_FRAMEGENERATION_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) != 0;
     FrameInputs& v = t.values;
