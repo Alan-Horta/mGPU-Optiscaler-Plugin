@@ -22,7 +22,7 @@ Hecho el 2026-12-30: `README.md` en inglés y `README.es.md` en español. Los pa
 
 Falta, por decisión del usuario:
 - **Dónde y con qué nombre** se sube.
-- **Qué hacer con OptiScaler:** publicar un fork, proponerles los parches, o las dos.
+- **Qué hacer con OptiScaler:** publicar un fork, proponerles los parches, o las dos. El fork hace falta de todos modos: lo de dos tarjetas no parece que lo acepten.
 - **Descargas.** Si se publican compilados, tienen que llevar las licencias (GPL-3.0 y los avisos de FidelityFX, Vulkan-Headers y dxil-spirv), el código exacto y ninguna DLL de Intel que no permita su licencia.
 - **Mensajes en español:** el registro, los scripts de `paquete/` y sus parámetros. El menú ya está en inglés.
 
@@ -43,7 +43,7 @@ Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder fra
 Más ligeros que XeFG, como FSR 3 o ANR de Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md` y `docs/analisis/anr.md`. ANR espera a que publiquen su licencia.
 
 ### Proponer los cambios a OptiScaler
-Propuestas separadas, con lo que falta para cada una, en `docs/arreglos-optiscaler.md`. Nada se publica sin que el usuario lo pida.
+Ordenados en tres niveles, con borradores, en `docs/arreglos-optiscaler.md`. El primero es el `0008`; le falta probarse en una AMD. Nada se publica sin que el usuario lo pida.
 
 ### La 6600 se pierde a veces al cambiar de tamaño, solo con la capa de depuración
 `juego.exe --datos --ciclos --debug`, DX12: "Command lists must be closed before execution" en la GPU que presenta, 3 de 10 corridas. También con la 0.9.4 (1 de 4, incluida), así que no es de Vulkan. Sin la capa, 0 de 13. La pila no pasa por el plugin: es un hilo de la capa que llama por el gancho de RTSS. Se supone que es un choque entre los dos; se confirmaría cerrando RTSS.

@@ -815,3 +815,17 @@ El usuario notó que en RDR2 el tope de "Test FG limit" no cambia con la calidad
 - **"Test FG limit" solo mide generar**, no el cruce. Con DLAA diría de más.
 - **Corrige un supuesto:** se creía que GTA V daba más tope que Requiem por mandar datos más chicos. No es eso; Requiem dio 146 con los mismos 1720x720 en una versión posterior del plugin.
 - **Crysis:** la única vez que bajó junto con la calidad (78 con datos de 2023x847, 130 con 1720x720), lo mismo pasó después sin cambiar la calidad, solo con el límite de fps: 83 a 88 sin él, 144 a 147 con él.
+
+## OptiScaler original contra el parchado, sin el plugin (2026-12-30)
+OptiScaler de ese día (`248994c`), compilado sin parches y con los 11. Sin proveedor propio, todo en la RTX 3080, 60 fps reales, una corrida de cada caso. Fps en pantalla con PresentMon.
+
+| Prueba | Original | Con los 11 parches |
+|---|---|---|
+| `juego.exe --fg-del-juego`, 3440x1440, salida FSR FG | 120.0 | 119.9 |
+| Lo mismo, salida XeFG | 119.9 | 119.9 |
+| `juego_vulkan.exe --dlss --sin-stencil`, 1280x720, salida FSR FG | 120.1 | 120.0 |
+
+- **Registros:** 0 errores en los seis. Con salida XeFG, quitando los números, 265 tipos de línea contra 266; la que sobra es del `0002`.
+- **No cubre** overlays, DX11, DXVK ni juegos reales.
+
+**Hilo sin TLS**, 3 de 3 en cada caso, con un programa aparte: liberar una DLL va bien en los dos; cargarla los cierra a los dos en `Util::ExePath()`. El `0002` no agrega ese cierre.
