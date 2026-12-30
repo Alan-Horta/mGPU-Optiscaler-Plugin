@@ -9,7 +9,9 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 
 **FFXVI** (tarea 021). Ya genera, con el paquete 023. Entra como `dxgi.dll`. El respaldo de lo que había está en `../respaldo-ffxvi`.
 
-**Crysis Remastered, DX11** (tarea 023). Funciona. Falta sentir la latencia con el límite en 120. Sigue GTA V Enhanced (DX12, solo historia y sin BattlEye) y después un juego de Vulkan.
+**Crysis Remastered, DX11** (tarea 023). Funciona. Falta sentir la latencia con el límite en 120.
+
+**GTA V Enhanced, DX12** (tarea 024). Instalado con el paquete 027, sin probar. Sigue un juego de Vulkan.
 
 **Interfaz aparte en Requiem** (tarea 020). El juego sí da la imagen sin interfaz. Falta ver cómo queda con "UI interpolation" apagada, ReShade y RenoDX.
 
