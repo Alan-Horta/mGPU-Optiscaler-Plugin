@@ -4,11 +4,14 @@
 
 **En Requiem (2026-12-29): funciona.** El usuario no notó diferencia de imagen entre los tres niveles. El tope sube de 61 a 74 fps reales en 4x y de 38 a 48 en 6x. Tabla en `docs/mediciones.md`.
 
+**0.8.1, en `paquete-020`:** cuarto nivel, "1/2", y Low latency oculta. Falta probar ese nivel en Requiem.
+
 ## Qué cambia
 1. **dlssg-to-xefg pasa de b69320e (build 33) a c2ee449 (build 36).** Mismo tiempo; arreglos de imagen en marcadores que se mueven, Cleaner UI con RenoDX y Monster Hunter Wilds. FakeMichau quitó de su menú "Quality tweaks" y "Performance tweaks": ahora van siempre.
 2. **"Network resolution"**, lista en la pestaña del plugin, en "Full" por defecto. Corre a menos resolución la red de fusión, lo que más tarda de XeFG. Viene del fork de Valarck.
    - **3/4:** todas las imágenes.
    - **3/4, half on side frames:** además, a la mitad las que están lejos del centro entre dos reales. En 2x es igual que 3/4.
+   - **1/2:** todas a la mitad.
 
 Solo actúa en GPUs que usan los productos punto por D3D12 (RDNA2, como la 6600). En las demás no cambia nada; Valarck tiene además la mitad para NVIDIA y RDNA3/4, que no se trajo.
 
@@ -27,6 +30,7 @@ Milisegundos hasta la última imagen, con la calidad del peor caso en 10 bits:
 | Full | 7.3 (41.8 dB) | 15.6 (41.0) | 24.0 (41.0) |
 | 3/4 | 6.9 (42.6) | 14.4 (42.2) | 21.9 (41.7) |
 | 3/4 y lados a la mitad | 6.9 (42.6) | 13.1 (39.2) | 19.3 (40.0) |
+| 1/2 | 6.2 (40.7) | 12.4 (39.2) | 18.6 (40.0) |
 
 | fps reales sin perder frames | Full | 3/4 y lados a la mitad |
 |---|---|---|
@@ -35,7 +39,7 @@ Milisegundos hasta la última imagen, con la calidad del peor caso en 10 bits:
 
 - **Latencia de punta a punta:** 61.2 → 59.9 ms en 4x y 86.9 → 85.6 en 6x. Es 1.3 ms y no los 2 a 3 estimados: solo cuenta lo que tarda la primera imagen. Una corrida por caso.
 - Capa de depuración: 0 errores en las dos GPUs cambiando la opción en marcha.
-- `prueba_generador` acepta 1.5 px y 1.5 dB más de error por cada nivel de reducción: es la pérdida que ya se midió. Vigila que no empeore.
+- `prueba_generador` acepta 1.5 px y 1.5 dB más de error a 3/4, y el doble si hay imágenes a la mitad: es la pérdida que ya se midió. Vigila que no empeore.
 
 ## Sin probar
 - En otros juegos, y buscando a propósito pelo, rejas y texto en movimiento.

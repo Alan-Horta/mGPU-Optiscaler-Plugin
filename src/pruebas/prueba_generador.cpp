@@ -331,7 +331,8 @@ bool checkReduction() {
         return s;
     };
     const bool ok = row(1) == "1" && row(2) == "12" && row(3) == "212" && row(4) == "2112" && row(5) == "22122" &&
-                    reductionFor(NetworkDetail::Full, 0, 5) == 0 && reductionFor(NetworkDetail::ThreeQuarters, 0, 5) == 1;
+                    reductionFor(NetworkDetail::Full, 0, 5) == 0 && reductionFor(NetworkDetail::ThreeQuarters, 0, 5) == 1 &&
+                    reductionFor(NetworkDetail::Half, 0, 1) == 2 && reductionFor(NetworkDetail::Half, 2, 5) == 2;
     std::printf("%s  qué imágenes se reducen: 3x %s, 4x %s, 5x %s, 6x %s\n", ok ? "bien" : "MAL ", row(2).c_str(), row(3).c_str(), row(4).c_str(), row(5).c_str());
     return ok;
 }
@@ -348,14 +349,16 @@ bool compareReduced(Bench& b) {
         std::sort(times.begin(), times.end());
         return times[times.size() / 2];
     };
+    static const char* const kNames[] = {"completa", "a 3/4", "rápida", "a 1/2"};
+    static_assert(std::size(kNames) == kNetworkDetails);
     bool ok = true;
     for (unsigned wanted : {1u, 3u, 5u}) {
         double previous = 0;
         for (int d = 0; d < kNetworkDetails; ++d) {
             networkDetail() = static_cast<NetworkDetail>(d);
             const double ms = lastReady(wanted);
-            const std::string name = std::to_string(wanted + 1) + "x, red " + (d == 0 ? "completa" : d == 1 ? "a 3/4" : "rápida") + ", " + std::to_string(ms).substr(0, 5) + " ms";
-            ok = compare(b, name.c_str(), {1720, 720}, 1, {}, wanted, d * 1.5) && ok;
+            const std::string name = std::to_string(wanted + 1) + "x, red " + kNames[d] + ", " + std::to_string(ms).substr(0, 5) + " ms";
+            ok = compare(b, name.c_str(), {1720, 720}, 1, {}, wanted, std::min(d, 2) * 1.5) && ok;
             const bool same = wanted == 1 && d == 2;  // en 2x no hay imágenes lejanas al centro
             if (d && !(ms < previous - (same ? -0.2 : 0.2))) {
                 std::printf("MAL   no tarda menos: %.2f contra %.2f ms\n", ms, previous);

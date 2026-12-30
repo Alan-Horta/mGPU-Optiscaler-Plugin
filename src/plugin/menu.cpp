@@ -22,7 +22,9 @@ const OptiPluginApi* menu = nullptr;
 OptiPlugin* self = nullptr;
 constexpr char kMultiplierKey[] = "Multiplier";  // de 2 a 6, en [Plugin.mgpu-xefg]; solo si OptiScaler no lo elige
 constexpr char kLowLatencyKey[] = "LowLatency";
-constexpr char kNetworkDetailKey[] = "NetworkDetail";  // 0 completa, 1 a 3/4, 2 rápida
+// Se ve mal en Requiem (tarea 018), así que no se ofrece: solo aparece si el .ini ya la trae encendida.
+bool offerLowLatency = false;
+constexpr char kNetworkDetailKey[] = "NetworkDetail";  // el número de NetworkDetail
 // OptiScaler elige el multiplicador, por su menú o por el del juego. Las versiones sin ese cambio no llaman.
 std::atomic<bool> hostChooses = false;
 
@@ -113,7 +115,7 @@ void drawLowLatency() {
 }
 
 void drawNetworkDetail() {
-    static const char* const kNames[] = {"Full", "3/4", "3/4, half on side frames"};
+    static const char* const kNames[] = {"Full", "3/4", "3/4, half on side frames", "1/2"};
     static_assert(std::size(kNames) == kNetworkDetails);
     int32_t current = static_cast<int32_t>(networkDetail().load());
     if (menu->Combo("Network resolution", &current, kNames, kNetworkDetails, nullptr)) {
@@ -160,7 +162,7 @@ void drawTab(void*) {
         menu->Text(std::format("Generates and presents: {}", status.outputGpu).c_str());
     }
     drawMultiplier();
-    drawLowLatency();
+    if (offerLowLatency) drawLowLatency();
     drawNetworkDetail();
     menu->TextDisabled(std::format("mgpu-xefg {}", kVersion).c_str());
     if (fresh) drawNumbers(status.summary);
@@ -184,7 +186,8 @@ extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, O
     menu = api;
     self = plugin;
     generatedPerFrame() = std::clamp(api->GetInt(plugin, kMultiplierKey, 2), 2, 1 + static_cast<int>(kMaxGenerated)) - 1;
-    lowLatency() = api->GetBool(plugin, kLowLatencyKey, false);
+    offerLowLatency = api->GetBool(plugin, kLowLatencyKey, false);
+    lowLatency() = offerLowLatency;
     if (lowLatency()) logLine("latencia baja: sí");
     const int detail = std::clamp(api->GetInt(plugin, kNetworkDetailKey, 0), 0, kNetworkDetails - 1);
     networkDetail() = static_cast<NetworkDetail>(detail);

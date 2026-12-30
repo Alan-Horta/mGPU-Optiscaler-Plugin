@@ -7,8 +7,8 @@
 // (RDNA2); en las demás no cambia nada.
 
 // Lo que elige el usuario, de más calidad a más velocidad.
-enum class NetworkDetail { Full, ThreeQuarters, Fast };
-inline constexpr int kNetworkDetails = 3;
+enum class NetworkDetail { Full, ThreeQuarters, Fast, Half };
+inline constexpr int kNetworkDetails = 4;
 
 // Cuánto se reduce una imagen: 0 nada, 1 a 3/4, 2 a la mitad. index desde 0, de count generadas.
 // Fast deja a la mitad las que están lejos del centro entre dos reales, y las del centro a 3/4.

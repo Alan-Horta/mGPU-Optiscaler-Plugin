@@ -571,3 +571,15 @@ Plugin 0.8.0, 4x, sin tope de fps la mayor parte. El usuario no notó diferencia
 | 3/4 y lados a la mitad | 157 | 100 | 74 | 56 | 48 |
 
 Una prueba por nivel. Los fps reales (38.2, 39.3 y 40.7 en las capturas) variaron igual dentro de un mismo nivel: no se puede decir que la opción los suba.
+
+### Red a 1/2 (0.8.1, 2026-12-29)
+Fuera del juego, 3440x1440, 10 bits. Ahorra 0.65 ms más que "3/4, half on side frames" en 2x, 4x y 6x. Tiempos y calidad en `docs/tareas/019-red-reducida.md`. Con la 6600 rebasada, descartados en unos 10 s:
+
+| | 3/4 y lados a la mitad | 1/2 |
+|---|---|---|
+| 4x a 82 reales | 10 | 4 |
+| 4x a 88 | sin medir | 19 |
+| 6x a 57 | 11 | 4 |
+| 6x a 61 | sin medir | 24 |
+
+Una corrida por caso.

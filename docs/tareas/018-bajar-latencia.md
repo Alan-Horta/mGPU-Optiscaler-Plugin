@@ -2,7 +2,7 @@
 
 **Estado:** hecha fuera del juego (2026-12-29), pedida por el usuario. Plugin 0.7.0, en `paquete-018`.
 
-**En Requiem (2026-12-29):** el usuario descartó Low latency por cómo se ve, en 4x con 34.5 fps reales. No hubo fallos técnicos. Se queda apagada.
+**En Requiem (2026-12-29):** el usuario descartó Low latency por cómo se ve, en 4x con 34.5 fps reales. No hubo fallos técnicos. Desde la 0.8.1 no sale en el menú; aparece si `OptiScaler.ini` trae `LowLatency=true` en `[Plugin.mgpu-xefg]`.
 
 ## Qué cambia
 1. **Datos por buffer.** La profundidad y los vectores cruzan por un buffer compartido, no por la esquina de una textura grande. Llegan iguales.
