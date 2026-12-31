@@ -981,3 +981,27 @@ Copia desechable del plugin 0.10.4 con ANR, fuera del repositorio. `juego.exe --
 - **Su tope en la 6600 son unos 75 fps reales en 2x.** Ahí empieza a perder frames.
 - **Lo que se graba después de ANR en la misma lista corre antes de que escriba.** Una copia ahí sacó la imagen de dos frames antes. En pantalla no pasa: quien presenta espera el fence.
 - **Sin probar:** un juego real, OptiScaler, HDR y cambiar de multiplicador en marcha.
+
+## Low latency por zonas, y una pasada propia (2026-12-31)
+Prototipo fuera del repositorio, para la tarea 030. Escena de `prueba_generador` en la RX 6600, 3440x1440, datos de 1720x720, 10 bits. En dB contra la imagen que de verdad toca. "Destapado" es el fondo que el objeto acaba de dejar ver.
+
+| Caso, y cuánto adelanta | | Destapado | Objeto | Resto | Todo |
+|---|---|---|---|---|---|
+| 2x, 0.5 | XeFG | 8.9 | 30.2 | 38.3 | 33.7 |
+| | Mover, sin memoria | 27.1 | 90.0 | 74.4 | 53.4 |
+| | **Mover, con memoria** | **47.9** | 90.0 | 74.4 | **58.1** |
+| | XeFG, y mover solo en los huecos | 29.8 | 30.2 | 39.6 | 37.2 |
+| 2x rápido, 0.5 | XeFG | 10.6 | 30.8 | 33.9 | 31.0 |
+| | **Mover, con memoria** | **41.9** | 90.0 | 56.2 | **51.4** |
+| 4x, 0.75 | XeFG | 10.1 | 26.7 | 36.7 | 32.5 |
+| | **Mover, con memoria** | **43.4** | 55.9 | 57.1 | **52.8** |
+| 6x rápido, 0.83 | XeFG | 11.9 | 34.6 | 33.8 | 30.8 |
+| | **Mover, con memoria** | **36.3** | 55.1 | 51.6 | **47.6** |
+
+- Los 90 dB son porque ahí el movimiento cae en pixeles enteros. A 1.15 de velocidad, en 2x: objeto 59.5 y todo 56.
+- **Tiempo:** 0.62 ms por frame real y 0.63 por imagen. En 2x, 1.3 ms contra 7.3 de XeFG.
+- **Interfaz en 2x, con la imagen sin ella:** XeFG 21.0 dB, mover 53.4. Sin esa imagen: XeFG 18.4 y mover 10.8, adivinando qué está quieto. Con solo una máscara, 11.7.
+- **Objeto sin vectores:** XeFG 15.1 dB, mover 16.5, repetir el real 15.7. Ninguno lo mueve.
+- **Si frena en seco,** en 4x se pasa 12, 24 y 36 px; XeFG, 3.9, 9.6 y 20.4. A XeFG se le midió con todo y estela, que jala el centro hacia atrás.
+- **Hacia atrás** (0.25 a 0.75 antes del real): mover 49.9 a 54.7 dB; XeFG interpolando, 40.8 a 43.6.
+- **La escena favorece a mover:** sus vectores y su profundidad son exactos. Falta con imágenes de juegos.

@@ -62,7 +62,7 @@ Medido fuera del juego con prototipos; tablas en `docs/mediciones.md`, código e
 |---|---|---|---|
 | **1. Ondas de 64 en la 6600** | 0.95 ms medido | Ninguno: imagen idéntica | Es un ajuste que dlssg-to-xefg ya tiene |
 | **2. Datos por buffer** | 0.7 ms medido, más con datos grandes | Ninguno: llegan iguales. Toca el transporte: pide revisión aparte | Prototipo |
-| **3. Extrapolar** (modo opcional) | **17 ms en 2x, 30 en 4x, 44 en 6x**, medido, ya con 1 y 2 | Estela en los bordes de lo que se mueve, y se pasa de largo en cambios bruscos | Prototipo; falta verlo en un juego |
+| **3. Extrapolar** (modo opcional) | **17 ms en 2x, 30 en 4x, 44 en 6x**, medido, ya con 1 y 2 | Estela en los bordes de lo que se mueve, y se pasa de largo en cambios bruscos | En el plugin desde la 0.7.0; en Requiem no gustó cómo se ve. Plan para arreglarlo en `docs/tareas/030-low-latency/`, sin aprobar |
 | 4. Apagar Cleaner UI | 0.7 ms medido | HUD menos limpio en juegos donde parpadea | Ya se puede, en el menú |
 | 5. Datos antes que el color | 1.4 ms medido en el banco | OptiScaler tendría que entregarlos antes del Present | Plan en `docs/tareas/027-datos-antes-del-present/`, sin aprobar |
 | 6. Mover la imagen con el ratón justo antes de mostrarla | Lo que tarda en sentirse el giro de cámara; sin medir | Fase propia: pide imagen sin HUD, cámara o ratón, y rellenar bordes | OptiScaler tiene una versión en pruebas |
@@ -76,6 +76,7 @@ Medido fuera del juego con prototipos; tablas en `docs/mediciones.md`, código e
 - XeFG no se hizo para esto. Funciona porque dlssg-to-xefg deja elegir el momento del frame y los flujos se escalan igual pasado el 1. Hay que quitarle un tope: es una línea en `FrameGenerator.cpp`, que hoy usamos sin modificar.
 - **Defectos vistos:** estela detrás de lo que se mueve, donde aparece fondo que ningún frame tiene. El HUD fijo aguanta, con fallas pequeñas en letras.
 - **Supuesto, sin probar:** al frenar o girar de golpe, los generados se pasan y el siguiente real corrige, como un temblor. Crece con menos fps reales: en 6x a 23 fps adivina hasta 36 ms.
+- **La estela se quita** con una pasada propia en vez de XeFG: de 8.9 a 47.9 dB en la zona destapada, en 1.3 ms (medido fuera del juego, 2026-12-31).
 - **Punto medio posible, sin probar:** en 4x, extrapolar solo la primera imagen e interpolar las demás. Cada una así quitaría un paso, ~7 ms a 138 fps.
 
 Lo mismo se estudia fuera: Intel y UC Santa Barbara en [ExtraSS](https://sites.cs.ucsb.edu/~lingqi/publications/paper_siga23extrass.pdf), y [GFFE](https://arxiv.org/abs/2406.18551), que no pide los buffers internos del juego. En los dos el problema central es ese fondo que se destapa.

@@ -27,6 +27,9 @@ Falta:
 - **Mensajes en español:** los scripts de `paquete/` y sus parámetros. El menú ya está en inglés.
 
 ## Propuesto, sin aprobar
+### Low latency que se vea bien
+Plan del 2026-12-31 en `docs/tareas/030-low-latency/`. En la escena de prueba una pasada propia quita la estela y tarda menos que XeFG. Lo primero es probarla con frames grabados de juegos.
+
 ### Adaptador para generadores externos
 Planes del 2026-12-31: ANR en `docs/tareas/028-anr-fg/`, en pausa porque en la 6600 tarda 13.1 ms y XeFG 7.3, y HelixSR en `docs/tareas/029-helixsr-fg/`, de reserva. Se quedaría uno solo.
 
