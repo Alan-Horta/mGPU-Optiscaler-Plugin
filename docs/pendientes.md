@@ -39,6 +39,26 @@ Sin límite de fps, cada generado tarda ~10.6 ms en vez de 6.3 y se pierden fram
 ### Multiplicador que se adapta
 Si la GPU no alcanza con lo pedido, generar menos imágenes en vez de perder frames, y volver a subir cuando quepa. En los menús de Requiem, con 6x y el juego a 100-118 fps, se pierden 485 a 589 frames por 10 s.
 
+### Upscaling en la 6600
+Idea del usuario (2026-12-30). **Todo es calculado o de otros; nada se probó.**
+
+**Reemplazar a DLSS (FSR 3 o 4 en la 6600): no conviene.** El juego dibuja efectos e interfaz sobre la imagen ya escalada (decisión 002), así que tiene que volver a la 3080:
+
+| Ida y vuelta por frame | ms, aproximado |
+|---|---|
+| Imagen, profundidad y vectores a 1720x720 | 2.5 a 3 |
+| FSR 3 en la 6600, según la tabla de AMD para FSR 2 en una RX 6650 XT | 1.5 a 2 |
+| Regreso a 3440x1440 | 3, o 6 con HDR de 16 bits |
+| **Total** | **7 a 11** |
+
+DLSS tardó 4.49 ms en la 3080 en Requiem (4x, límite de 138). Además, le quita tiempo a generar: con 2 ms más, el tope de Gears en 3x bajaría de 86 a ~73 fps reales. FSR 4 corre en RDNA2 desde Adrenalin 26.10.1 (PC Games Hardware) y suele costar más que FSR 3; en la 6600, sin medir.
+
+**Variante a considerar: escalar al final.** DLSS sube a una resolución intermedia (por ejemplo 2580x1080), el juego termina ahí su frame, cruza, la 6600 genera y al final escala a 3440x1440.
+- A favor: sin viaje de regreso, y bajan DLSS, los efectos, el cruce y generar.
+- En contra: solo cabe un escalado espacial, tipo FSR 1, y se suavizan la interfaz y el texto.
+- Serviría sobre todo en 4K o con una segunda GPU más débil. Aquí limita antes el monitor de 144 Hz.
+- Primero habría que medir cuánto baja generar a esa resolución y comparar la imagen.
+
 ### Otros generadores de frames
 Más ligeros que XeFG, como FSR 3 o ANR de Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md` y `docs/analisis/anr.md`. ANR espera a que publiquen su licencia.
 
