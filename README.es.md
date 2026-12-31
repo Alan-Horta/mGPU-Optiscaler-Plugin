@@ -139,6 +139,24 @@ Los fps reales máximos antes de perder frames generados, según el botón "Test
 
 Con un monitor de 144 Hz, el monitor se queda corto primero: 72 fps reales en 2x, 48 en 3x y 36 en 4x.
 
+### Por qué un multiplicador más alto no sale gratis
+
+**Funciona al revés: mientras más alto el multiplicador, menos frames reales caben.** Cada frame real le deja a la GPU que genera un trabajo que debe terminar antes de que llegue el siguiente. En la RX 6600 con XeFG, la primera imagen generada tarda unos 7 ms y cada una más, unos 4:
+
+| | Trabajo por frame real | Fps reales que aguanta | Lo más que puede mostrar |
+|---|---|---|---|
+| 2x | 7.3 ms | 142 | 284 |
+| 3x | unos 12 ms | 86 | 258 |
+| 4x | 15.6 ms | 60 | 240 |
+| 6x | 24.0 ms | 38 | 228 |
+
+El 6x no da el triple que el 2x. De hecho, su tope es **más bajo**. El multiplicador no agrega capacidad; solo cambia cómo se reparte.
+
+- **Con una sola tarjeta,** ese tiempo se le quita al juego. En Gears of War: E-Day en 3x, la RTX 3080 sola dibujaba 45 fps reales. Con la RX 6600 generando, dibujó 59. Por eso el 3x nunca da el triple de los fps que tenías.
+- **Con dos tarjetas,** el juego conserva sus fps, pero la segunda GPU tiene que alcanzar. Si no alcanza, [se pierden frames](#cuando-la-segunda-gpu-no-alcanza).
+
+**Usa el multiplicador más bajo que llene tu monitor.** Con un límite de 138 fps: 2x si el juego sostiene 69 reales, 3x si sostiene 46 y 4x si sostiene 34.5. Subirlo para los mismos fps en pantalla significa menos frames reales: más latencia y más errores a la vista.
+
 ### Lo que cuesta cada paso
 
 Medido fuera de los juegos, a 3440x1440.

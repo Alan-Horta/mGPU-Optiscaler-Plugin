@@ -139,6 +139,24 @@ The most real fps before generated frames are lost, from the "Test FG limit" but
 
 On a 144 Hz monitor the monitor runs out first: 72 real fps at 2x, 48 at 3x, 36 at 4x.
 
+### Why a higher multiplier isn't free
+
+**It works the other way around: the higher the multiplier, the fewer real frames fit.** Every real frame gives the generating GPU a job it has to finish before the next one arrives. On the RX 6600 with XeFG, the first generated image takes about 7 ms and each extra one about 4 ms more:
+
+| | Work per real frame | Real fps it can take | Most it can show |
+|---|---|---|---|
+| 2x | 7.3 ms | 142 | 284 |
+| 3x | about 12 ms | 86 | 258 |
+| 4x | 15.6 ms | 60 | 240 |
+| 6x | 24.0 ms | 38 | 228 |
+
+6x doesn't give three times what 2x does. Its ceiling is actually **lower**. A multiplier doesn't add capacity; it only changes how it's shared out.
+
+- **With one card,** that time comes out of the game. In Gears of War: E-Day at 3x, the RTX 3080 alone rendered 45 real fps. With the RX 6600 generating, it rendered 59. That's why 3x never gives you three times the fps you had.
+- **With two cards,** the game keeps its fps, but the second GPU has to keep up. If it can't, [frames are lost](#when-the-second-gpu-cant-keep-up).
+
+**Use the lowest multiplier that fills your monitor.** Capped at 138 fps, that's 2x if the game holds 69 real fps, 3x if it holds 46, and 4x if it holds 34.5. Going higher for the same fps on screen means fewer real frames, so more latency and more visible errors.
+
 ### Cost of each step
 
 Measured outside games, at 3440x1440.
