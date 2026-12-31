@@ -855,7 +855,23 @@ Plugin 0.10.2, instalado por el usuario desde el zip nuevo. 3440x1440, HDR, DLSS
 - **El registro del plugin coincide:** de 59.1 a 60.4 fps reales y de 177 a 181 presentados, con 0 a 2 descartados cada 10 s.
 - Los fps presentados pasan de los 144 Hz del monitor, así que no todos se ven.
 - **No se midió** la latencia ni los fps sin generación en la misma prueba.
-- `Test FG limit`: 139, 83, 39, 30 y 24 fps reales de 2x a 6x. En 4x a 6x es bastante menos que en otros juegos (61, 49 y 40 en Star Wars). Justo antes, el registro avisa: `XeFG records into a command list class that can't be hooked (8 are), not ported`. **Dos causas posibles, sin comprobar:** que esos pasos corrieran con la versión lenta de la red, o que Gears iba sin límite de fps y Star Wars con él, como se vio en Crysis. En 2x salió igual en los dos: 6.62 ms.
+- `Test FG limit`: 139, 83, 39, 30 y 24 fps reales de 2x a 6x. En 4x a 6x es bastante menos que en otros juegos (61, 49 y 40 en Star Wars). Justo antes, el registro avisa: `XeFG records into a command list class that can't be hooked (8 are), not ported`. **Causa encontrada y arreglada en la 0.10.3** (ver abajo). La corrida del plugin en la tabla se hizo después de ese aviso, o sea con la red lenta.
 
 ## Star Wars Galactic Racer (2026-12-30)
 Plugin 0.10.2, DX12, 2x, unos 14 min, con VSync y el límite de Reflex. **Solo muestra que funciona y va parejo; no mide cuánto rinde**, porque el límite lo detiene en 138: 69 fps reales y 138 en pantalla casi todo el tiempo. `Test FG limit`: 139, 86, 61, 49 y 40 fps reales de 2x a 6x.
+
+## La red rápida se apagaba con D3D12 1.619 (0.10.3, 2026-12-30)
+Gears trae D3D12Core 1.619.3; de los otros juegos revisados, Star Wars trae 1.616, GTA V 1.611 y FFXVI 1.608. Con 1.619 cada lista de comandos tiene su propia tabla de métodos. dlssg-to-xefg las cuenta como clases distintas, tenía lugar para 8 y al llenarse apagaba la red rápida **hasta cerrar el juego**. Se llena al generar 4x o más, y `Test FG limit` prueba hasta 6x: bastaba con usarlo una vez.
+
+Reproducido sin el juego con `juego_agility.exe` (el juego de prueba con el D3D12Core de Gears), 3440x1440, 60 fps. Fps reales máximos:
+
+| | 2x | 3x | 4x | 5x | 6x |
+|---|---|---|---|---|---|
+| D3D12 del sistema, 0.10.2 | 145 | 89 | 63 | 48 | 41 |
+| D3D12 1.619, 0.10.2 | 146 | 89 | 50 | 29 | 24 |
+| D3D12 1.619, 0.10.3 | 144 | 88 | 64 | 48 | 41 |
+| D3D12 del sistema, 0.10.3 | 145 | 89 | 64 | 49 | 41 |
+
+- **Arreglo:** `terceros/parches/0005`, 128 lugares, y reengancha si una tabla liberada regresa en la misma dirección. Con 40 s cambiando de tamaño cada segundo, en 6x, se usaron 67.
+- Lo de Crysis es otra cosa: sus registros no tienen ese aviso.
+- **Falta** repetirlo en Gears.

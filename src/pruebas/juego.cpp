@@ -26,6 +26,12 @@
 #include "pruebas/streamline_real.h"
 #include "pruebas/reflex.h"
 
+// juego_agility.exe es este mismo, con el D3D12Core.dll que se ponga en su carpeta D3D12, como hacen los juegos.
+#ifdef AGILITY
+extern "C" __declspec(dllexport) const unsigned D3D12SDKVersion = AGILITY;
+extern "C" __declspec(dllexport) const char* D3D12SDKPath = ".\\D3D12\\";
+#endif
+
 #include <ffx_api.h>
 #include <dx12/ffx_api_dx12.h>
 #include <ffx_framegeneration.h>

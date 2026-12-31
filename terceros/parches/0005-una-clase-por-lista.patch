@@ -1,0 +1,47 @@
+Con D3D12 1.619 (Agility SDK, Gears of War: E-Day) cada lista de comandos tiene su propia tabla de métodos, así que cada
+una cuenta como una clase. Con 8 lugares se llenaba al generar 4x o más y la red rápida se apagaba hasta cerrar el juego.
+
+--- a/VtableHooks.h
++++ b/VtableHooks.h
+@@ -38,7 +38,7 @@ namespace VtableHooks
+ 	// What's below is guarded by it: one at a time installs hooks, whatever they're for
+ 	inline std::mutex lock;
+ 
+-	inline Vtable vtables[32];
++	inline Vtable vtables[512];
+ 	inline size_t vtableCount = 0;
+ 	// Every function of the dll's that was put into one
+ 	inline void* installed[32];
+@@ -84,7 +84,7 @@ namespace VtableHooks
+ 	public:
+ 		using Hooks = std::pair<std::string_view, void*>[Count];
+ 
+-		static constexpr size_t Max = 8;
++		static constexpr size_t Max = 128;
+ 
+ 		size_t Size() const { return count; }
+ 
+@@ -97,10 +97,21 @@ namespace VtableHooks
+ 		template <size_t Names> bool Hook(void* object, const char* const (&names)[Names], const Hooks& hooks)
+ 		{
+ 			std::scoped_lock guard(lock);
+-			if (Find(object))
++			const auto address = *static_cast<void***>(object);
++			if (const Entry* const known = Find(object))
++			{
++				// A freed list's vtable can come back at the same address, without the hooks
++				for (size_t m = 0; m < Count; m++)
++				{
++					size_t slot = 0;
++					while (names[slot] != hooks[m].first)
++						slot++;
++					if (address[slot] == known->original[m])
++						Patch(address, slot, hooks[m].second);
++				}
+ 				return true;
++			}
+ 
+-			const auto address = *static_cast<void***>(object);
+ 			const Vtable* const vtable = See(address);
+ 			if (!vtable || count == Max)
+ 				return false;

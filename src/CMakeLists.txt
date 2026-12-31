@@ -13,7 +13,9 @@ file(GLOB GENERADOR "${FAKE}/src/*.cpp")
 list(FILTER GENERADOR EXCLUDE REGEX "/(Exports|Log)\\.cpp$")
 find_package(Git REQUIRED)
 set(PARCHADO "${CMAKE_BINARY_DIR}/generado")
-foreach(archivo FrameGenerator.cpp XeFG.cpp NetworkPort.cpp)
+# VtableHooks.h y todos los que lo incluyen: si uno se quedara con el original, habría dos versiones en la misma DLL.
+set(PARCHADOS FrameGenerator.cpp XeFG.cpp NetworkPort.cpp BarrierHook.cpp WaveMatrix.cpp XmxUploads.cpp VtableHooks.h)
+foreach(archivo ${PARCHADOS})
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FAKE}/src/${archivo}")
     configure_file("${FAKE}/src/${archivo}" "${PARCHADO}/tmp/${archivo}" @ONLY NEWLINE_STYLE UNIX)
     list(REMOVE_ITEM GENERADOR "${FAKE}/src/${archivo}")
@@ -24,7 +26,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${PARCHES})
 # GIT_CEILING_DIRECTORIES: dentro de un repositorio, git apply se salta sin avisar lo que no es suyo.
 execute_process(COMMAND ${CMAKE_COMMAND} -E env "GIT_CEILING_DIRECTORIES=${PARCHADO}" "${GIT_EXECUTABLE}" apply ${PARCHES}
     WORKING_DIRECTORY "${PARCHADO}/tmp" COMMAND_ERROR_IS_FATAL ANY)
-foreach(archivo FrameGenerator.cpp XeFG.cpp NetworkPort.cpp)
+foreach(archivo ${PARCHADOS})
     file(COPY_FILE "${PARCHADO}/tmp/${archivo}" "${PARCHADO}/${archivo}" ONLY_IF_DIFFERENT)
 endforeach()
 file(REMOVE_RECURSE "${PARCHADO}/tmp")
@@ -88,9 +90,15 @@ set_target_properties(plugin PROPERTIES OUTPUT_NAME mgpu-xefg)
 target_link_options(plugin PRIVATE /OPT:NOICF)
 
 add_executable(juego pruebas/juego.cpp)
-target_include_directories(juego SYSTEM PRIVATE "${FAKE}/src")  # solo optiscaler_plugin.h
-target_include_directories(juego SYSTEM PRIVATE "${OPTI}/external/nvapi" "${OPTI}/OptiScaler/include" "${OPTI}/external/streamline")  # Reflex, Detours y Streamline, MIT
-target_link_directories(juego PRIVATE "${OPTI}/OptiScaler/library/detours")
+# El mismo con otra versión de D3D12. Su D3D12Core.dll no se incluye: se copia de un juego o del Agility SDK de Microsoft.
+set(AGILITY 619 CACHE STRING "Versión de ese D3D12Core.dll")
+add_executable(juego_agility pruebas/juego.cpp)
+target_compile_definitions(juego_agility PRIVATE AGILITY=${AGILITY})
+foreach(t juego juego_agility)
+    target_include_directories(${t} SYSTEM PRIVATE "${FAKE}/src" "${OPTI}/external/nvapi" "${OPTI}/OptiScaler/include" "${OPTI}/external/streamline")  # optiscaler_plugin.h, Reflex, Detours y Streamline
+    target_link_directories(${t} PRIVATE "${OPTI}/OptiScaler/library/detours")
+    target_link_libraries(${t} PRIVATE d3dcompiler)
+endforeach()
 # Un juego de DirectX 11 con DLSS, para la ruta de OptiScaler que pasa por DirectX 12.
 add_executable(juego_dx11 pruebas/juego_dx11.cpp)
 target_include_directories(juego_dx11 SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk" "${OPTI}/external/nvapi")  # solo encabezados
@@ -118,13 +126,12 @@ add_executable(prueba_generador pruebas/prueba_generador.cpp ${NUCLEO} ${CRUCE} 
 
 target_link_libraries(plugin PRIVATE xefg)
 target_link_libraries(prueba_generador PRIVATE xefg d3dcompiler)
-target_link_libraries(juego PRIVATE d3dcompiler)
 
-foreach(t plugin juego prueba_cruce prueba_generador)
+foreach(t plugin juego juego_agility prueba_cruce prueba_generador)
     target_link_libraries(${t} PRIVATE d3d12 dxgi dxguid user32)
     target_include_directories(${t} SYSTEM PRIVATE "${FFX}")
 endforeach()
-foreach(t plugin juego juego_dx11 juego_vulkan lector_pantalla prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_vulkan prueba_generador)
+foreach(t plugin juego juego_agility juego_dx11 juego_vulkan lector_pantalla prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_vulkan prueba_generador)
     target_include_directories(${t} PRIVATE "${CMAKE_SOURCE_DIR}")
     target_compile_features(${t} PRIVATE cxx_std_20)
     set_target_properties(${t} PROPERTIES CXX_EXTENSIONS OFF MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
