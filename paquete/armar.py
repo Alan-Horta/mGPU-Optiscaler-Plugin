@@ -18,7 +18,7 @@ def git(carpeta, *orden):
 NUESTRO = "OptiScaler/custom/mgpu-xefg"
 archivos = {
     "OptiScaler.dll": opti / "x64/Release/a/OptiScaler.dll",
-    "mgpu-xefg README.txt": RAIZ / "paquete/README.txt",
+    f"{NUESTRO}/README.txt": RAIZ / "paquete/README.txt",
     f"{NUESTRO}/ffx_fg/mgpu-xefg.dll": plugin / "mgpu-xefg.dll",
     f"{NUESTRO}/ffx_fg_vk/mgpu-xefg.dll": plugin / "mgpu-xefg.dll",
     f"{NUESTRO}/ffx_fg_vk/vulkan_requirements.ini": RAIZ / "src/plugin/vulkan_requirements.ini",
