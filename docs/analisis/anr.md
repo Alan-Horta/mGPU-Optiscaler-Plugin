@@ -35,6 +35,11 @@ Su presentador (`AnrFgPresenter`) no nos sirve: trabaja en una sola GPU. El ritm
 - **Deja enganches en DX12 para todo el proceso, también en la 0.2.0** (issue 112). Alcanzan a la 3080 y siguen después de cerrarlo. En la prueba no fallaron y cuestan 0.5 µs por envío.
 - **Latencia:** en el issue 103 reportan que se duplica sin límite de fps en una RTX 3070.
 
+## Latencia
+**Hoy no la baja: la sube.** Con las dos tarjetas a 60 fps en 2x, el plugin suma 34.1 ms con ANR y 27.7 con XeFG: **6.4 ms más**. En 4x a 30 fps, unos 7 más. Medido con el juego de prueba (`docs/mediciones.md`).
+
+Casi todo es lo que tarda en generar, 13.1 contra 7.3 ms. Para empatar tendría que generar 2x en unos 7 ms. Si llegara a los 6 que pide la tarea 028, bajaría cerca de 1.3 ms (calculado).
+
 ## Velocidad
 **Medido en nuestra 6600, 3440x1440** (`docs/mediciones.md`): 13.1 ms en 2x, 27.0 en 4x y 40.9 en 6x, sin sus extras; con ellos, 19.8, 36.6 y 53.6. XeFG: 7.3, 15.6 y 23.9.
 
