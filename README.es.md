@@ -216,7 +216,7 @@ Abre un [issue](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/issues) con
 
 1. **El registro del plugin.** Siempre está encendido. Búscalo en `OptiScaler\custom\mgpu-xefg\ffx_fg` (o `ffx_fg_vk` en juegos de Vulkan) y adjunta:
    - `mgpu-xefg.log`: la última vez que abriste el juego.
-   - `mgpu-xefg.anterior.log`: la vez anterior. Si el juego se cerró y lo volviste a abrir, el fallo está en este.
+   - `mgpu-xefg.previous.log`: la vez anterior. Si el juego se cerró y lo volviste a abrir, el fallo está en este.
 2. **El registro de OptiScaler,** si el juego se cierra o no arranca. Viene apagado. En `OptiScaler.ini`, en `[Log]`, pon `LogToFile=true` y `LogLevel=2`, repite el fallo y adjunta `OptiScaler.log`, de la carpeta del juego. Después regresa `LogToFile` a `auto`.
 3. **Lo que usabas:** el juego, las dos tarjetas y sus controladores, a cuál está conectado el monitor, el multiplicador y qué pasó.
 

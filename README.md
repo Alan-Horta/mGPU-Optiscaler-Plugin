@@ -215,8 +215,8 @@ The **mgpu-xefg** tab says whether it's generating and, if not, why. **If someth
 Open an [issue](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/issues) with:
 
 1. **The plugin's log.** It's always on. Look in `OptiScaler\custom\mgpu-xefg\ffx_fg` (or `ffx_fg_vk` in Vulkan games) and attach:
-   - `mgpu-xefg.log`: the last time you ran the game. It's in Spanish.
-   - `mgpu-xefg.anterior.log`: the time before that. If the game crashed and you opened it again, the crash is in this one.
+   - `mgpu-xefg.log`: the last time you ran the game.
+   - `mgpu-xefg.previous.log`: the time before that. If the game crashed and you opened it again, the crash is in this one.
 2. **OptiScaler's log,** if the game crashes or doesn't start. It's off by default. In `OptiScaler.ini`, under `[Log]`, set `LogToFile=true` and `LogLevel=2`, make it fail again and attach `OptiScaler.log`, from the game folder. Then set `LogToFile` back to `auto`.
 3. **What you were using:** the game, both graphics cards and their drivers, which one the monitor is connected to, the multiplier, and what happened.
 

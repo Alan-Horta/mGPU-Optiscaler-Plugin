@@ -46,7 +46,7 @@ class XefgInterpolator final : public Interpolator {
 public:
     explicit XefgInterpolator(ID3D12Device* device) {
         loadFromOptiScaler();
-        if (!XeFG::Load()) throw HrError(HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND), "falta libxess_fg.dll en la carpeta de OptiScaler, o es una versión no compatible");
+        if (!XeFG::Load()) throw HrError(HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND), "libxess_fg.dll is missing from OptiScaler's folder, or its version isn't supported");
         preferWideWaves(device);
         std::lock_guard lock(usersMutex);
         generator_ = std::make_unique<FrameGenerator>(device);

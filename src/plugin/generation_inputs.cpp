@@ -124,7 +124,7 @@ void logInputs(const ffxDispatchDescFrameGenerationPrepare& d) {
     if (now == lastInputs || inputsLogged >= 50) return;  // tope: la resolución dinámica cambia sin parar
     lastInputs = now;
     ++inputsLogged;
-    logLine("datos: render %ux%u, profundidad %ux%u formato %u%s, vectores %ux%u formato %u%s, escala %.3f x %.3f, opciones 0x%X",
-            now.width, now.height, now.depthWidth, now.depthHeight, now.depthFormat, d.depth.resource ? "" : " (FALTA)", now.motionWidth,
-            now.motionHeight, now.motionFormat, d.motionVectors.resource ? "" : " (FALTAN)", now.scaleX, now.scaleY, now.flags);
+    logLine("data: render %ux%u, depth %ux%u format %u%s, motion vectors %ux%u format %u%s, scale %.3f x %.3f, flags 0x%X",
+            now.width, now.height, now.depthWidth, now.depthHeight, now.depthFormat, d.depth.resource ? "" : " (MISSING)", now.motionWidth,
+            now.motionHeight, now.motionFormat, d.motionVectors.resource ? "" : " (MISSING)", now.scaleX, now.scaleY, now.flags);
 }

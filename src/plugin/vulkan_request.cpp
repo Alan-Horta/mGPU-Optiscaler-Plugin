@@ -32,14 +32,14 @@ uint64_t presentCount(VkSwapchainKHR s) { return VulkanSwapchain::from(s).presen
 std::optional<VulkanRequest> VulkanRequest::from(const ffxCreateContextDescHeader& header, HWND window) {
     if (header.type != FFX_API_CREATE_CONTEXT_DESC_TYPE_FGSWAPCHAIN_VK) return std::nullopt;
     const auto& d = *reinterpret_cast<const ffxCreateContextDescFrameGenerationSwapChainVK*>(&header);
-    if (!d.physicalDevice || !d.device || !d.swapchain || !d.gameQueue.queue || !d.imageAcquireQueue.queue) throw HrError(E_INVALIDARG, "faltan datos de Vulkan");
-    if (!window) throw HrError(E_INVALIDARG, "OptiScaler no dijo cuál es la ventana del juego: hace falta el que viene con el plugin");
+    if (!d.physicalDevice || !d.device || !d.swapchain || !d.gameQueue.queue || !d.imageAcquireQueue.queue) throw HrError(E_INVALIDARG, "Vulkan data is missing");
+    if (!window) throw HrError(E_INVALIDARG, "OptiScaler didn't say which window is the game's: use the OptiScaler build that comes with the plugin");
     const VkSwapchainCreateInfoKHR& info = d.createInfo;
     VulkanRequest r;
     r.desc.Format = screenFormatOf(info.imageFormat);
-    if (r.desc.Format == DXGI_FORMAT_UNKNOWN) throw HrError(E_INVALIDARG, "formato de pantalla de Vulkan no soportado: " + std::to_string(info.imageFormat));
-    if (!colorSpaceOf(info.imageColorSpace)) throw HrError(E_INVALIDARG, "espacio de color de Vulkan no soportado: " + std::to_string(info.imageColorSpace));
-    if (info.imageArrayLayers > 1) throw HrError(E_INVALIDARG, "pantalla en estéreo no soportada");
+    if (r.desc.Format == DXGI_FORMAT_UNKNOWN) throw HrError(E_INVALIDARG, "unsupported Vulkan screen format: " + std::to_string(info.imageFormat));
+    if (!colorSpaceOf(info.imageColorSpace)) throw HrError(E_INVALIDARG, "unsupported Vulkan color space: " + std::to_string(info.imageColorSpace));
+    if (info.imageArrayLayers > 1) throw HrError(E_INVALIDARG, "stereo screen not supported");
     r.device = std::make_shared<VulkanDevice>(d.physicalDevice, d.device);
     r.game = {d.gameQueue.queue, d.gameQueue.familyIndex};
     r.acquire = {d.imageAcquireQueue.queue, d.imageAcquireQueue.familyIndex};

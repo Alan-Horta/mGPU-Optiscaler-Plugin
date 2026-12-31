@@ -23,7 +23,7 @@ std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const std::vect
     parts.onGenerated = [](unsigned generated, double ms) {
         if (!limitTest().observe(generated, ms)) return;
         const LimitTest::Status s = limitTest().read();
-        for (unsigned n = 1; n <= kMaxGenerated; ++n) logLine("límite en %ux: %.2f ms por frame real, %.0f fps reales", n + 1, s.ms[n - 1], s.realFps(n));
+        for (unsigned n = 1; n <= kMaxGenerated; ++n) logLine("limit at %ux: %.2f ms per real frame, %.0f real fps", n + 1, s.ms[n - 1], s.realFps(n));
     };
     parts.everySecond = [](const PipelineSummary& s) { statusBoard().update(s, nowMs()); };
     return std::make_unique<FramePipeline>(std::move(parts), std::move(onConsumed));

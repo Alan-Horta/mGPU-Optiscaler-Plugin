@@ -47,7 +47,7 @@ bool FrameTransport::prepareInputs(const FrameInputs& inputs) {
     if (data_) {
         // Casi nunca: que el juego pase a un formato más pesado y además a toda la pantalla. El buffer puede estar en uso.
         const bool fits = motionAt(inputs).end() <= data_->bytes();
-        if (!fits && !inputsTooBig_) logLine("ERROR, sin frames generados: la profundidad y los vectores ya no caben en el cruce");
+        if (!fits && !inputsTooBig_) logLine("ERROR, no generated frames: depth and motion vectors no longer fit in the memory shared by both GPUs");
         inputsTooBig_ = !fits;
         return fits;
     }
@@ -57,11 +57,11 @@ bool FrameTransport::prepareInputs(const FrameInputs& inputs) {
         most.depth = most.motion = inputs_.max();
         most.depthFormat = DataFormat::R32Float;
         data_ = std::make_unique<SharedBuffers>(game_.device(), frames_->device(), motionAt(most).end(), slots_.size());
-        logLine("la profundidad y los vectores cruzan a la GPU que presenta");
+        logLine("depth and motion vectors cross to the presenting GPU");
         return true;
     } catch (const std::exception& e) {
         inputsFailed_ = true;
-        logLine("ERROR, la profundidad y los vectores no cruzan: %s", e.what());
+        logLine("ERROR, depth and motion vectors can't cross: %s", e.what());
         return false;
     }
 }
@@ -72,11 +72,11 @@ bool FrameTransport::prepareHudless() {
     if (hudlessFailed_) return false;
     try {
         hudless_ = std::make_unique<SharedTextures>(shareLike(game_.device(), frames_->device(), buffers_.at(0), slots_.size()));
-        logLine("la imagen sin interfaz cruza a la GPU que presenta");
+        logLine("the image without UI crosses to the presenting GPU");
         return true;
     } catch (const std::exception& e) {
         hudlessFailed_ = true;
-        logLine("ERROR, la imagen sin interfaz no cruza: %s", e.what());
+        logLine("ERROR, the image without UI can't cross: %s", e.what());
         return false;
     }
 }
@@ -146,10 +146,10 @@ void FrameTransport::drain() {
     // La que recibe usa texturas de aquí: se vacía aunque la del juego se haya perdido.
     std::exception_ptr lost;
     try {
-        drainQueue(game_.device(), sendQueue_.Get(), "copia de la GPU del juego");
+        drainQueue(game_.device(), sendQueue_.Get(), "game GPU's copy");
     } catch (...) {
         lost = std::current_exception();
     }
-    drainQueue(frames_->device(), receiveQueue_.Get(), "copia de la GPU que presenta");
+    drainQueue(frames_->device(), receiveQueue_.Get(), "presenting GPU's copy");
     if (lost) std::rethrow_exception(lost);
 }

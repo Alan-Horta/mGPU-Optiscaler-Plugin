@@ -50,7 +50,7 @@ double GenerationStage::workMs(std::size_t frame) const {
 
 void GenerationStage::drain() {
     if (creates_.joinable()) creates_.join();
-    drainQueue(frames_->device(), queue_.Get(), "cola que genera");
+    drainQueue(frames_->device(), queue_.Get(), "generation queue");
 }
 
 Generation GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs, bool follows, Generation wanted, std::uint64_t value) {
@@ -76,7 +76,7 @@ Generation GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs
             hasPrevious_ = true;
             if (interpolator_->succeeded()) made = wanted;
         } catch (const std::exception& e) {
-            logLine("ERROR, se deja de generar: %s", e.what());
+            logLine("ERROR, generation stops: %s", e.what());
             state_ = State::Failed;
         }
     } else {
@@ -97,12 +97,12 @@ bool GenerationStage::canRecord(const FrameInputs& inputs) {
 // Unos frames de mentira hacen que compile todo lo que usará con los de verdad, con cada multiplicador y adelantando.
 void GenerationStage::create(FrameInputs inputs) {
     try {
-        SetThreadDescription(GetCurrentThread(), L"mgpu-xefg crea el generador");
+        SetThreadDescription(GetCurrentThread(), L"mgpu-xefg creates the generator");
         ID3D12Device* const device = frames_->device();
         auto interpolator = factory_(device);
         OutputFrames images(device, frames_->format(), frames_->size(), 1);
         const unsigned fits = images.prepareGenerated(0, kMaxGenerated);
-        if (!fits || !images.prepareGeneration(0, inputs)) throw HrError(E_OUTOFMEMORY, "sin memoria para preparar el generador");
+        if (!fits || !images.prepareGeneration(0, inputs)) throw HrError(E_OUTOFMEMORY, "not enough memory to prepare the generator");
         if (inputs.separateUi) images.prepareHudless();
         const auto queue = computeQueue(device);
         Commands c;
@@ -112,9 +112,9 @@ void GenerationStage::create(FrameInputs inputs) {
                 c.begin();
                 interpolator->record(c.list.Get(), images[0], inputs, follows, i, what);
                 c.submit(queue.Get());
-                drainQueue(device, queue.Get(), "preparación del generador");
+                drainQueue(device, queue.Get(), "generator warm-up");
             }
-            if (follows && !interpolator->succeeded()) logLine("ERROR, el generador no generó en la preparación; se sigue intentando");
+            if (follows && !interpolator->succeeded()) logLine("ERROR, the generator made no frame while warming up; still trying");
         };
         pass(false, {1});  // el primero no tiene par
         for (unsigned count = 1; count <= fits; ++count) pass(true, {count});
@@ -124,14 +124,14 @@ void GenerationStage::create(FrameInputs inputs) {
             if (canGoAhead_) pass(true, {fits, true});
         } catch (const std::exception& e) {
             canGoAhead_ = false;
-            logLine("ERROR, no se puede extrapolar: %s", e.what());
+            logLine("ERROR, can't extrapolate: %s", e.what());
         }
-        if (!canGoAhead_) logLine("latencia baja: no disponible con este generador");
+        if (!canGoAhead_) logLine("low latency: not available with this generator");
         interpolator_ = std::move(interpolator);
         state_ = State::Ready;
-        logLine("generador listo");
+        logLine("generator ready");
     } catch (const std::exception& e) {
-        logLine("ERROR, no se generan frames: %s", e.what());
+        logLine("ERROR, no frames are generated: %s", e.what());
         state_ = State::Failed;
     }
 }

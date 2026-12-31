@@ -16,7 +16,7 @@ public:
     bool present(std::size_t frame, unsigned image, const PresentMode& mode) override;
     void release(std::uint64_t value) override { HR(output_.queue()->Signal(frames_->shown(), value)); }
     std::uint64_t released() const override { return completed(frames_->shown()); }
-    void drain() override { drainQueue(output_.device(), output_.queue(), "GPU que presenta"); }
+    void drain() override { drainQueue(output_.device(), output_.queue(), "presenting GPU"); }
 
 private:
     // Del mismo dueño que el frame.

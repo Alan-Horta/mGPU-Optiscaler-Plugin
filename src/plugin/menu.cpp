@@ -94,7 +94,7 @@ void drawLowLatency() {
     if (menu->Checkbox("Low latency", &on)) {
         lowLatency() = on;
         menu->SetBool(self, kLowLatencyKey, on);
-        logLine("latencia baja: %s", on ? "sí" : "no");
+        logLine("low latency: %s", on ? "yes" : "no");
     }
     ui::tooltip("Shows each real frame as soon as it arrives and predicts the ones after it, instead of holding it back.\n"
                 "Latency gets close to having frame generation off. The cost: trails behind moving things,\n"
@@ -170,7 +170,7 @@ extern "C" __declspec(dllexport) uint32_t OptiFgMaxGeneratedFrames() {
 }
 extern "C" __declspec(dllexport) void OptiFgSetGeneratedFrames(uint32_t count) {
     generatedPerFrame() = std::clamp(count, 1u, kMaxGenerated);
-    logLine("OptiScaler pide %ux", generatedPerFrame() + 1);
+    logLine("OptiScaler asks for %ux", generatedPerFrame() + 1);
 }
 
 // Opcional, parche 0006: OptiScaler no recrea el contexto cuando el juego la cambia. Aquí no se usa: a
@@ -187,9 +187,9 @@ extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, O
     generatedPerFrame() = std::clamp(api->GetInt(plugin, kMultiplierKey, 2), 2, 1 + static_cast<int>(kMaxGenerated)) - 1;
     offerLowLatency = api->GetBool(plugin, kLowLatencyKey, false);
     lowLatency() = offerLowLatency;
-    if (lowLatency()) logLine("latencia baja: sí");
+    if (lowLatency()) logLine("low latency: yes");
     const bool xefg = loadXefgSettings(api, plugin);
     const bool own = api->RegisterTab(plugin, "mgpu-xefg", "Frame generation on the second GPU", drawTab, nullptr);
-    logLine("menú de OptiScaler: pestaña %s, ajustes de dlssg-to-xefg %s", own ? "sí" : "no", xefg ? "sí" : "no");
+    logLine("OptiScaler menu: tab %s, dlssg-to-xefg settings %s", own ? "yes" : "no", xefg ? "yes" : "no");
     return own;
 }

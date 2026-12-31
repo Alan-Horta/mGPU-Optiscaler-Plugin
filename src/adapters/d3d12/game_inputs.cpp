@@ -42,18 +42,18 @@ void GameInputs::reset(ImageSize max, DXGI_FORMAT color) {
 }
 
 const char* GameInputs::problem(const InputTextures& t) const {
-    if (failed_) return "no se pudieron crear las copias";
-    if (!t.list || !t.depth.resource || !t.motion.resource) return "faltan texturas";
-    if (!depthFormatOf(t.depth.format)) return "formato de profundidad no soportado";
-    if (!motionFormatOf(t.motion.format)) return "formato de vectores no soportado";
-    if (!fits(t.depth, max_) || !fits(t.motion, max_)) return "más grandes que la pantalla";
+    if (failed_) return "couldn't create the copies";
+    if (!t.list || !t.depth.resource || !t.motion.resource) return "textures are missing";
+    if (!depthFormatOf(t.depth.format)) return "unsupported depth format";
+    if (!motionFormatOf(t.motion.format)) return "unsupported motion vector format";
+    if (!fits(t.depth, max_) || !fits(t.motion, max_)) return "larger than the screen";
     return nullptr;
 }
 
 bool GameInputs::accept(const InputTextures& t) {
     if (const char* why = problem(t)) {
         if (why != logged_) {
-            logLine("ERROR, sin frames generados, los datos del juego no se usan: %s (DXGI: profundidad %d, vectores %d)", why, t.depth.format, t.motion.format);
+            logLine("ERROR, no generated frames, the game's data can't be used: %s (DXGI: depth %d, motion vectors %d)", why, t.depth.format, t.motion.format);
         }
         logged_ = why;
         return false;
@@ -65,7 +65,7 @@ bool GameInputs::accept(const InputTextures& t) {
         created_ = true;
         return true;
     } catch (const std::exception& e) {
-        logLine("ERROR al crear las copias de los datos: %s", e.what());
+        logLine("ERROR creating the copies of the game's data: %s", e.what());
         failed_ = true;
         return false;
     }
@@ -82,19 +82,19 @@ bool GameInputs::acceptHudless(const InputTextures& t) {
     if (!t.values.separateUi || !t.hudless.resource || hudlessFailed_) return false;
     const auto refuse = [&](const char* why) {
         const InputImage& i = t.hudless;
-        if (!hudlessLogged_) logLine("ERROR, la imagen sin interfaz no se usa: %s (%ux%u, formato %d)", why, i.size.width, i.size.height, i.format);
+        if (!hudlessLogged_) logLine("ERROR, the image without UI can't be used: %s (%ux%u, format %d)", why, i.size.width, i.size.height, i.format);
         hudlessLogged_ = true;
         return false;
     };
-    if (!fits(t.hudless, max_) || t.hudless.size.width != max_.width || t.hudless.size.height != max_.height) return refuse("no mide lo que la pantalla");
-    if (family(t.hudless.format) != family(color_)) return refuse("tiene otro formato que la pantalla");
+    if (!fits(t.hudless, max_) || t.hudless.size.width != max_.width || t.hudless.size.height != max_.height) return refuse("its size isn't the screen's");
+    if (family(t.hudless.format) != family(color_)) return refuse("its format isn't the screen's");
     if (images_[0].hudless) return true;
     // Las tres o ninguna: con solo algunas, la interfaz cambiaría de un frame a otro.
     std::array<ComPtr<ID3D12Resource>, 3> copies;
     try {
         for (auto& copy : copies) copy = copier_.create(color_, max_);
     } catch (const std::exception& e) {
-        logLine("ERROR al crear las copias de la imagen sin interfaz: %s", e.what());
+        logLine("ERROR creating the copies of the image without UI: %s", e.what());
         hudlessFailed_ = true;
         return false;
     }

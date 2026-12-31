@@ -34,7 +34,7 @@ LUID gpuOfMonitor(HWND window) {
             return path.sourceInfo.adapterId;
         }
     }
-    throw HrError(DXGI_ERROR_NOT_FOUND, "Windows no dice qué GPU tiene el monitor de la ventana");
+    throw HrError(DXGI_ERROR_NOT_FOUND, "Windows doesn't say which GPU has the window's monitor");
 }
 
 ComPtr<IDXGIAdapter1> adapterOf(LUID gpu, DXGI_ADAPTER_DESC1& found) {
@@ -54,7 +54,7 @@ ComPtr<IDXGISwapChain4> behindStreamline(const ComPtr<IDXGISwapChain1>& created)
     ComPtr<IUnknown> inside;
     ComPtr<IDXGISwapChain4> swapchain;
     if (SUCCEEDED(created->QueryInterface(kBase, reinterpret_cast<void**>(inside.GetAddressOf()))) && inside && SUCCEEDED(inside.As(&swapchain))) {
-        logLine("la salida venía envuelta por Streamline: se usa la de dentro");
+        logLine("the output came wrapped by Streamline: using the one inside");
         return swapchain;
     }
     HR(created.As(&swapchain));
@@ -68,7 +68,7 @@ SecondGpuOutput::SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND windo
     : onPresented_(std::move(onPresented)) {
     const LUID monitorGpu = gpuOfMonitor(window);
     if (sameLuid(monitorGpu, gameGpu)) {
-        throw HrError(DXGI_ERROR_UNSUPPORTED, "el monitor está conectado a la misma GPU que usa el juego; tiene que estar en la otra");
+        throw HrError(DXGI_ERROR_UNSUPPORTED, "the monitor is connected to the same GPU the game uses; it has to be on the other one");
     }
     DXGI_ADAPTER_DESC1 gpu{};
     const auto adapter = adapterOf(monitorGpu, gpu);
@@ -93,9 +93,9 @@ SecondGpuOutput::SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND windo
     discreet_.emplace(queue_);  // después: al crear la swapchain, DXGI exige una directa
     HR(swapchain_->SetMaximumFrameLatency(1));
     turn_ = Handle(swapchain_->GetFrameLatencyWaitableObject());
-    if (!turn_) throw HrError(E_FAIL, "la swapchain no dio objeto de espera");
+    if (!turn_) throw HrError(E_FAIL, "the swapchain gave no waitable object");
     fetchBackbuffers();
-    logLine("presenta: %ls, tearing %s", gpu.Description, tearing_ ? "permitido" : "no disponible");
+    logLine("presenting on: %ls, tearing %s", gpu.Description, tearing_ ? "allowed" : "not available");
 }
 
 // Espera y tearing no se pueden poner ni quitar después de crear la swapchain: van siempre.
@@ -137,7 +137,7 @@ bool SecondGpuOutput::present(const PresentMode& mode) {
     const HRESULT hr = swapchain_->Present(mode.sync, tear ? DXGI_PRESENT_ALLOW_TEARING : 0);
     // Mientras el juego no ajuste los buffers tras un cambio de pantalla, Present se niega.
     if (hr == DXGI_ERROR_INVALID_CALL) return false;
-    check(hr, "Present en la segunda GPU");
+    check(hr, "Present on the second GPU");
     turnHeld_ = false;
     if (onPresented_) onPresented_();
     return true;

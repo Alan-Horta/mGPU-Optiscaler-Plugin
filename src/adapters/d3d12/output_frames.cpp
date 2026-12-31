@@ -19,7 +19,7 @@ bool OutputFrames::attempt(F&& create) {
         create();
         return true;
     } catch (const std::exception& e) {
-        logLine("ERROR, falta memoria para generar: %s", e.what());
+        logLine("ERROR, not enough memory to generate: %s", e.what());
         return false;
     }
 }

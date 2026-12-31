@@ -4,7 +4,7 @@
 
 UINT64 completed(ID3D12Fence* fence) {
     const UINT64 value = fence->GetCompletedValue();
-    if (value == UINT64_MAX) throw HrError(DXGI_ERROR_DEVICE_REMOVED, "fence perdido: la GPU se reinició");
+    if (value == UINT64_MAX) throw HrError(DXGI_ERROR_DEVICE_REMOVED, "fence lost: the GPU was reset");
     return value;
 }
 
@@ -15,7 +15,7 @@ void drainQueue(ID3D12Device* device, ID3D12CommandQueue* queue, const char* nam
     const Handle done = makeEvent(true);
     HR(fence->SetEventOnCompletion(1, done.get()));
     if (WaitForSingleObject(done.get(), 5000) != WAIT_OBJECT_0) {
-        throw HrError(DXGI_ERROR_DEVICE_HUNG, std::string("no terminó en 5 s: ") + name);
+        throw HrError(DXGI_ERROR_DEVICE_HUNG, std::string("didn't finish in 5 s: ") + name);
     }
 }
 

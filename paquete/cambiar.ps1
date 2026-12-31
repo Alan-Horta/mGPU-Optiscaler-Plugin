@@ -11,7 +11,7 @@ $carpeta = (Resolve-Path -LiteralPath $Juego).ProviderPath.TrimEnd('\')
 $abierto = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$carpeta\", [StringComparison]::OrdinalIgnoreCase) }
 if ($abierto) { throw "Cierra antes el juego: $($abierto.Name -join ', ')" }
 
-foreach ($n in 'ffx_fg\mgpu-xefg.log', 'ffx_fg\mgpu-xefg.anterior.log', 'ffx_fg_vk\mgpu-xefg.log', 'ffx_fg_vk\mgpu-xefg.anterior.log') {
+foreach ($n in 'ffx_fg\mgpu-xefg.log', 'ffx_fg\mgpu-xefg.previous.log', 'ffx_fg_vk\mgpu-xefg.log', 'ffx_fg_vk\mgpu-xefg.previous.log') {
     $registro = Join-Path $carpeta "OptiScaler\custom\mgpu-xefg\$n"
     if (-not (Test-Path -LiteralPath $registro)) { continue }
     $copia = Join-Path (Split-Path $registro) ('mgpu-xefg-{0:yyyyMMdd-HHmmss}.log' -f (Get-Item -LiteralPath $registro).LastWriteTime)

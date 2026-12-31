@@ -28,7 +28,7 @@ void GameBuffers::create(ID3D12Device* device, const DXGI_SWAP_CHAIN_DESC1& desc
     std::vector<Buffer> buffers(desc.BufferCount);
     for (Buffer& b : buffers) {
         b.image = createImage(device, rd);
-        b.image->SetName(L"mgpu-xefg buffer del juego");
+        b.image->SetName(L"mgpu-xefg game buffer");
     }
     buffers_ = std::move(buffers);
     index_ = 0;

@@ -38,7 +38,7 @@ already had OptiScaler, delete OptiScaler\custom\mgpu-xefg and put your backups 
 
 PROBLEMS
 Look at mgpu-xefg.log, in OptiScaler\custom\mgpu-xefg\ffx_fg (or ffx_fg_vk in Vulkan
-games). The log is in Spanish.
+games).
 
 LICENSE
 GPL-3.0, without warranty. The licenses and where to get the source code are in

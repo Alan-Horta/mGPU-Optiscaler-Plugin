@@ -23,5 +23,5 @@ void Log::Counted(std::string_view level, const std::string& message) {
     }
     std::uint64_t next = 1;
     while (next < count) next *= 10;
-    if (next == count) Write(level, count == 1 ? message : std::format("{} ({} veces)", message, count));
+    if (next == count) Write(level, count == 1 ? message : std::format("{} ({} times)", message, count));
 }

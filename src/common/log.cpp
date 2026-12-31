@@ -20,7 +20,7 @@ std::wstring logPath() {
 
 FILE* openLog() {
     const std::wstring path = logPath();
-    const std::wstring previous = path.substr(0, path.size() - 4) + L".anterior.log";
+    const std::wstring previous = path.substr(0, path.size() - 4) + L".previous.log";
     MoveFileExW(path.c_str(), previous.c_str(), MOVEFILE_REPLACE_EXISTING);  // la primera vez no hay
     return _wfsopen(path.c_str(), L"w", _SH_DENYWR);
 }

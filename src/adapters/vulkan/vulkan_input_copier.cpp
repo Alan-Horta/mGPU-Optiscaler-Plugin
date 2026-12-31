@@ -11,7 +11,7 @@ ComPtr<ID3D12Resource> VulkanInputCopier::create(DXGI_FORMAT format, ImageSize s
     VkImageCreateInfo info{};
     info.format = vulkanFormatOf(format);
     info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (info.format == VK_FORMAT_UNDEFINED) throw HrError(E_INVALIDARG, "formato sin gemelo en Vulkan");
+    if (info.format == VK_FORMAT_UNDEFINED) throw HrError(E_INVALIDARG, "format without a Vulkan equivalent");
     reserve(size);
     images_.push_back(std::make_unique<SharedImage>(vulkan_, device_.Get(), format, size, info));
     return images_.back()->resource();
@@ -45,7 +45,7 @@ void VulkanInputCopier::releaseBuffer() {
 
 void VulkanInputCopier::copy(void* gameList, ID3D12Resource* target, const InputImage& from) {
     const auto shared = std::find_if(images_.begin(), images_.end(), [&](const auto& i) { return i->resource() == target; });
-    if (shared == images_.end()) throw HrError(E_INVALIDARG, "esa copia no es de aquí");
+    if (shared == images_.end()) throw HrError(E_INVALIDARG, "that copy isn't one of these");
     const auto list = static_cast<VkCommandBuffer>(gameList);
     const auto source = static_cast<VkImage>(from.resource);
     const VkImage to = (*shared)->image();

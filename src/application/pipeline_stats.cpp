@@ -10,8 +10,8 @@
 namespace {
 
 void writeLog(const PipelineSummary& s) {
-    logLine("juego %.1f fps, con datos %.1f, pantalla %.1f fps (%.1f generados), descartados %u, sin sitio %u, rechazados %u, "
-            "generado listo a los %.2f ms, espera media %.2f ms, máxima %.2f, separación %.2f ms, desviación %.2f, mayor hueco %.1f",
+    logLine("game %.1f fps, with data %.1f, screen %.1f fps (%.1f generated), dropped %u, no room %u, rejected %u, "
+            "generated frame ready at %.2f ms, latency %.2f ms, max %.2f, frame every %.2f ms, deviation %.2f, longest gap %.1f",
             s.gameFps, s.inputsFps, s.screenFps, s.generatedFps, s.dropped, s.skipped, s.failed, s.readyMs, s.latencyMs, s.latencyMaxMs, s.gapMs,
             s.gapDeviationMs, s.gapMaxMs);
 }
@@ -98,7 +98,7 @@ void PipelineStats::presented(double submittedAt, bool generated, bool ok) {
         const bool before = overload_.overloaded();
         overload_.observe(real, (s.dropped + s.skipped + s.failed) / seconds);
         s.suggestedCap = overload_.suggestedCap();
-        if (overload_.overloaded() != before) logLine(before ? "la salida vuelve a alcanzar al juego" : "la salida no alcanza al juego; límite sugerido %.0f fps", s.suggestedCap);
+        if (overload_.overloaded() != before) logLine(before ? "the output keeps up with the game again" : "the output can't keep up with the game; suggested cap %.0f fps", s.suggestedCap);
         if (everySecond_) everySecond_(s);
     }
     if (now - log_.since >= 10'000) writeLog(log_.close(now, totals_));

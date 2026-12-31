@@ -73,7 +73,7 @@ void drawNetworkDetail() {
     if (menu->Combo("Network resolution", &current, kNames, kNetworkDetails, nullptr)) {
         networkDetail() = static_cast<NetworkDetail>(current);
         menu->SetInt(self, kNetworkDetailKey, current);
-        logLine("resolución de la red: %s", kNames[current]);
+        logLine("network resolution: %s", kNames[current]);
     }
     ui::tooltip("Runs XeFG's heaviest part at a lower resolution: faster, with a bit less latency and room for more fps.\n\n"
                 "Full: XeFG as it comes.\n"
@@ -203,7 +203,7 @@ void drawDebugViews() {
 bool loadXefgSettings(const OptiPluginApi* api, OptiPlugin* plugin) {
     const int detail = std::clamp(api->GetInt(plugin, kNetworkDetailKey, 0), 0, kNetworkDetails - 1);
     networkDetail() = static_cast<NetworkDetail>(detail);
-    if (detail) logLine("resolución de la red: nivel %d", detail);
+    if (detail) logLine("network resolution: level %d", detail);
     static OptiPluginApi forGenerator;  // la guarda y la usa siempre
     forGenerator = {};
     std::memcpy(&forGenerator, api, std::min<size_t>(api->size, sizeof(forGenerator)));

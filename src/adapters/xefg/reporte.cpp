@@ -23,7 +23,7 @@ void xefgReport(const Status& status);
 
 void Report(const Status& status) {
     repeated = !status.problem.empty();
-    if (repeated) Log::Counted("info", "sin generar: " + status.problem);
+    if (repeated) Log::Counted("info", "not generating: " + status.problem);
     {
         std::lock_guard lock(lastMutex);
         last = status;

@@ -16,7 +16,7 @@ FramePipeline::~FramePipeline() {
         try {
             wait();
         } catch (const std::exception& e) {
-            logLine("al parar: %s", e.what());
+            logLine("while stopping: %s", e.what());
         }
     };
     attempt([&] { parts_.transport->drain(); });
@@ -33,9 +33,9 @@ void FramePipeline::start() {
     stats_.restart();
     governor_.reset();
     gameInterval_ = blocked_ = late_ = step_ = 0;
-    presents_ = std::thread([this] { run(L"mgpu-xefg presenta", &FramePipeline::presentAll); });
+    presents_ = std::thread([this] { run(L"mgpu-xefg presents", &FramePipeline::presentAll); });
     try {
-        generates_ = std::thread([this] { run(L"mgpu-xefg genera", &FramePipeline::generateAll); });
+        generates_ = std::thread([this] { run(L"mgpu-xefg generates", &FramePipeline::generateAll); });
     } catch (...) {
         stop();
         throw;
@@ -60,7 +60,7 @@ void FramePipeline::run(const wchar_t* name, void (FramePipeline::*body)()) {
 }
 
 void FramePipeline::fail(const std::exception& e) {
-    logLine("ERROR, se deja de presentar: %s", e.what());
+    logLine("ERROR, presenting stops: %s", e.what());
     failure_ = codeOf(e);
     SetEvent(stop_.get());  // el otro hilo tampoco sigue
     SetEvent(taken_.get());
@@ -296,7 +296,7 @@ bool FramePipeline::waitImage(UINT64 value, unsigned image) {
 void FramePipeline::waitFinished(UINT64 value) {
     while (parts_.generator->finished() < value) {
         parts_.generator->notifyWhenFinished(value, imageReady_.get());
-        if (WaitForSingleObject(imageReady_.get(), 5000) != WAIT_OBJECT_0) throw HrError(HRESULT_FROM_WIN32(ERROR_TIMEOUT), "la GPU que genera no termina");
+        if (WaitForSingleObject(imageReady_.get(), 5000) != WAIT_OBJECT_0) throw HrError(HRESULT_FROM_WIN32(ERROR_TIMEOUT), "the generating GPU doesn't finish");
     }
 }
 

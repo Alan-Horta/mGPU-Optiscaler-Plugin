@@ -22,7 +22,7 @@ ComPtr<ID3D12Heap> openAt(ID3D12Device* device, const void* memory) {
 
 SharedHeap::SharedHeap(ID3D12Device* game, ID3D12Device* output, UINT64 bytes, UINT64 alignment) {
     if (openByAddress(game, output, bytes, alignment)) return;
-    logLine("AVISO: un driver no abre memoria por dirección; el cruce le cuesta un poco más a la GPU del juego");
+    logLine("WARNING: a driver can't open memory by address; crossing costs the game's GPU a little more");
     D3D12_HEAP_DESC hd{};
     hd.SizeInBytes = bytes;
     hd.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;

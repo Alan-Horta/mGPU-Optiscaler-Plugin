@@ -17,7 +17,7 @@ SharedTextures::SharedTextures(ID3D12Device* game, ID3D12Device* output, DXGI_FO
     const auto a = game->GetResourceAllocationInfo(0, 1, &rd);
     const auto b = output->GetResourceAllocationInfo(0, 1, &rd);
     if (a.SizeInBytes == UINT64_MAX || b.SizeInBytes == UINT64_MAX) {
-        throw HrError(E_INVALIDARG, "un driver rechaza la textura compartida, formato " + std::to_string(format));
+        throw HrError(E_INVALIDARG, "a driver rejects the shared texture, format " + std::to_string(format));
     }
     const UINT64 alignment = std::max(a.Alignment, b.Alignment);
     const UINT64 stride = (std::max(a.SizeInBytes, b.SizeInBytes) + alignment - 1) / alignment * alignment;

@@ -35,7 +35,7 @@ public:
     explicit D3D12GameQueue(ID3D12CommandQueue* queue);
 
     void markDrawn(UINT64 seq) override { HR(queue_->Signal(drawn(), seq)); }
-    void drain() override { drainQueue(device(), queue_.Get(), "GPU del juego"); }
+    void drain() override { drainQueue(device(), queue_.Get(), "game GPU"); }
     void waitFor(ID3D12Fence* fence, UINT64 value) override { HR(queue_->Wait(fence, value)); }
 
 private:

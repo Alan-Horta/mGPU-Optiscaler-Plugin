@@ -24,7 +24,7 @@ Hecho el 2026-12-30: `README.md` en inglés y `README.es.md` en español. Los pa
 
 Falta:
 - **Proponerle los parches a OptiScaler:** en pausa, por decisión del usuario.
-- **Mensajes en español:** el registro, los scripts de `paquete/` y sus parámetros. El menú ya está en inglés.
+- **Mensajes en español:** los scripts de `paquete/` y sus parámetros. El menú ya está en inglés.
 
 ## Propuesto, sin aprobar
 ### Adaptador para generadores externos

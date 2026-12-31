@@ -27,7 +27,7 @@ HRESULT guarded(const char* where, F&& body) {
     try {
         return body();
     } catch (const std::exception& e) {
-        logLine("ERROR en %s: %s", where, e.what());
+        logLine("ERROR in %s: %s", where, e.what());
         return codeOf(e);
     }
 }

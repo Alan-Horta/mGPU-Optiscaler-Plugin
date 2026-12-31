@@ -45,14 +45,14 @@ void GameSwapChain::build() {
     try {
         output_->attach(buffers_.images(), [this](unsigned frames) { credits_.release(frames); });
     } catch (...) {
-        guarded("soltar los buffers del juego", [&] {  // pudo fallar ya con el recorrido hecho, que los usa
+        guarded("releasing the game's buffers", [&] {  // pudo fallar ya con el recorrido hecho, que los usa
             output_->detach();
             return S_OK;
         });
         buffers_.clear();
         throw;
     }
-    logLine("juego: %u buffers de %ux%u, formato %d, opciones 0x%X", desc_.BufferCount, desc_.Width, desc_.Height, desc_.Format, desc_.Flags);
+    logLine("game: %u buffers of %ux%u, format %d, flags 0x%X", desc_.BufferCount, desc_.Width, desc_.Height, desc_.Format, desc_.Flags);
 }
 
 HRESULT GameSwapChain::GetBuffer(UINT i, REFIID id, void** out) {
@@ -101,7 +101,7 @@ HRESULT GameSwapChain::show(UINT sync, UINT flags) {
 HRESULT GameSwapChain::showPaced(UINT sync, UINT flags) {
     const HRESULT hr = show(sync, flags);
     if (FAILED(hr) || flags & DXGI_PRESENT_TEST) return hr;
-    return guarded("la espera del juego", [&] {
+    return guarded("the game's wait", [&] {
         output_->pace();
         return hr;
     });
@@ -128,7 +128,7 @@ HRESULT GameSwapChain::GetDesc1(DXGI_SWAP_CHAIN_DESC1* d) {
 }
 
 HRESULT GameSwapChain::SetFullscreenState(BOOL on, IDXGIOutput* o) {
-    return output_->changeMode(on ? "pasar a pantalla completa" : "salir de pantalla completa", [&](auto* s) { return s->SetFullscreenState(on, o); });
+    return output_->changeMode(on ? "entering full screen" : "leaving full screen", [&](auto* s) { return s->SetFullscreenState(on, o); });
 }
 
 HRESULT GameSwapChain::ResizeTarget(const DXGI_MODE_DESC* d) {
@@ -163,6 +163,6 @@ HANDLE GameSwapChain::GetFrameLatencyWaitableObject() {
 }
 
 HRESULT GameSwapChain::SetColorSpace1(DXGI_COLOR_SPACE_TYPE c) {
-    logLine("espacio de color %d", c);
+    logLine("color space %d", c);
     return forward([&](auto* s) { return s->SetColorSpace1(c); });
 }

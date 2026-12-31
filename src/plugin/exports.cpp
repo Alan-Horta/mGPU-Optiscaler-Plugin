@@ -58,7 +58,7 @@ ffxReturnCode_t createSwapChain(ffxContext* out, const std::function<void(Contex
         *out = context.release();
         return FFX_API_RETURN_OK;
     } catch (const std::exception& e) {
-        logLine("NO SE PUDO CREAR LA SALIDA: %s", e.what());
+        logLine("COULDN'T CREATE THE OUTPUT: %s", e.what());
         return FFX_API_RETURN_ERROR_RUNTIME_ERROR;
     }
 }
@@ -102,7 +102,7 @@ __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext* context, ffxC
     }
     if (desc->type == FFX_API_CREATE_CONTEXT_DESC_TYPE_FRAMEGENERATION) {
         const auto* d = reinterpret_cast<const ffxCreateContextDescFrameGeneration*>(desc);
-        logLine("contexto de generación: render máximo %ux%u, pantalla %ux%u, opciones 0x%X", d->maxRenderSize.width, d->maxRenderSize.height,
+        logLine("generation context: max render %ux%u, screen %ux%u, flags 0x%X", d->maxRenderSize.width, d->maxRenderSize.height,
                 d->displaySize.width, d->displaySize.height, d->flags);
         auto generation = std::make_unique<Context>();
         generation->generationFlags = d->flags;
@@ -115,7 +115,7 @@ __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext* context, ffxC
             return createForVulkan(context, *request);
         }
     } catch (const std::exception& e) {
-        logLine("NO SE PUDO CREAR LA SALIDA: %s", e.what());
+        logLine("COULDN'T CREATE THE OUTPUT: %s", e.what());
         return FFX_API_RETURN_ERROR_PARAMETER;
     }
     return FFX_API_RETURN_ERROR_UNKNOWN_DESCTYPE;
@@ -142,7 +142,7 @@ __declspec(dllexport) ffxReturnCode_t ffxConfigure(ffxContext* context, const ff
     if (d.HUDLessColor.resource && !isHudlessOffered()) {
         hudlessOffered();
         const auto& i = d.HUDLessColor.description;
-        logLine("el juego da la imagen sin interfaz: %ux%u, formato %u", i.width, i.height, i.format);
+        logLine("the game gives the image without UI: %ux%u, format %u", i.width, i.height, i.format);
     }
     return FFX_API_RETURN_OK;
 }

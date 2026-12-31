@@ -14,7 +14,7 @@ void GameOutput::shutdown() {
     std::lock_guard lock(mutex_);
     if (!output_) return;
     pipeline_.reset();
-    guarded("cierre", [&] {
+    guarded("closing", [&] {
         releaseInputs();
         return S_OK;
     });
@@ -23,7 +23,7 @@ void GameOutput::shutdown() {
         real_.Reset();
     }
     output_.reset();
-    logLine("salida cerrada tras %llu frames", static_cast<unsigned long long>(frame_));
+    logLine("output closed after %llu frames", static_cast<unsigned long long>(frame_));
 }
 
 DXGI_SWAP_CHAIN_DESC1 GameOutput::desc() const {
@@ -62,7 +62,7 @@ void GameOutput::releaseInputs() {
 void GameOutput::captureInputs(const InputTextures& textures) {
     std::lock_guard lock(mutex_);
     if (!ready() || FAILED(failure())) return;
-    guarded("los datos del juego", [&] {
+    guarded("the game's data", [&] {
         if (!inputs_.accept(textures)) return S_FALSE;
         if (const UINT64 busyUntil = inputs_.busyUntil()) pipeline_->holdGameUntilSent(busyUntil);
         inputs_.record(textures);

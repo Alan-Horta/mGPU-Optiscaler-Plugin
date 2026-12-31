@@ -31,17 +31,17 @@ VulkanDevice::VulkanDevice(VkPhysicalDevice gpu, VkDevice device) : device_(devi
     const auto get = exported<PFN_vkGetDeviceProcAddr>("vkGetDeviceProcAddr");
     const auto properties = exported<PFN_vkGetPhysicalDeviceProperties2>("vkGetPhysicalDeviceProperties2");
     const auto memory = exported<PFN_vkGetPhysicalDeviceMemoryProperties>("vkGetPhysicalDeviceMemoryProperties");
-    if (!get || !properties || !memory) throw HrError(E_NOINTERFACE, "vulkan-1.dll no está o es anterior a Vulkan 1.1");
+    if (!get || !properties || !memory) throw HrError(E_NOINTERFACE, "vulkan-1.dll is missing or older than Vulkan 1.1");
 #define X(name) \
     name = reinterpret_cast<PFN_##name>(get(device, #name)); \
-    if (!name) throw HrError(E_NOINTERFACE, "al dispositivo de Vulkan le falta " #name);
+    if (!name) throw HrError(E_NOINTERFACE, "the Vulkan device lacks " #name);
     MGPU_VK_FUNCTIONS(X)
 #undef X
 
     VkPhysicalDeviceIDProperties id{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
     VkPhysicalDeviceProperties2 all{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &id};
     properties(gpu, &all);
-    if (!id.deviceLUIDValid) throw HrError(E_FAIL, "Vulkan no dice qué GPU usa el juego");
+    if (!id.deviceLUIDValid) throw HrError(E_FAIL, "Vulkan doesn't say which GPU the game uses");
     static_assert(sizeof(luid_) == VK_LUID_SIZE);
     std::memcpy(&luid_, id.deviceLUID, sizeof(luid_));
     memory(gpu, &memory_);
@@ -53,5 +53,5 @@ uint32_t VulkanDevice::memoryType(uint32_t bits) const {
             if (bits & (1u << i) && (memory_.memoryTypes[i].propertyFlags & wanted) == wanted) return i;
         }
     }
-    throw VulkanError(VK_ERROR_OUT_OF_DEVICE_MEMORY, "ningún tipo de memoria de Vulkan sirve");
+    throw VulkanError(VK_ERROR_OUT_OF_DEVICE_MEMORY, "no Vulkan memory type fits");
 }

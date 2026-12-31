@@ -17,10 +17,10 @@ VkResult guardedVk(const char* where, F&& body) {
     try {
         return body();
     } catch (const VulkanError& e) {
-        logLine("ERROR en %s: %s", where, e.what());
+        logLine("ERROR in %s: %s", where, e.what());
         return e.result();
     } catch (const std::exception& e) {
-        logLine("ERROR en %s: %s", where, e.what());
+        logLine("ERROR in %s: %s", where, e.what());
         return VK_ERROR_OUT_OF_DATE_KHR;
     }
 }
@@ -57,14 +57,14 @@ VulkanSwapchain::VulkanSwapchain(std::shared_ptr<const VulkanDevice> vulkan, std
     std::vector<ID3D12Resource*> resources;
     for (uint32_t i = 0; i < images_.size(); ++i) {
         images_[i].image = std::make_unique<SharedImage>(vulkan, output_->gameDevice(), real.Format, ImageSize{real.Width, real.Height}, image);
-        images_[i].image->resource()->SetName(L"mgpu-xefg buffer del juego");
+        images_[i].image->resource()->SetName(L"mgpu-xefg game buffer");
         resources.push_back(images_[i].image->resource());
         free_.push_back(i);
     }
 
     if (const auto space = colorSpaceOf(info.imageColorSpace)) {
         const HRESULT hr = output_->forward([&](auto* s) { return s->SetColorSpace1(*space); });
-        logLine("espacio de color %d -> 0x%08lX", *space, static_cast<unsigned long>(hr));
+        logLine("color space %d -> 0x%08lX", *space, static_cast<unsigned long>(hr));
     }
     try {
         const auto lock = output_->lock();
@@ -73,13 +73,13 @@ VulkanSwapchain::VulkanSwapchain(std::shared_ptr<const VulkanDevice> vulkan, std
         output_->shutdown();  // el recorrido pudo quedar hecho, y usa las imágenes
         throw;
     }
-    logLine("juego de Vulkan: %u imágenes de %ux%u, formato %d (Vulkan %d), present mode %d, uso 0x%X", static_cast<unsigned>(images_.size()), real.Width, real.Height,
+    logLine("Vulkan game: %u images of %ux%u, format %d (Vulkan %d), present mode %d, usage 0x%X", static_cast<unsigned>(images_.size()), real.Width, real.Height,
             real.Format, info.imageFormat, info.presentMode, info.imageUsage);
 }
 
 VulkanSwapchain::~VulkanSwapchain() {
     output_->shutdown();  // el cruce ya no lee las imágenes
-    guardedVk("el cierre de Vulkan", [&] {
+    guardedVk("closing Vulkan", [&] {
         queue_.drain();
         return VK_SUCCESS;
     });
@@ -145,7 +145,7 @@ VkResult VulkanSwapchain::present(VkQueue queue, uint32_t index, uint32_t waitCo
     }
     freed_.notify_one();
     if (result != VK_SUCCESS) return result;
-    return guardedVk("la espera del juego", [&] {
+    return guardedVk("the game's wait", [&] {
         {
             const auto lock = output_->lock();
             output_->waitBehind(kMaxFramesAhead);

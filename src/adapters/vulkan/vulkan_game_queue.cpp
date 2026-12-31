@@ -125,5 +125,5 @@ void VulkanGameQueue::waitFor(ID3D12Fence* fence, UINT64 value) {
 void VulkanGameQueue::drain() {
     VK(vulkan_->vkQueueWaitIdle(acquire_.queue));
     for (int i = 0; i < 5 && completed(drawn()) < lastDrawn_; ++i) waitDrawn(lastDrawn_);
-    if (completed(drawn()) < lastDrawn_) throw HrError(HRESULT_FROM_WIN32(WAIT_TIMEOUT), "la GPU del juego no termina");
+    if (completed(drawn()) < lastDrawn_) throw HrError(HRESULT_FROM_WIN32(WAIT_TIMEOUT), "the game's GPU doesn't finish");
 }
