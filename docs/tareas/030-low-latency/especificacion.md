@@ -1,6 +1,6 @@
 # Tarea 030: que Low latency se vea bien. Especificación
 
-**Estado:** propuesta del 2026-12-31. Sin aprobar. El plugin no se ha tocado; hay un prototipo fuera del repositorio. Sigue `diseno.md` y luego `tareas.md`.
+**Estado:** propuesta del 2026-12-31. Sin aprobar. El plugin no se ha tocado; el prototipo está en `prototipos/030-low-latency/`. Sigue `diseno.md` y luego `tareas.md`.
 
 Es aparte de la 027 (datos antes del Present). No se estorban y sus ganancias se suman.
 
@@ -28,7 +28,25 @@ Que en Low latency no genere XeFG, sino **una pasada propia**: mueve el frame re
 ![Hoy, la propuesta y lo correcto](../../imagenes/low-latency.png)
 
 ## Lo medido
-Escena de prueba en la RX 6600, 3440x1440, en dB contra la imagen que de verdad toca. Más alto es mejor. Completo en `docs/mediciones.md`.
+Todo en la RX 6600, 3440x1440, contra la imagen que de verdad toca. Completo en `docs/mediciones.md`.
+
+### Escena difícil, con la versión de ahora
+Cámara que se mueve, rejas, arma, humo e interfaz. "Manchas" es la parte de la pantalla que se ve mal.
+
+| Cámara | Low latency hoy | Propuesta |
+|---|---|---|
+| Girar | 21.1 % | **3.5 %** |
+| Frenar un giro | 37.0 % | **21.3 %** |
+| De lado | 5.8 % | **3.6 %** |
+| Caminar | 13.1 % | **4.5 %** |
+| Tiempo, por real y por imagen | 7.3 ms en 2x | **0.9 + 1.1 ms** |
+
+![Hoy, la propuesta y lo correcto](../../imagenes/low-latency-dificil.jpg)
+
+Sigue mal: rejas con la cámara quieta y el filo del arma (peor que hoy), lo que acelera, y la interfaz semitransparente si hay que adivinarla.
+
+### Escena simple, con la primera versión
+En dB; más alto es mejor.
 
 | | Low latency hoy | Propuesta |
 |---|---|---|
@@ -40,9 +58,9 @@ Escena de prueba en la RX 6600, 3440x1440, en dB contra la imagen que de verdad 
 | Interfaz, si el juego da la imagen sin ella, 2x | 21.0 | **53.4** |
 | Tiempo en la 6600, 2x | 7.3 ms | **1.3 ms** |
 
-**La escena favorece a la propuesta:** sus vectores y su profundidad son perfectos, y ningún juego los da así. Prueba que la idea funciona, no cuánto mejora en un juego. Por eso lo primero es probar con imágenes de juegos (T1 y T2).
+**Las dos escenas favorecen a la propuesta:** sus vectores y su profundidad son perfectos, y ningún juego los da así. Prueba que la idea funciona, no cuánto mejora en un juego. Por eso lo primero es probar con imágenes de juegos (T1 y T2).
 
-**Lo que salió mal:**
+**Lo que salió mal en la primera versión:**
 
 | | Low latency hoy | Propuesta |
 |---|---|---|
@@ -50,16 +68,18 @@ Escena de prueba en la RX 6600, 3440x1440, en dB contra la imagen que de verdad 
 | Objeto sin vectores | 15.1 dB | 16.5 dB: mal los dos |
 | Si el objeto frena en seco, cuánto se pasa la última imagen en 4x | 20.4 px | 36.0 px, peor |
 
+Lo primero ya se corrigió: adivinando con varios frames, 21.5 dB contra 21.0 de hoy, en la escena difícil.
+
 ## Qué debe cumplir
 
 | | Requisito | Cómo se comprueba |
 |---|---|---|
-| R1 | Sin estela: 30 dB o más en la zona destapada, en 2x, 4x y 6x | La escena de prueba, normal y rápida |
+| R1 | Sin estela: 30 dB o más en la zona destapada, en 2x, 4x y 6x | La escena simple, normal y rápida. En la difícil hoy da de 14 a 21.5: ahí se pide ganarle a XeFG |
 | R2 | En juegos, más cerca del frame verdadero que Low latency hoy en 9 de cada 10 frames | Con frames grabados: se adivina uno que ya existe y se compara |
 | R3 | La latencia no sube más de 0.5 ms sobre la Low latency de hoy | `juego.exe` por OptiScaler, tres vueltas de cada una |
 | R4 | En la 6600, hasta 1.5 ms por frame real y 1.5 por imagen generada | Marcas de tiempo de la GPU |
 | R5 | La interfaz queda quieta: 35 dB o más si el juego da la imagen sin ella | La escena con interfaz |
-| R6 | Nunca adivina más allá del tope puesto en milisegundos | Prueba sin GPU, con tiempos grabados |
+| R6 | Al frenar un giro, el error y el regreso bajan al menos 30 % contra seguir en línea recta | Prueba sin GPU, con tiempos grabados |
 | R7 | El ritmo no empeora y no se descartan frames | Desviación igual que hoy, ±0.2 ms, y 0 descartados |
 | R8 | Con Low latency apagado, todo queda idéntico | Imagen bit a bit y mismos tiempos |
 | R9 | Tras un corte, una carga o un cambio de tamaño no aparecen restos de antes | Prueba con cortes |

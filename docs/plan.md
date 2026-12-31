@@ -57,7 +57,7 @@ Pasa si el p99 y p99.9 de `MsBetweenDisplayChange` igualan o mejoran a XeFG en l
 
 Tareas propuestas, sin aprobar, cada una con especificación, diseño y tareas:
 - `docs/tareas/027-datos-antes-del-present/`: 0.85 ms menos en el modo normal.
-- `docs/tareas/030-low-latency/`: que Low latency se vea bien. Quita 15 ms en 2x y 28 en 4x, medido; lo que falla es la imagen.
+- `docs/tareas/030-low-latency/`: que Low latency se vea bien. Quita 15 ms en 2x y 28 en 4x, medido; lo que falla es la imagen. Hay un prototipo que la mejora en escenas de prueba; falta con frames de un juego.
 
 ## Después. Otro generador
 Propuestas, sin aprobar: `docs/tareas/028-anr-fg/` (ANR: probado el 2026-12-31, casi el doble de lento que XeFG en la 6600; en pausa) y `docs/tareas/029-helixsr-fg/` (HelixSR, de reserva). Se quedaría uno solo, junto a XeFG.

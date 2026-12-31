@@ -1005,3 +1005,73 @@ Prototipo fuera del repositorio, para la tarea 030. Escena de `prueba_generador`
 - **Si frena en seco,** en 4x se pasa 12, 24 y 36 px; XeFG, 3.9, 9.6 y 20.4. A XeFG se le midió con todo y estela, que jala el centro hacia atrás.
 - **Hacia atrás** (0.25 a 0.75 antes del real): mover 49.9 a 54.7 dB; XeFG interpolando, 40.8 a 43.6.
 - **La escena favorece a mover:** sus vectores y su profundidad son exactos. Falta con imágenes de juegos.
+
+## La pasada propia en una escena difícil (2026-12-31)
+Tarea 030, tercera versión de la pasada. `prototipos/030-low-latency/` en la RX 6600, 3440x1440, datos de 1720x720 con jitter, 10 bits. La escena tiene cámara que se mueve, rejas de 2 a 4 px, columnas, un arma pegada a la cámara, una esfera que acelera, humo sin vectores e interfaz. **No es un juego.**
+
+Media de adelantar 0.5 y 0.75 de frame. "Manchas" son los cuadros de 16x16 que se ven mal (error de más de 6 %).
+
+| Cámara | XeFG hoy, dB | Manchas | Pasada, dB | Manchas | Repetir el real, manchas |
+|---|---|---|---|---|---|
+| Girar | 23.1 | 21.1 % | **30.5** | **3.5 %** | 54.7 % |
+| Frenar un giro | 19.8 | 37.0 % | **21.8** | **21.3 %** | 17.1 % |
+| De lado | 30.1 | 5.8 % | **31.8** | **3.6 %** | 35.8 % |
+| Caminar | 26.8 | 13.1 % | **30.7** | **4.5 %** | 44.1 % |
+| Quieta | 34.4 | 1.9 % | **35.9** | **1.6 %** | 2.5 % |
+
+- **Donde pierde:** rejas con la cámara quieta (46.0 dB XeFG, 36.4 la pasada) y el filo del arma (~53 contra ~46). La esfera sale parecida en los dos.
+- **Zona destapada:** 14 a 21.5 dB la pasada, 12 a 19 XeFG. Mejor, pero **lejos de los 30 de R1**, que solo se alcanzaron en la escena simple.
+- **Tiempo:** 0.86 ms por frame real y 1.08 por imagen. Adivinando la interfaz, 1.58 y 1.20.
+- **Más cerca, mejor.** A 0.25 de frame: girar 2.2 % de manchas, frenar 16.8, caminar 3.4. Hacia atrás (−0.25): 1.8, 22.1 y 1.8.
+
+**Interfaz, girando:**
+
+| | XeFG: todo / manchas / interfaz | Pasada |
+|---|---|---|
+| Sin nada | 23.0 dB / 21.6 % / 21.0 dB | 26.3 / 5.8 % / 8.0 |
+| Adivinando qué está quieto en varios frames | | **29.8 / 4.5 % / 21.5** |
+| Con la imagen sin interfaz | 23.1 / 21.0 % / 35.9 | **30.3 / 3.8 % / 35.9** |
+| Con solo una máscara de dónde hay | | **30.3 / 3.7 % / 35.9** |
+
+Adivinando, las letras quedan limpias y una barra semitransparente deja basura. Los 35.9 son el tope de esta escena: la barra deja ver lo que se mueve detrás.
+
+### Repetir una grabación
+`repite.exe` se salta un frame de cada dos, adivina el que falta y lo compara con el de verdad. Es la prueba de T2, aquí con mi escena grabada: todo se mueve el doble por frame. Con interfaz y sin adivinarla.
+
+| Cámara | XeFG, manchas | Pasada | Le gana a XeFG en |
+|---|---|---|---|
+| Girar | 35.3 % | **9.3 %** | 9 de 9 frames |
+| Frenar | 37.0 % | **13.9 %** | 8 de 9 |
+| De lado | 13.6 % | **12.1 %** | 8 de 9, pero con 1 dB menos |
+| Caminar | 33.1 % | **30.2 %** | 15 de 19 |
+
+En "caminar" el balanceo queda a 4.5 frames por vuelta y casi nadie lo atina; ahí adelantar en línea recta gana 19 de 19. Fue lo que llevó a que la curva aprenda.
+
+## Cuánto adelantar la cámara (2026-12-31)
+**Simulado, sin GPU:** `freno.py`, `freno2.py` y `freno3.py`. Giros de ratón y de mando, en px de error al centro. "Regreso" es lo que el siguiente real echa para atrás. Tiempos de frame ±8 % y pulso normal; 34.5 fps en 4x.
+
+| | Error | Regreso | Tirones |
+|---|---|---|---|
+| En línea recta | 11.7 | 60 | 19.7 |
+| Curva, y parar donde se detiene | 7.3 | 38 | 13.8 |
+| **Lo mismo, aprendiendo de sus aciertos** | **7.7** | **39** | **14.4** |
+
+- **Un tope en milisegundos no conviene.** Con uno de 12 ms el regreso baja más (60 → 22 px), pero el error sube de 12.7 a 19.8 y los tirones de 21.4 a 36.5: la imagen se para y luego brinca. (Medido con `freno2.py`, donde la curva da 7.8, 35 y 15.2.)
+- **Por qué aprende:** con pulso malo y balanceo, la curva sola regresa 18.8 px contra 12.1 de la recta. Aprendiendo, 12.1.
+- Retener un paso y usar la curva: error 4.2 y regreso 20, por 7.2 ms más de latencia.
+- En la escena, frenar pasa de 37.3 % de manchas en línea recta a 21.3.
+
+## Cruzar el color primero (2026-12-31)
+Copia desechable del transporte (`cruce/color-primero.patch`), 400 frames por caso y dos rondas iguales. Todo llega bit a bit igual en los diez casos. ms desde que se manda el frame:
+
+| | Real en la 6600 | Todo listo para generar |
+|---|---|---|
+| Hoy | 4.64 | 4.64 |
+| **Color primero** | **3.79** | 5.22 |
+| Hoy, con la imagen sin interfaz | 7.44 | 7.44 |
+| **Color primero, con ella** | **3.79** | 8.02 |
+
+El real sale 0.85 ms antes, y 3.65 si cruza la imagen sin interfaz. A 138 fps sobran ~3 ms para generar sin esa imagen y ~1 con ella (calculado): ahí va justo.
+
+## Grabar frames de un juego (2026-12-31)
+`graba/`: copia del plugin que con F8 guarda 24 frames seguidos. Probada solo con `juego.exe`, en 2x y 4x, con y sin imagen sin interfaz: 24 de 24 frames, 0 errores de la capa de depuración, y `repite.exe` los abre. En un juego de verdad, no.

@@ -28,7 +28,7 @@ Falta:
 
 ## Propuesto, sin aprobar
 ### Low latency que se vea bien
-Plan del 2026-12-31 en `docs/tareas/030-low-latency/`. En la escena de prueba una pasada propia quita la estela y tarda menos que XeFG. Lo primero es probarla con frames grabados de juegos.
+Plan del 2026-12-31 en `docs/tareas/030-low-latency/`. En las escenas de prueba una pasada propia deja entre 1.1 y 6 veces menos manchas que XeFG y tarda menos. **Falta que el usuario grabe en Requiem** con la versión de `prototipos/030-low-latency/graba/`: girar, caminar, frenar de golpe y humo.
 
 ### Adaptador para generadores externos
 Planes del 2026-12-31: ANR en `docs/tareas/028-anr-fg/`, en pausa porque en la 6600 tarda 13.1 ms y XeFG 7.3, y HelixSR en `docs/tareas/029-helixsr-fg/`, de reserva. Se quedaría uno solo.

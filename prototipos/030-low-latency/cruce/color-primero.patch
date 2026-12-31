@@ -1,0 +1,105 @@
+--- a/src/adapters/d3d12_cross_adapter/frame_transport.h
++++ b/src/adapters/d3d12_cross_adapter/frame_transport.h
+@@ -24,6 +24,8 @@
+ 
+ class FrameTransport final : public Transport {
+ public:
++    bool colorFirst = false;
++    ComPtr<ID3D12Fence> colored;  // el real ya llegó, aunque falten los datos
+     // Los buffers del juego son iguales entre sí. Ellos, game e inputs tienen que vivir más que el transporte.
+     FrameTransport(GameQueue& game, std::shared_ptr<OutputFrames> frames, std::vector<ID3D12Resource*> buffers, const GameInputs& inputs,
+                    std::size_t slots);
+@@ -33,17 +35,19 @@
+     bool send(std::size_t slot, const FramePacket& packet, std::uint64_t seq) override;
+     std::uint64_t sent() const override { return completed(readyOnGame_.Get()) / kParts; }
+     std::uint64_t released() const override { return completed(frames_->received()); }
+-    void holdGameUntilSent(std::uint64_t seq) override { game_.waitFor(readyOnGame_.Get(), signalOf(seq, kParts - 1)); }
++    void holdGameUntilSent(std::uint64_t seq) override { game_.waitFor(readyOnGame_.Get(), at(seq, kParts - 1)); }
+ 
+     std::uint64_t arrived() const override { return (completed(readyOnOutput_.Get()) + kParts - 1) / kParts; }
+-    void notifyWhenArrived(std::uint64_t seq, HANDLE event) override { HR(readyOnOutput_->SetEventOnCompletion(signalOf(seq, kDepth), event)); }
++    void notifyWhenArrived(std::uint64_t seq, HANDLE event) override { HR(readyOnOutput_->SetEventOnCompletion(at(seq, 0), event)); }
+     bool receive(std::size_t slot, std::uint64_t seq, std::size_t frame, std::uint64_t value) override;
+ 
+     void drain() override;
+ 
+ private:
+     enum Part : unsigned { kDepth, kMotion, kHudless, kColor, kParts };
+-    static UINT64 signalOf(std::uint64_t seq, unsigned part) { return (seq - 1) * kParts + part + 1; }
++    static UINT64 at(std::uint64_t seq, unsigned place) { return (seq - 1) * kParts + place + 1; }
++    // El color primero: color, profundidad, vectores, sin interfaz. Hoy: profundidad, vectores, sin interfaz, color.
++    UINT64 signalOf(std::uint64_t seq, unsigned part) const { return at(seq, colorFirst ? (part == kColor ? 0 : part + 1) : part); }
+     struct Slot {
+         std::array<Commands, kParts> send, receive;
+         std::optional<FrameInputs> inputs;
+--- a/src/adapters/d3d12_cross_adapter/frame_transport.cpp
++++ b/src/adapters/d3d12_cross_adapter/frame_transport.cpp
+@@ -86,6 +86,13 @@
+     s.inputs = packet.inputs && prepareInputs(*packet.inputs) ? packet.inputs : std::nullopt;
+     if (s.inputs) s.inputs->hudless = s.inputs->hudless && prepareHudless();
+     HR(sendQueue_->Wait(game_.drawn(), seq));
++    const auto color = [&] {
++        s.send[kColor].begin();
++        s.send[kColor].list->CopyResource(color_.onGame(slot), buffers_[packet.buffer]);
++        s.send[kColor].submit(sendQueue_.Get());
++        HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kColor)));
++    };
++    if (colorFirst) color();
+     if (s.inputs) {
+         s.send[kDepth].begin();
+         copyToBuffer(s.send[kDepth].list.Get(), data_->onGame(slot), depthAt(*s.inputs), inputs_.depth(*s.inputs));
+@@ -101,19 +108,26 @@
+         s.send[kHudless].list->CopyResource(hudless_->onGame(slot), inputs_.hudless(*s.inputs));
+         s.send[kHudless].submit(sendQueue_.Get());
+     }
+-    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kHudless)));  // también sin datos: cada frame gasta todos sus valores
+-    // Entero: por regiones, la GPU que lee tarda 1.3 ms más.
+-    s.send[kColor].begin();
+-    s.send[kColor].list->CopyResource(color_.onGame(slot), buffers_[packet.buffer]);
+-    s.send[kColor].submit(sendQueue_.Get());
+-    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kColor)));
++    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kHudless)));
++    if (!colorFirst) color();
+     return s.inputs.has_value();
+ }
+ 
+ bool FrameTransport::receive(std::size_t slot, std::uint64_t seq, std::size_t frame, std::uint64_t value) {
++    if (!colored) HR(frames_->device()->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&colored)));
+     Slot& s = slots_[slot];
+     const bool withInputs = s.inputs && frames_->prepareGeneration(frame, *s.inputs);
+     const FrameImages& to = (*frames_)[frame];
++    const bool withHudless = withInputs && s.inputs->separateUi && frames_->prepareHudless();
++    const auto color = [&] {
++        s.receive[kColor].begin();
++        s.receive[kColor].list->CopyResource(to.real.Get(), color_.onOutput(slot));
++        if (withHudless && !s.inputs->hudless) s.receive[kColor].list->CopyResource(to.hudless.Get(), color_.onOutput(slot));
++        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kColor)));
++        s.receive[kColor].submit(receiveQueue_.Get());
++        HR(receiveQueue_->Signal(colored.Get(), value));
++    };
++    if (colorFirst) color();
+     if (withInputs) {
+         s.receive[kDepth].begin();
+         copyFromBuffer(s.receive[kDepth].list.Get(), to.depth.Get(), data_->onOutput(slot), depthAt(*s.inputs));
+@@ -124,20 +138,13 @@
+         HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kMotion)));
+         s.receive[kMotion].submit(receiveQueue_.Get());
+     }
+-    const bool withHudless = withInputs && s.inputs->separateUi && frames_->prepareHudless();
+     if (withHudless && s.inputs->hudless) {
+         s.receive[kHudless].begin();
+         s.receive[kHudless].list->CopyResource(to.hudless.Get(), hudless_->onOutput(slot));
+         HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kHudless)));
+         s.receive[kHudless].submit(receiveQueue_.Get());
+     }
+-    s.receive[kColor].begin();
+-    s.receive[kColor].list->CopyResource(to.real.Get(), color_.onOutput(slot));
+-    // Si en este frame faltó, el mismo color: la interfaz se mueve con la escena. Quitarla y ponerla obligaría a XeFG a
+-    // crearse otra vez.
+-    if (withHudless && !s.inputs->hudless) s.receive[kColor].list->CopyResource(to.hudless.Get(), color_.onOutput(slot));
+-    HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kColor)));
+-    s.receive[kColor].submit(receiveQueue_.Get());
++    if (!colorFirst) color();
+     HR(receiveQueue_->Signal(frames_->received(), value));
+     return withInputs;
+ }
