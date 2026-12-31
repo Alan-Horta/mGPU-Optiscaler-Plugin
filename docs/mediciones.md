@@ -875,3 +875,4 @@ Reproducido sin el juego con `juego_agility.exe` (el juego de prueba con el D3D1
 - **Arreglo:** `terceros/parches/0005`, 128 lugares, y reengancha si una tabla liberada regresa en la misma dirección. Con 40 s cambiando de tamaño cada segundo, en 6x, se usaron 67.
 - Lo de Crysis es otra cosa: sus registros no tienen ese aviso.
 - **Comprobado en Gears** por el usuario con la 0.10.3, con 16 listas y sin el aviso: 142, 86, 60, 46 y 38 fps reales de 2x a 6x. Antes: 139, 83, 39, 30 y 24.
+- **Requiem no lo tenía:** su D3D12 es 1.616 y el aviso no sale en sus registros. Con la 0.10.3 da 141, 85, 61, 48 y 40; con la 0.9.4 daba 144, 84, 60, 46 y 38.

@@ -6,9 +6,20 @@ Un plugin para [OptiScaler](https://github.com/optiscaler/OptiScaler) que corre 
 
 Lo que se busca es que el movimiento se vea fluido y parejo, más que el número de fps más alto.
 
+## 32 % más fps en Gears of War: E-Day
+
+La prueba de rendimiento del propio juego, con XeFG en 3x. La misma PC y los mismos ajustes; solo cambia la tarjeta que genera los frames.
+
+| XeFG 3x corriendo en | En pantalla | Renderizados por el juego |
+|---|---|---|
+| Solo la RTX 3080 | 135 fps | 45 fps |
+| **RTX 3080 + RX 6600, con este plugin** | **178 fps** | **59 fps** |
+
+La ganancia viene de que la RTX 3080 ya no gasta tiempo en generar frames. 3440x1440, HDR, DLSS Rendimiento, casi todo en Ultra con trazado de rayos, sin VSync ni límite de fps, una corrida de cada una. Instalado con el mismo zip que usaría cualquiera.
+
 ![La pestaña del plugin en el menú de OptiScaler](docs/imagenes/menu.png)
 
-> **Estado: experimental, todavía sin versión para descargar.** Funciona en cinco juegos, todos probados en una sola PC con un solo par de tarjetas (RTX 3080 + RX 6600). Necesita un OptiScaler con parches y, por ahora, hay que compilar los dos.
+> **Estado: experimental, todavía sin versión para descargar.** Funciona en siete juegos, todos probados en una sola PC con un solo par de tarjetas (RTX 3080 + RX 6600). Necesita un OptiScaler con parches y, por ahora, hay que compilar los dos.
 
 - [Alcance](#alcance)
 - [Límites](#límites)
@@ -78,6 +89,7 @@ Del registro del plugin. "Reales" son los que renderiza el juego.
 
 | Juego | API | Modo | fps reales | En pantalla |
 |---|---|---|---|---|
+| Gears of War: E-Day (prueba de rendimiento) | DX12 | 3x | 59 a 60 | 177 a 181 |
 | Resident Evil Requiem | DX12 | 2x | 62 a 69 | 124 a 137 |
 | | | 3x, path tracing | 37 a 39 | 113 a 118 |
 | | | 4x, límite de 138 | 34.5 | 138 |
@@ -88,17 +100,9 @@ Del registro del plugin. "Reales" son los que renderiza el juego.
 | | | 3x, límite de 138 | 46 | 138 |
 | | | 4x, límite de 138 | 34.5 | 138 |
 | Red Dead Redemption 2 (modo historia) | Vulkan | 2x, límite de 138 | 69 | 138 |
-| Gears of War: E-Day (prueba de rendimiento) | DX12 | 3x | 59 a 60 | 177 a 181 |
 | Star Wars Galactic Racer | DX12 | 2x, límite de 138 | 69 | 138 |
 
-**Contra una sola GPU,** en la prueba de rendimiento de Gears of War: E-Day, sin VSync ni límite de fps, con los mismos ajustes y una corrida de cada una:
-
-| XeFG 3x corriendo en | Fps promedio | fps reales |
-|---|---|---|
-| La misma RTX 3080 | 135 | 45 |
-| La RX 6600, con este plugin | **178** | **59** |
-
-Es 32 % más. El monitor es de 144 Hz, así que no alcanza a mostrar todos esos frames.
+**Contra una sola GPU,** Gears of War: E-Day pasó de 135 a 178 fps ([al inicio](#32--más-fps-en-gears-of-war-e-day)). El monitor es de 144 Hz, así que no alcanza a mostrar todos esos frames.
 
 ### Hasta dónde llega la RX 6600
 
@@ -106,7 +110,9 @@ Los fps reales máximos antes de perder frames generados, según el botón "Test
 
 | | 2x | 3x | 4x | 5x | 6x |
 |---|---|---|---|---|---|
-| Requiem | 146 | 85 | 61 | 47 | 38 |
+| Gears of War: E-Day | 142 | 86 | 60 | 46 | 38 |
+| Requiem | 141 a 146 | 84 a 85 | 60 a 61 | 46 a 48 | 38 a 40 |
+| Star Wars Galactic Racer | 139 | 86 | 61 | 49 | 40 |
 | Final Fantasy XVI | 146 | 84 | 60 | 46 | 38 |
 | Final Fantasy XVI, red a 1/2 | 177 | 105 | 78 | 60 | 48 |
 | GTA V Enhanced, tres corridas | 134 a 138 | 80 a 84 | 59 a 61 | 46 a 48 | 37 a 39 |
