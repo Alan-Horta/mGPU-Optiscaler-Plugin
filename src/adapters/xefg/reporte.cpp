@@ -5,8 +5,14 @@
 #include "Plugin.h"
 
 #include <mutex>
+#include <string>
 
 namespace {
+// Reset se lo ponemos nosotros cuando falta el frame anterior (setParameters), no el juego.
+std::string inOurTerms(const std::string& problem) {
+    return problem == "the game asked for a new start (DLSSG.Reset)" ? "the real frame before this one is missing: it's the first one, or that one was dropped" : problem;
+}
+
 thread_local bool repeated = false;
 std::mutex lastMutex;
 Plugin::Status last;
@@ -21,7 +27,9 @@ Plugin::Status latestReport() {
 namespace Plugin {
 void xefgReport(const Status& status);
 
-void Report(const Status& status) {
+void Report(const Status& given) {
+    Status status = given;
+    status.problem = inOurTerms(given.problem);
     repeated = !status.problem.empty();
     if (repeated) Log::Counted("info", "not generating: " + status.problem);
     {

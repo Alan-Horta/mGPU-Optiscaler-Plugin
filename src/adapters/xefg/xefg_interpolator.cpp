@@ -4,6 +4,7 @@
 
 #include "adapters/xefg/ngx_parameters.h"
 #include "adapters/xefg/reporte.h"
+#include "common/log.h"
 
 #include "FrameGenerator.h"
 #include "RealVendor.h"
@@ -24,14 +25,21 @@ int users = 0;
 // <OptiScaler>\custom\mgpu-xefg\ffx_fg\mgpu-xefg.dll -> <OptiScaler>\libxess_fg.dll, la que trae OptiScaler.
 // Junto al plugin no puede ir: OptiScaler carga la primera DLL de esa carpeta, y tomaría la de Intel.
 // Una vez cargada, XeFG::Load la encuentra. Si no está, busca la que haya cargado el juego.
-void loadFromOptiScaler() {
+// Devuelve dónde la buscó.
+std::string loadFromOptiScaler() {
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&loadFromOptiScaler), &self);
     wchar_t path[MAX_PATH]{};
-    if (!GetModuleFileNameW(self, path, MAX_PATH)) return;
+    if (!GetModuleFileNameW(self, path, MAX_PATH)) return "OptiScaler's folder";
     const std::filesystem::path plugin(path);
     const auto dll = plugin.parent_path().parent_path().parent_path().parent_path() / L"libxess_fg.dll";
-    LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    const std::u8string text = dll.u8string();
+    const std::string shown(text.begin(), text.end());
+    if (!LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH)) {
+        const DWORD error = GetLastError();
+        logLine("%s isn't there or doesn't load (error %lu); trying one the game may have loaded", shown.c_str(), error);
+    }
+    return shown;
 }
 
 // En RDNA2, dlssg-to-xefg usa ondas de 32. Con 64, la RX 6600 tarda 0.95 ms menos y la imagen sale idéntica. En las demás
@@ -45,8 +53,8 @@ void preferWideWaves(ID3D12Device* device) {
 class XefgInterpolator final : public Interpolator {
 public:
     explicit XefgInterpolator(ID3D12Device* device) {
-        loadFromOptiScaler();
-        if (!XeFG::Load()) throw HrError(HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND), "libxess_fg.dll is missing from OptiScaler's folder, or its version isn't supported");
+        const std::string expected = loadFromOptiScaler();
+        if (!XeFG::Load()) throw HrError(HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND), "no usable libxess_fg.dll. The one that comes with OptiScaler should be at " + expected);
         preferWideWaves(device);
         std::lock_guard lock(usersMutex);
         generator_ = std::make_unique<FrameGenerator>(device);
