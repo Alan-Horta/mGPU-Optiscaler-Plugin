@@ -68,7 +68,7 @@ DLSS tardó 4.49 ms en la 3080 en Requiem (4x, límite de 138). Además, le quit
 - Primero habría que medir cuánto baja generar a esa resolución y comparar la imagen.
 
 ### Otros generadores de frames
-FSR 3 y HelixSR ya están (tareas 031 y 029). **Falta:** probarlos en un juego real, con HDR de verdad y en otra segunda GPU. Con HelixSR, además, los giros rápidos y `SceneChange`. Llevar FSR 3 a 3x pediría cambiar sus shaders: la licencia lo permite, pero es trabajo nuevo.
+FSR 3 y HelixSR ya están (tareas 031 y 029). **Falta:** otros juegos además de Requiem y otra segunda GPU. Con HelixSR, además, los giros rápidos y `SceneChange`. Llevar FSR 3 a 3x pediría cambiar sus shaders: la licencia lo permite, pero es trabajo nuevo.
 
 ### Proponer los cambios a OptiScaler
 Ordenados en tres niveles, con borradores, en `docs/arreglos-optiscaler.md`. El primero es el `0008`: ya está listo, en la rama `vk-fg-depth-stencil` de `../optiscaler`. Nada se publica sin que el usuario lo pida.

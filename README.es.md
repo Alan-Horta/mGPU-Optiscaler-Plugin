@@ -72,13 +72,13 @@ Los datos cruzan una vez y no regresan; por eso el monitor tiene que ir conectad
 - **El PCIe importa.** Aquí la RX 6600 va en PCIe 4.0 x4. Uno más lento costaría más; no está medido.
 - **Los juegos de DirectX 11 y Vulkan necesitan DLSS encendido**, porque de ahí salen la profundidad y los vectores. La interfaz del juego puede ensuciarse al moverse.
 - **La profundidad de 24 bits no se admite.** En ese caso solo se muestran frames reales.
-- **FSR 3 y HelixSR todavía no se han probado en un juego real**, solo en nuestros programas de prueba.
+- **FSR 3 y HelixSR solo se han usado en Resident Evil Requiem**, en DirectX 12.
 - **HDR:** se usó HDR10 en Resident Evil Requiem, con XeFG. En Vulkan no se ha probado.
 - **Overlays y contadores** como RTSS no se han revisado en Vulkan. Puede que solo cuenten los frames reales.
 - **DLSSTweaks** (`xinput9_1_0.dll`) cerraba Red Dead Redemption 2 al usarlo junto con OptiScaler. Quítalo antes.
 - **Solo Windows.**
 
-Pendientes conocidos: un cierre al arrancar Requiem que no se ha repetido, y Crysis Remastered puede fallar al cerrarse.
+Pendientes conocidos: OptiScaler a veces se cierra al arrancar el juego, visto dos veces en Requiem con ReShade también instalado (al abrirlo de nuevo funcionó), y Crysis Remastered puede fallar al cerrarse.
 
 ## Mediciones
 
@@ -246,8 +246,8 @@ Usa **Save Settings** en OptiScaler para guardar los cambios.
 | | XeFG | FSR 3 | HelixSR |
 |---|---|---|---|
 | Multiplicadores | De 2x a 6x | Solo 2x | De 2x a 6x |
-| Lo que tarda en generar en 2x, en la RX 6600 | 7.3 ms | 4.9 ms | **2.3 ms** |
-| Lo que tarda en 4x | 15.6 ms | | **4.5 ms** |
+| Lo que tarda en generar en 2x, en la RX 6600 | 7.3 ms | 4.9 ms | **2.1 ms** |
+| Lo que tarda en 4x | 15.6 ms | | **4.3 ms** |
 | Fps reales en 2x antes de perder frames, fuera de juegos | unos 145 | unos 175 | **unos 180** |
 | Lo que se mueve | **Lo más nítido** | Nítido | Más suave: genera a la mitad de la resolución |
 | Interfaz, si el juego da una imagen sin ella | Limpia | Limpia | Limpia |

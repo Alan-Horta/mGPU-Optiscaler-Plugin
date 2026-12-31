@@ -60,9 +60,9 @@ Tareas propuestas, sin aprobar, cada una con especificación, diseño y tareas:
 - `docs/tareas/030-low-latency/`: que Low latency se vea bien. Quita 15 ms en 2x y 28 en 4x, medido; lo que falla es la imagen. Hay un prototipo que la mejora en escenas de prueba; falta con frames de un juego.
 
 ## Después. Otro generador
-`docs/tareas/031-fsr3.md`: FSR 3, solo 2x y un tercio más ligero. Agregado el 2026-12-31 a petición del usuario; **falta en un juego real**.
+`docs/tareas/031-fsr3.md`: FSR 3, solo 2x y un tercio más ligero. Agregado el 2026-12-31 a petición del usuario; usado en Requiem.
 
-`docs/tareas/029-helixsr-fg/`: HelixSR, de 2x a 6x y el más ligero, con la copia que instala cada quien. Agregado el 2026-12-31 a petición del usuario; **falta en un juego real**.
+`docs/tareas/029-helixsr-fg/`: HelixSR, de 2x a 6x y el más ligero, con la copia que instala cada quien. Agregado el 2026-12-31 a petición del usuario; usado en Requiem.
 
 En pausa: `docs/tareas/028-anr-fg/` (ANR), que en la 6600 es más lento que XeFG en 2x. Comparación en `docs/mediciones.md`.
 

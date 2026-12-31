@@ -94,7 +94,7 @@ En [Alan-Horta/OptiScaler](https://github.com/Alan-Horta/OptiScaler), desde el 2
 | `vk-custom-fg-multiplier` | `0010` | `custom-fg-hide-async` y `custom-fg-name`: lleva a Vulkan lo de las cuatro |
 | `vk-custom-fg-window` | `0009` | nada |
 | `vk-custom-fg-fps` | `0011` | `vk-custom-fg-window`: los dos son para quien presenta sin Vulkan |
-| `mgpu-xefg` | los 11 | `17fca3b`. Es el código exacto de la `OptiScaler.dll` del paquete |
+| `mgpu-xefg` | los 12 | `17fca3b`. Es el código exacto de la `OptiScaler.dll` del paquete |
 
 - **Al juntarlas,** `vk-custom-fg-fps` choca con `vk-custom-fg-multiplier` en líneas vecinas. Quien quiera todo usa `mgpu-xefg`.
 - **Release del fork:** [mgpu-xefg-20261230](https://github.com/Alan-Horta/OptiScaler/releases/tag/mgpu-xefg-20261230), preliminar. Solo lleva OptiScaler, compilado desde `mgpu-xefg` (`3c78cff`); el plugin no va, y las notas enlazan a su release.

@@ -72,13 +72,13 @@ The data crosses once and never comes back, which is why the monitor has to be c
 - **PCIe matters.** The RX 6600 here runs at PCIe 4.0 x4. A slower link would cost more; not measured.
 - **DirectX 11 and Vulkan games need DLSS turned on**, because that is where depth and motion vectors come from. The game's interface may smear when it moves.
 - **24-bit depth isn't supported.** The plugin then shows only real frames.
-- **FSR 3 and HelixSR haven't been tested in a real game yet**, only in our own test programs.
+- **FSR 3 and HelixSR have only been used in Resident Evil Requiem**, in DirectX 12.
 - **HDR:** HDR10 was used in Resident Evil Requiem, with XeFG. HDR in Vulkan hasn't been tested.
 - **Overlays and counters** such as RTSS haven't been checked in Vulkan. They may count only real frames.
 - **DLSSTweaks** (`xinput9_1_0.dll`) crashed Red Dead Redemption 2 together with OptiScaler. Remove it first.
 - **Windows only.**
 
-Known open issues: one crash at startup in Requiem that never came back, and Crysis Remastered can crash when closing.
+Known open issues: OptiScaler sometimes crashes while the game starts, seen twice in Requiem with ReShade also installed (opening the game again worked), and Crysis Remastered can crash when closing.
 
 ## Benchmarks
 
@@ -244,8 +244,8 @@ Press **Save Settings** in OptiScaler to keep your changes.
 | | XeFG | FSR 3 | HelixSR |
 |---|---|---|---|
 | Multipliers | 2x to 6x | 2x only | 2x to 6x |
-| Time to generate at 2x, on the RX 6600 | 7.3 ms | 4.9 ms | **2.3 ms** |
-| Time to generate at 4x | 15.6 ms | | **4.5 ms** |
+| Time to generate at 2x, on the RX 6600 | 7.3 ms | 4.9 ms | **2.1 ms** |
+| Time to generate at 4x | 15.6 ms | | **4.3 ms** |
 | Real fps at 2x before losing frames, outside games | about 145 | about 175 | **about 180** |
 | Moving things | **Sharpest** | Sharp | Softer: it generates at half resolution |
 | Interface, if the game gives an image without it | Clean | Clean | Clean |

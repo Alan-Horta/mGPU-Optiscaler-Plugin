@@ -1161,3 +1161,16 @@ Lo notó el usuario en Requiem. El límite de OptiScaler es de fps en pantalla y
 | HelixSR en 6x, con el parche | 20.1 | 118.3 |
 
 Sin el parche, el menú del plugin pide poner OptiScaler en 2x. No probado: cambiar de generador en marcha con el límite puesto, ni en Requiem.
+
+### FSR 3 y HelixSR en Requiem (2026-12-31)
+Probado por el usuario, DirectX 12 con HDR, datos de 2024x848, unos 5 minutos en la primera sesión. Del registro, con la prueba de límite del menú:
+
+| | 2x, por frame real | 6x |
+|---|---|---|
+| XeFG | 6.54 ms, 141 fps reales | 23.53 ms, 39 |
+| FSR 3 | 5.09 ms, 181 | no hay |
+| HelixSR | 1.93 ms, 477 | 7.43 ms, 124 |
+
+- HelixSR en 6x: 56 reales, 337 en pantalla (el monitor es de 144 Hz), 0 descartados, desviación de 0.18 ms.
+- Con el parche 0012 y el límite en 138, cambiar de generador en marcha cambia solo entre 2x y 6x. El usuario confirmó que ya funciona.
+- Antes de esa sesión el juego se cerró al arrancar, sin el plugin cargado: ver `arreglos-optiscaler.md`.

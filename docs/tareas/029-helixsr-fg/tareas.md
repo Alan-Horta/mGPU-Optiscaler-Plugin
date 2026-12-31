@@ -1,6 +1,6 @@
 # Tarea 029: HelixSR FG. Tareas
 
-**Estado:** T1 a T5 hechas el 2026-12-31, pedidas por el usuario. **Falta T6: un juego real.**
+**Estado:** hecha el 2026-12-31, pedida por el usuario y usada por él en Requiem. Faltan otros juegos y `SceneChange`.
 
 | | Tarea | Depende de | Quién |
 |---|---|---|---|

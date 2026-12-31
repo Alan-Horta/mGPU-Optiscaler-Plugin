@@ -32,6 +32,11 @@ mgpu-xefg tab says whether it's generating and, if not, why.
 
 Turn on VSync and limit the fps a little below your monitor: 138 for 144 Hz.
 
+GENERATORS
+The mgpu-xefg tab lets you pick what makes the frames: XeFG (the default), FSR 3 (2x
+only, lighter) or HelixSR (the lightest, up to 6x). HelixSR isn't included: the page at
+the top explains how to add it.
+
 UNINSTALL
 Run Remove_OptiScaler.bat and delete what's left of the OptiScaler folder. If you
 already had OptiScaler, delete OptiScaler\custom\mgpu-xefg and put your backups back.
