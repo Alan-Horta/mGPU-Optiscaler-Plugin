@@ -107,6 +107,13 @@ target_link_libraries(juego_dx11 PRIVATE d3d11 dxgi dxguid user32)
 add_executable(juego_vulkan pruebas/juego_vulkan.cpp common/errors.cpp adapters/vulkan/vulkan_device.cpp)
 target_include_directories(juego_vulkan SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk" "${FFX}" "${FAKE}/third_party/Vulkan-Headers/include")
 target_link_libraries(juego_vulkan PRIVATE d3d12 dxgi dxguid user32)
+# Para buscar por qué se cierra un juego.
+add_library(diagnostico_cierre MODULE pruebas/diagnostico_cierre.cpp)
+set_target_properties(diagnostico_cierre PROPERTIES SUFFIX .asi CXX_STANDARD 20 MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_compile_options(diagnostico_cierre PRIVATE /utf-8)
+target_include_directories(diagnostico_cierre SYSTEM PRIVATE "${OPTI}/OptiScaler/include")
+target_link_directories(diagnostico_cierre PRIVATE "${OPTI}/OptiScaler/library/detours")
+target_link_libraries(diagnostico_cierre PRIVATE detours dxguid d3d12)
 # Cuándo llega a la pantalla cada frame de juego.exe --latencia.
 add_executable(lector_pantalla pruebas/lector_pantalla.cpp)
 target_link_libraries(lector_pantalla PRIVATE d3d11 dxgi user32)

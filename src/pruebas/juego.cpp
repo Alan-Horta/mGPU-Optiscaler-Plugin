@@ -622,6 +622,10 @@ private:
         view.Format = o_.tenBits ? desc.Format : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
         view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2D;
         const auto rtv = heap_->GetCPUDescriptorHandleForHeapStart();
+        // Y como otros: formato "el del buffer", que una swapchain normal admite.
+        D3D12_RENDER_TARGET_VIEW_DESC same = view;
+        same.Format = DXGI_FORMAT_UNKNOWN;
+        device_->CreateRenderTargetView(target.Get(), &same, rtv);
         device_->CreateRenderTargetView(target.Get(), &view, rtv);
 
         const UINT slot = drawn_++ % kInFlight;

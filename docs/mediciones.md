@@ -889,4 +889,9 @@ Reproducido sin el juego con `juego_agility.exe` (el juego de prueba con el D3D1
 | Frames renderizados | 6011, unos 43.6 reales por segundo |
 | VRAM | 8092 de 9493 MB |
 
-**Con la 0.10.3 no arranca:** se cierra 0.1 s después de crear la salida, dos de dos, sin error en Windows. Sospecha sin comprobar: `dlssg_to_xefg_loader.asi`, de otro mod, que mete otro XeFG en el proceso. Se desactivó para probar.
+**Con la 0.10.3 no arranca:** se cierra 0.1 s después de crear la salida, dos de dos, sin error en Windows. El juego muestra `DX12 Error 0x887A0005`. Quitar `dlssg_to_xefg_loader.asi` y la otra carpeta de `custom`, de otro mod, no cambió nada.
+
+**Causa reproducida con el juego de prueba (0.10.4):** los buffers del juego se creaban con una lista de formatos permitidos, para admitir vistas sRGB. Con esa lista, una vista de formato `DXGI_FORMAT_UNKNOWN` ("el del buffer") hace perder la GPU. Una swapchain normal la admite. Sin la lista, las vistas de lectura y de dibujo aceptan lo mismo que las de una swapchain normal en RGBA8 y BGRA8, sRGB incluido, en la RTX 3080 y la RX 6600, con el D3D12 del sistema y con el 1.619.
+
+- El juego de prueba ahora crea también esa vista: con la 0.10.3 falla con `0x887A0005`; con la 0.10.4 corre a 60 fps, en 8 y 10 bits, con 0 errores de la capa de depuración.
+- **Falta confirmar en Black Flag** que era esto lo que lo cerraba: del juego solo consta el mismo código de error en el mismo momento.
