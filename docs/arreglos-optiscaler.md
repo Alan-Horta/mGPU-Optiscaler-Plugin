@@ -2,7 +2,7 @@
 
 Cambios propios a OptiScaler, aparte del plugin. Están en `../optiscaler`, rama `dos-gpus`, sobre 17fca3b. Los parches van en `parches/optiscaler/`. GPL-3.0, como OptiScaler; lo que toca `plugin_sdk` va con su licencia, MIT.
 
-**Ninguno está publicado.** Se proponen por separado y solo cuando el usuario lo pida.
+**Los 11 están en su fork, cada uno en su rama, sin ningún PR** ([las ramas](#ramas-del-fork)). Se proponen por separado y solo cuando el usuario lo pida.
 
 ## En corto
 - Son 11 cambios: unas 400 líneas nuevas y 50 modificadas o quitadas, casi todas detrás de una condición.
@@ -76,6 +76,27 @@ OptiScaler tuvo un cierre con hilos del cargador que no tienen TLS ([PR 1390](ht
 
 El segundo ya fallaba en el original, en `Util::ExePath()`, antes de llegar a lo nuestro. El `0002` no agrega ese fallo. Si un día lo arreglan, habrá que cuidar también esta lectura.
 
+## Ramas del fork
+En [Alan-Horta/OptiScaler](https://github.com/Alan-Horta/OptiScaler), desde el 2026-12-30. Salen de `master` en `248994c`, salvo la completa. Cada una compila por separado.
+
+| Rama | Parche | Va encima de |
+|---|---|---|
+| `vk-fg-depth-stencil` | `0008` | nada |
+| `dxgi-skip-per-thread` | `0002` | nada |
+| `overlay-dxgi-factory` | `0003` | nada |
+| `fg-second-gpu-device` | `0001` | nada |
+| `custom-fg-name` | `0004` | nada |
+| `custom-fg-multiplier` | `0005` | nada |
+| `custom-fg-unused-flags` | `0006` | `custom-fg-multiplier`: agrega su código en el mismo bloque |
+| `custom-fg-hide-async` | `0007` | `custom-fg-unused-flags`: usa su dato |
+| `vk-custom-fg-multiplier` | `0010` | `custom-fg-hide-async` y `custom-fg-name`: lleva a Vulkan lo de las cuatro |
+| `vk-custom-fg-window` | `0009` | nada |
+| `vk-custom-fg-fps` | `0011` | `vk-custom-fg-window`: los dos son para quien presenta sin Vulkan |
+| `mgpu-xefg` | los 11 | `17fca3b`. Es el código exacto de la `OptiScaler.dll` del paquete |
+
+- **Al juntarlas,** `vk-custom-fg-fps` choca con `vk-custom-fg-multiplier` en líneas vecinas. Quien quiera todo usa `mgpu-xefg`.
+- **De las ramas sueltas solo se comprobó que compilan.** Lo probado en juegos es el conjunto.
+
 ## Cómo se solicitarían
 
 ### Cómo trabajan ellos
@@ -88,7 +109,7 @@ Leído en su repositorio el 2026-12-30.
 
 ### Orden
 
-**En pausa desde el 2026-12-30, por decisión del usuario:** no se manda ningún PR hasta publicar el plugin y ver si a otros les sirve. La rama del `0008` ya está en su fork (`Alan-Horta/OptiScaler`, `vk-fg-depth-stencil`), sin PR. Al retomarlo, volver a comprobar que entre limpia en `master`.
+**En pausa desde el 2026-12-30, por decisión del usuario:** no se manda ningún PR hasta publicar el plugin y ver si a otros les sirve. Las ramas ya están en su fork, sin PR. Al retomarlo, volver a comprobar que entre limpia en `master`.
 
 | Paso | Qué | Forma | Antes de mandarlo |
 |---|---|---|---|
