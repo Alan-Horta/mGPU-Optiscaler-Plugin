@@ -20,10 +20,10 @@ Lo que está hablado y todavía no es una tarea. Al empezarlo, pasa a `docs/tare
 ## Para publicarlo
 Hecho el 2026-12-30: `README.md` en inglés y `README.es.md` en español. Los pasos para compilar se probaron desde una copia limpia, y los 11 parches entran en el OptiScaler original con `git am` y dan la rama `dos-gpus`. No hay correos personales, rutas de usuario ni DLL ajenas en el repositorio.
 
-Falta, por decisión del usuario:
-- **Dónde y con qué nombre** se sube.
-- **Qué hacer con OptiScaler:** publicar un fork, proponerles los parches, o las dos. El fork hace falta de todos modos: lo de dos tarjetas no parece que lo acepten.
-- **Descargas.** Si se publican compilados, tienen que llevar las licencias (GPL-3.0 y los avisos de FidelityFX, Vulkan-Headers y dxil-spirv), el código exacto y ninguna DLL de Intel que no permita su licencia.
+**Publicado el 2026-12-30:** este repo y la [0.10.4](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/releases/tag/v0.10.4), y OptiScaler con los parches en [un fork](https://github.com/Alan-Horta/OptiScaler).
+
+Falta:
+- **Proponerle los parches a OptiScaler:** en pausa, por decisión del usuario.
 - **Mensajes en español:** el registro, los scripts de `paquete/` y sus parámetros. El menú ya está en inglés.
 
 ## Propuesto, sin aprobar
