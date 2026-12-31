@@ -28,9 +28,9 @@ Falta:
 
 ## Propuesto, sin aprobar
 ### Adaptador para generadores externos
-Planes del 2026-12-31, sin aprobar: ANR en `docs/tareas/028-anr-fg/`, detenido por la licencia, y HelixSR en `docs/tareas/029-helixsr-fg/`, de reserva. Se quedaría uno solo.
+Planes del 2026-12-31: ANR en `docs/tareas/028-anr-fg/`, en pausa porque en la 6600 tarda 13.1 ms y XeFG 7.3, y HelixSR en `docs/tareas/029-helixsr-fg/`, de reserva. Se quedaría uno solo.
 
-HelixSR se presenta como `nvngx_dlssg.dll`; ANR también, aunque desde la 0.2.0 trae su propio SDK. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. Primero hay que probar si esas DLL aceptan una GPU que no es la del juego. Análisis en `docs/analisis/helixsr.md`.
+HelixSR se presenta como `nvngx_dlssg.dll`; ANR también, aunque desde la 0.2.0 trae su propio SDK. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. ANR sí acepta una GPU que no es la del juego (probado); de HelixSR no se sabe. Análisis en `docs/analisis/helixsr.md`.
 
 ### Reflex para juegos que no lo traen
 Que OptiScaler llame a Reflex por su cuenta después de cada Present cuando el juego no lo hace. Serviría cuando los fps suben y bajan y no hay un límite fijo que alcance. Fuera del juego, sin límite: 72.5 → 51.3 ms en 2x; un límite bien puesto da 41.1. Antes de escribirlo hay que medir en Crysis, y arreglar que en DX11 Reflex se reinicia cientos de veces.

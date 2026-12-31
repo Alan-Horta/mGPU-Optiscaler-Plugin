@@ -935,3 +935,30 @@ Juego de prueba en DX12 por OptiScaler (`3c78cff`), 1280x720, 2x, 8 ms de CPU po
 - **Registro del plugin:** 0.018 ms por línea, 0.135 la más lenta de 2000. En marcha escribe un resumen cada 10 s.
 - **Aparte:** en una tanda anterior, de 5 s, una corrida de nivel 2 dio 71.9 fps mientras se compilaba otra cosa. No se repitió en las otras cinco.
 - **Sin medir en un juego real:** ahí OptiScaler puede escribir más. El registro normal de Black Flag llegó a 152 MB.
+
+## ANR FG 0.2.0 fuera del juego (2026-12-31)
+RX 6600, 3440x1440, 10 bits, datos de 1720x720. SDK de su página, SHA-256 comprobado y DLL firmada. Misma escena, cola y cronómetro que `prueba_generador`; el programa queda fuera del repositorio porque ANR no tiene licencia. Medianas de 100 frames; XeFG, en la misma sesión.
+
+| Última imagen lista | ANR de fábrica | ANR sin sus extras | XeFG |
+|---|---|---|---|
+| 2x | 19.8 ms | **13.1** | **7.3** |
+| 3x | 28.2 | 20.1 | 11.5 |
+| 4x | 36.6 | 27.0 | 15.6 |
+| 6x | 53.6 | 40.9 | 23.9 |
+
+"Sin sus extras": sin detectar sola la interfaz, sin el filtro de pantalla y sin su medidor de tiempos. No se midió cuánto pesa cada uno.
+
+| Escena de prueba | ANR | XeFG |
+|---|---|---|
+| 2x | 51.4 dB | 41.8 |
+| 2x, movimiento rápido | 47.4 | 41.6 |
+| 4x | 49.5 | 41.0 |
+| 6x | 46.4 | 41.0 |
+
+- **Es una escena sintética, con vectores perfectos.** No dice cómo se ve en un juego. La interfaz fija no se probó.
+- **Camino:** `portable`, por Vulkan. Su tabla prefiere `portable-dp4a` en RDNA2, pero el SDK no lo trae ("no program installed"). `packed` tarda 21.7 ms en 2x y `coopmat` 29.0, los dos con los extras.
+- **Directo por DirectX 12 (`d3d12-packed`):** 11.9 ms en 2x y 25.6 en 4x, pero la imagen sale mal: 6.2 dB, en 8 y en 10 bits. No cuenta. No se sabe si falla ANR o cómo lo llama la prueba.
+- **Imagen lista con nuestro fence:** 108 de 108 idénticas a como quedaron 60 ms después, en 2x, 4x y 6x. Acepta la cola de cómputo y una lista por imagen.
+- **Enganches:** con ANR en la 6600, `ExecuteCommandLists`, `ResourceBarrier` y `Close` de la 3080 también pasan por `anr.dll`, y siguen así después de cerrarlo. Enviar una lista vacía pasa de 0.1 a 0.6 µs. No hubo fallos.
+- **Arranque:** 8 a 18 s. Su modelo ocupa 244 MB, más 255 a 472 de copias.
+- **Sin probar:** la 3080 dibujando mientras ANR genera, HDR, y crear y cerrar muchas veces.

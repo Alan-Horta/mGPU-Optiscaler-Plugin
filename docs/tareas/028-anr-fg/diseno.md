@@ -27,6 +27,8 @@ El cruce, el ritmo y la salida no cambian. Un generador solo recibe imágenes en
 | Si la imagen es HDR | `is_hdr` y `transfer` | **Falta de nuestro lado:** hoy el generador no recibe el espacio de color, y 10 bits puede ser SDR o HDR10 |
 
 ## Lo delicado: cuándo termina (regla 5)
+**Resultado de T1: es el caso B.** Las barreras al final de la misma lista también funcionaron, porque ANR parte la lista en su llamada: no hizo falta otra.
+
 Hoy el plugin envía la lista y enseguida pone la señal `ready` en la misma cola. Eso basta porque XeFG hace todo dentro de la lista.
 
 ANR puede no hacerlo. Su tabla prefiere Vulkan en las tarjetas RDNA2, y OptiScaler describe así la versión anterior (`Nvngx_Custom.cpp`): se engancha al envío de listas, ejecuta la nuestra, luego lo suyo en Vulkan y al final copia el resultado.
@@ -50,9 +52,9 @@ ANR puede no hacerlo. Su tabla prefiere Vulkan en las tarjetas RDNA2, y OptiScal
 En B, además, "Test FG limit" mediría mal: sus marcas de tiempo van dentro de la lista. Habría que medir con el fence.
 
 ## Los enganches
-La versión anterior dejaba tres enganches de DirectX 12 en todo el proceso, incluso después de cerrarla, y tiraba programas ajenos (issue 112). Lo cerraron el 30 de diciembre diciendo que sale arreglado en la siguiente versión. **No se sabe si la 0.2.0, publicada ese mismo día, ya lo trae.**
+La versión anterior dejaba tres enganches de DirectX 12 en todo el proceso, incluso después de cerrarla, y tiraba programas ajenos (issue 112). Lo cerraron el 30 de diciembre diciendo que sale arreglado en la siguiente versión. **La 0.2.0 todavía los deja** (comprobado el 2026-12-31).
 
-A nosotros nos afecta más: las dos tarjetas comparten proceso, así que podrían pasar por ahí también las listas del juego en la 3080 (supuesto). R6 existe por esto.
+A nosotros nos afecta más: las dos tarjetas comparten proceso, y las listas de la 3080 también pasan por ahí (comprobado). No hubo fallos. R6 existe por esto.
 
 ## Piezas
 

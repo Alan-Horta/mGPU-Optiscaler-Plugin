@@ -1,8 +1,6 @@
 # Tarea 028: ANR FG. Tareas
 
-**Estado:** propuesta. Nada empezado.
-
-T1 es una prueba chica y puede cancelar todo. T2 en adelante espera a T0 y T1.
+**Estado:** T1 hecha el 2026-12-31. **No pasa por velocidad:** 13.1 ms en 2x y se pedían 6. T2 en adelante, en pausa.
 
 | | Tarea | Depende de | Quién |
 |---|---|---|---|
@@ -20,10 +18,10 @@ Su README da un contacto para integrar el SDK. Al 31 de diciembre no hay licenci
 - [ ] Preguntar, en un solo mensaje:
   1. Qué licencia tendrá el SDK, y si se puede cargar desde un plugin GPL-3.0 que no lo incluye y donde cada usuario baja su copia.
   2. Si se pueden incluir sus headers en un repositorio público.
-  3. Si acepta un dispositivo de una GPU que no es la del juego.
-  4. En RDNA2, cuándo queda lista la imagen: al terminar la lista, o después. Si es después, qué fence esperar.
-  5. Si acepta listas de cómputo, y una lista por imagen generada.
-  6. Si la 0.2.0 ya quita sus enganches al cerrar.
+  3. Si el SDK traerá el camino `portable-dp4a` para RDNA2, que hoy falta.
+  4. Si se pueden quitar los enganches al cerrar.
+
+  Lo de la segunda GPU, el fence y las listas de cómputo ya lo contestó T1.
 - [ ] Guardar la respuesta en `docs/analisis/anr.md`.
 
 **Hecha cuando** hay licencia publicada o un sí por escrito. Con un no, se cierra la tarea.
@@ -33,14 +31,15 @@ Se podría hacer antes de la respuesta: es probar en esta PC lo que ellos public
 
 El código de prueba que use sus headers se queda fuera del repositorio hasta tener licencia.
 
-- [ ] Comprobar el SHA-256 contra el que publican.
-- [ ] Crear el generador con el dispositivo de la 6600. Anotar qué camino elige.
-- [ ] Lista de cómputo, y una lista por imagen. Si no, ver qué acepta.
-- [ ] Cuándo queda lista la imagen: leerla justo al llegar el fence, en 1000 frames. Dice si es el caso A, B o C del diseño.
+- [x] Comprobar el SHA-256 contra el que publican.
+- [x] Crear el generador con el dispositivo de la 6600. Elige `portable`, por Vulkan.
+- [x] Lista de cómputo, y una lista por imagen: las acepta.
+- [x] Cuándo queda lista la imagen: caso B, con nuestro fence. Se leyeron 108 imágenes, no 1000.
 - [ ] Borrar nuestras imágenes al terminar cada frame, para ver si vuelve a leer las viejas.
-- [ ] Tiempos en 2x, 3x, 4x y 6x, y memoria que ocupa en la 6600. Con su camino de fábrica y forzando DirectX 12.
-- [ ] Calidad con la escena de `prueba_generador`, junto a XeFG.
-- [ ] Con la 3080 trabajando a la vez: si pasa algo por sus enganches, y si los quita al cerrar.
+- [x] Tiempos y memoria, con cuatro caminos. El directo por DirectX 12 da una imagen mala.
+- [x] Calidad con la escena de `prueba_generador`, junto a XeFG. Sin la interfaz fija.
+- [x] Enganches: alcanzan a la 3080 y no los quita al cerrar.
+- [ ] La 3080 dibujando mientras ANR genera.
 
 **Se sigue** si se cumplen R2, R3, R4 y R5. Si falla R3 o R4 por poco, decide el usuario con los números y las imágenes.
 

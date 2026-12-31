@@ -16,15 +16,15 @@ Lo mismo que con ANR: un generador más ligero que XeFG, a elección de cada qui
 | Actividad | 0.2.0 el 30 de diciembre | 3.4.1 el 17 de noviembre; nada después |
 | Dónde lo prueba su autor | Varias marcas, Windows y Linux | Una BC-250 con Linux |
 | En una tarjeta como la 6600 con Windows | La 6600 está en su tabla | Un usuario lo tiene andando en 2x en una RX 6650 XT, en Cyberpunk (issue 232) |
-| Generar 2x a 3440x1440 | ~5.5 ms, calculado para la 6600 | ~5 ms, calculado para la BC-250 |
+| Generar 2x a 3440x1440 | **13.1 ms, medido en la 6600** | ~5 ms, calculado para la BC-250 |
 | Descarga | 60 MB, el SDK | 295 MB, el paquete completo |
 
-**HelixSR gana en licencia; ANR, en cómo se integra y en que sigue activo.** En velocidad e imagen no hay datos para elegir. Mantener los dos sería el doble de pruebas para casi lo mismo, así que se queda uno. Por eso esta tarea espera.
+**HelixSR gana en licencia; ANR, en cómo se integra y en que sigue activo.** De HelixSR no hay medidas propias. El cálculo que falló con ANR es del mismo tipo que el de HelixSR, así que tampoco es de fiar. Mantener los dos sería el doble de pruebas para casi lo mismo, así que se queda uno. Por eso esta tarea espera.
 
 ## Cuándo se activa
 - Apex contesta que no, o sus condiciones chocan con la GPL-3.0.
 - ANR no funciona en una segunda GPU, o no hay forma de saber cuándo termina.
-- ANR resulta más lento o se ve peor que XeFG en la 6600.
+- ANR resulta más lento o se ve peor que XeFG en la 6600. **Se cumplió el 2026-12-31:** tarda casi el doble. Lo decide el usuario: activar esta o esperar el camino que le falta a ANR.
 
 Si ANR pasa, esta tarea se cierra sin hacerse.
 
