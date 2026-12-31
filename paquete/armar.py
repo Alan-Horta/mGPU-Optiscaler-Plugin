@@ -73,5 +73,5 @@ with zipfile.ZipFile(zip_final, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z
         z.write(origen, f"{nombre}/{destino}")
     z.writestr(f"{nombre}/SOURCES.txt", fuentes.replace("\n", "\r\n"))
 suma = hashlib.sha256(zip_final.read_bytes()).hexdigest()
-(salida / f"{nombre}.zip.sha256").write_text(f"{suma}  {zip_final.name}\n")
+(salida / f"{nombre}.zip.sha256").write_text(f"{suma}  {zip_final.name}\n", newline="\n")
 print(zip_final, f"{zip_final.stat().st_size / 1e6:.1f} MB", suma)
