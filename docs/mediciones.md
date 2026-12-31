@@ -874,4 +874,4 @@ Reproducido sin el juego con `juego_agility.exe` (el juego de prueba con el D3D1
 
 - **Arreglo:** `terceros/parches/0005`, 128 lugares, y reengancha si una tabla liberada regresa en la misma dirección. Con 40 s cambiando de tamaño cada segundo, en 6x, se usaron 67.
 - Lo de Crysis es otra cosa: sus registros no tienen ese aviso.
-- **Falta** repetirlo en Gears.
+- **Comprobado en Gears** por el usuario con la 0.10.3, con 16 listas y sin el aviso: 142, 86, 60, 46 y 38 fps reales de 2x a 6x. Antes: 139, 83, 39, 30 y 24.
