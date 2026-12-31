@@ -49,21 +49,5 @@ Con PCIe más lento que el 4.0 x4 actual, el cruce pesaría más. Sin medir.
 ## Medirlo en el juego
 El botón "Test FG limit" de la pestaña mide 2x y 3x con el juego corriendo y sugiere a cuánto limitar. Topes sin perder frames, medidos con `juego.exe` y tramos de 10 s ya en marcha: **125 fps reales en 2x y 82 en 3x**. En Requiem dio 127 y 77; en GTA V Enhanced, 134 a 138 y 80 a 84. Con versiones posteriores Requiem dio 146: no era el tamaño de los datos. La prueba solo mide generar, no el cruce.
 
-## Contra Lossless Scaling
-| RX 6600 en PCIe 4.0 x4, 3440x1440, 2x | fps en pantalla | ms por generado | Origen |
-|---|---|---|---|
-| Este plugin, XeFG, 10 bits | ~250 | 7.4 a 8.2 | medido, 3080 casi sin carga |
-| LSFG 3.x, SDR | ~262 | 7.6 | interpolado de datos medidos por usuarios |
-| LSFG 4.x, SDR | ~206 | 9.7 | interpolado de datos que la hoja marca como estimados |
-| LSFG 3.x, HDR | ~175 a 210 | 9.5 a 11.4 | lo anterior con +25 a 50 % |
-| LSFG 4.x, HDR | ~137 a 165 | 12.1 a 14.6 | lo anterior con +25 a 50 % |
-
-Fuente: hoja comunitaria "Secondary GPU" que pasó el usuario, pestañas LSFG 4.x y 3.x, fila 30 y nota B6, leída el 2026-12-29. Flow scale 100 %.
-
-- **Cómo se aproximó a ultrawide:** la hoja da 340 fps a 1440p y 164 a 4K en LSFG 3.x. Son 5.88 y 12.20 ms por generado; con 4.95 megapixeles, 7.62 ms. Es una interpolación, no una medición.
-- **HDR:** la hoja dice que cuesta entre 25 y 50 % más en el peor caso. Se supone que es de 16 bits. El nuestro es de 10 bits y pesa igual que SDR; XeFG tarda lo mismo en 8 y en 10.
-- **No es la misma tarea:** se supone que LSFG usa solo la imagen. Nosotros cruzamos también profundidad y vectores. Números parecidos no dicen nada de la calidad.
-- Nuestro número son frames presentados, y a 254 ya se pierden algunos; limpio es ~237.
-
 ## Aviso en el menú
 Sale "Can't keep up" cuando se pierde más del 3 % de los frames durante 3 segundos seguidos, y sugiere un límite de fps: lo que sí sale, menos 5 %, en múltiplos de 5. Se quita tras 3 segundos sin perder. También sale si lo que frena es el VSync. Queda en `mgpu-xefg.log`.

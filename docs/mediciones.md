@@ -1115,20 +1115,18 @@ Frames perdidos en 10 s, sin contar el arranque.
 
 En la escena difícil quedan parejos. Lo que más los separa es la interfaz cuando el juego no da la imagen sin ella: solo XeFG la aguanta.
 
-## HelixSR, XeFG y Lossless Scaling (2026-12-31)
-Lossless Scaling 3.3, flow scale 100, escalado apagado, RX 6600 elegida a mano, "Sync mode" en DEFAULT. Juego en la RTX 3080, 3440x1440, SDR, 2x. Programas en `prueba-lossless/`, fuera del repositorio.
+## Imagen y latencia de HelixSR, FSR 3 y XeFG (2026-12-31)
+Juego en la RTX 3080, RX 6600 generando, 3440x1440, SDR, 2x.
 
-**Imagen.** Escena difícil de `prueba-helix/`, dB contra la imagen exacta; entre paréntesis, bloques con error visible. XeFG y HelixSR se leen directo del generador (datos de 1720x720); LSFG, de la pantalla, donde un frame real mide de 48 a 53 dB. De 4 a 7 imágenes por caso en LSFG, 2 en los otros.
+**Imagen.** Escena difícil, dB contra la imagen exacta; entre paréntesis, bloques con error visible. Se lee directo del generador, con datos de 1720x720. 2 imágenes por caso.
 
-| | XeFG | HelixSR | LSFG 4 | LSFG 3 |
-|---|---|---|---|---|
-| Girar | 31.5 (5.1 %) | 31.0 (5.6) | 30.1 (5.4) | 24.7 (18.7) |
-| De lado | 33.2 (3.2) | 31.3 (5.6) | 26.1 (10.4) | 27.8 (8.5) |
-| Caminar | 33.1 (2.2) | 30.7 (4.8) | 25.9 (8.4) | 26.9 (8.9) |
-| Personaje, caminar | 30.5 | 27.5 | 12.7 | 16.6 |
-| Letras, girando, sin imagen sin interfaz | 27.6 | 10.1 | 33.2 | 35.8 |
-
-Con flow scale 75, LSFG 4 queda a menos de 0.6 dB en girar y caminar. En esa corrida la GPU estaba en automático, que también usó la 6600.
+| | XeFG | HelixSR |
+|---|---|---|
+| Girar | 31.5 (5.1 %) | 31.0 (5.6) |
+| De lado | 33.2 (3.2) | 31.3 (5.6) |
+| Caminar | 33.1 (2.2) | 30.7 (4.8) |
+| Personaje, caminar | 30.5 | 27.5 |
+| Letras, girando, sin imagen sin interfaz | 27.6 | 10.1 |
 
 **Latencia.** `juego.exe --latencia` y `lector_pantalla.exe`, 60 fps, 8 ms de GPU: del inicio del frame al real en pantalla, mediana y p95.
 
@@ -1138,17 +1136,10 @@ Con flow scale 75, LSFG 4 queda a menos de 0.6 dB en girar y caminar. En esa cor
 | HelixSR | 23.6 / 23.7 |
 | FSR 3 | 27.1 / 27.1 |
 | XeFG | 29.2 / 30.4 |
-| LSFG 3, cola 0 | 35.9 y 37.4 / 51 y 46 |
-| LSFG 4, cola 0 | 37.2, 38.1 y 38.1 / 46 |
-| LSFG 3, cola 1 / cola 2 | 46.0 / 62.3 |
-| LSFG 4, cola 1 | 62.3, 56.1 y 45.6 |
-| LSFG 4, cola 2 | 45.6, 62.3 y 69.3 |
-| LSFG 4 en la 3080, cola 0 / cola 2 | 67.3 / 98.4 (una corrida) |
 
 - `--datos` cambia el tamaño de los datos cada segundo y reinicia HelixSR; para esto se agregó `--fijo`.
-- LSFG 4 varía mucho entre corridas con cola 1 y 2; no se sabe por qué.
 - El lector ocupa algo de la 6600, igual para todos.
-- **No medido:** un juego real, HDR, 3x o más, Vsync, y el límite de fps de LSFG en esta 6600.
+- **No medido:** un juego real, HDR, 3x o más, y Vsync.
 
 ### FSR 3 con OptiScaler en 6x: el límite frenaba de más (2026-12-31)
 Lo notó el usuario en Requiem. El límite de OptiScaler es de fps en pantalla y se divide entre las imágenes por frame; con 6x elegido y FSR 3, que solo hace 2x, dividía entre 6. `juego.exe` por OptiScaler, límite de 120, 11 s, una corrida por caso:
