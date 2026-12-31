@@ -95,6 +95,7 @@ En [Alan-Horta/OptiScaler](https://github.com/Alan-Horta/OptiScaler), desde el 2
 | `mgpu-xefg` | los 11 | `17fca3b`. Es el código exacto de la `OptiScaler.dll` del paquete |
 
 - **Al juntarlas,** `vk-custom-fg-fps` choca con `vk-custom-fg-multiplier` en líneas vecinas. Quien quiera todo usa `mgpu-xefg`.
+- **Release del fork:** [mgpu-xefg-20261230](https://github.com/Alan-Horta/OptiScaler/releases/tag/mgpu-xefg-20261230), preliminar. Solo lleva OptiScaler, compilado desde `mgpu-xefg` (`3c78cff`); el plugin no va. Al publicar el plugin, cambiar sus notas, que dicen que aún no está publicado.
 - **De las ramas sueltas solo se comprobó que compilan.** Lo probado en juegos es el conjunto.
 
 ## Cómo se solicitarían
