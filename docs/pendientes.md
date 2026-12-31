@@ -31,9 +31,12 @@ Falta:
 Plan del 2026-12-31 en `docs/tareas/030-low-latency/`. En las escenas de prueba una pasada propia deja entre 1.1 y 6 veces menos manchas que XeFG y tarda menos. **Falta que el usuario grabe en Requiem** con la versión de `prototipos/030-low-latency/graba/`: girar, caminar, frenar de golpe y humo.
 
 ### Adaptador para generadores externos
-Planes del 2026-12-31: ANR en `docs/tareas/028-anr-fg/`, en pausa porque en la 6600 tarda 13.1 ms y XeFG 7.3, y HelixSR en `docs/tareas/029-helixsr-fg/`, de reserva. Se quedaría uno solo.
+Planes: ANR en `docs/tareas/028-anr-fg/`, en pausa porque en la 6600 su mejor versión tarda 8.6 ms y XeFG 7.3, y HelixSR en `docs/tareas/029-helixsr-fg/`. **HelixSR es el que más subiría el límite:** 2.3 ms en 2x y 4.5 en 4x, medido. En contra, cerrado, sin firmar, genera a media resolución y se detiene ~54 ms en cada cambio de resolución dinámica.
 
-HelixSR se presenta como `nvngx_dlssg.dll`; ANR también, aunque desde la 0.2.0 trae su propio SDK. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. ANR sí acepta una GPU que no es la del juego (probado); de HelixSR no se sabe. Análisis en `docs/analisis/helixsr.md`.
+HelixSR se presenta como `nvngx_dlssg.dll`; ANR también, aunque desde la 0.2.0 trae su propio SDK. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. Los dos aceptan una GPU que no es la del juego (probado). Análisis en `docs/analisis/helixsr.md`.
+
+### Reusar la red gruesa de XeFG
+Del fork de Valarck: ~0.5 ms menos por frame real sin que cambie la imagen, en la escena de prueba. Sus demás opciones con pérdida ensucian más de lo que conviene aquí; servirían como un nivel extra para una segunda GPU débil. Medidas en `docs/analisis/valarck.md`.
 
 ### Reflex para juegos que no lo traen
 Que OptiScaler llame a Reflex por su cuenta después de cada Present cuando el juego no lo hace. Serviría cuando los fps suben y bajan y no hay un límite fijo que alcance. Fuera del juego, sin límite: 72.5 → 51.3 ms en 2x; un límite bien puesto da 41.1. Antes de escribirlo hay que medir en Crysis, y arreglar que en DX11 Reflex se reinicia cientos de veces.
@@ -65,7 +68,7 @@ DLSS tardó 4.49 ms en la 3080 en Requiem (4x, límite de 138). Además, le quit
 - Primero habría que medir cuánto baja generar a esa resolución y comparar la imagen.
 
 ### Otros generadores de frames
-Más ligeros que XeFG, como FSR 3 o ANR de Apex. Fase posterior, idea del usuario. En `docs/arquitectura.md` y `docs/analisis/anr.md`. ANR espera a que publiquen su licencia.
+FSR 3 ya está (tarea 031). **Falta:** probarlo en un juego real, con HDR de verdad y en otra segunda GPU. Llevarlo a 3x pediría cambiar sus shaders: la licencia lo permite, pero es trabajo nuevo.
 
 ### Proponer los cambios a OptiScaler
 Ordenados en tres niveles, con borradores, en `docs/arreglos-optiscaler.md`. El primero es el `0008`: ya está listo, en la rama `vk-fg-depth-stencil` de `../optiscaler`. Nada se publica sin que el usuario lo pida.

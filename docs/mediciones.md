@@ -1075,3 +1075,42 @@ El real sale 0.85 ms antes, y 3.65 si cruza la imagen sin interfaz. A 138 fps so
 
 ## Grabar frames de un juego (2026-12-31)
 `graba/`: copia del plugin que con F8 guarda 24 frames seguidos. Probada solo con `juego.exe`, en 2x y 4x, con y sin imagen sin interfaz: 24 de 24 frames, 0 errores de la capa de depuración, y `repite.exe` los abre. En un juego de verdad, no.
+
+## Generadores comparados (2026-12-31)
+RX 6600, 3440x1440, 10 bits, datos de 1720x720. Con mi programa de prueba; **ninguno en un juego real**. ANR y HelixSR se probaron fuera del repositorio: su licencia no deja incluirlos. Análisis de cada uno en `docs/analisis/`.
+
+### Hasta que está lista la última imagen, ms
+| | 2x | 3x | 4x | 6x |
+|---|---|---|---|---|
+| HelixSR 3.4.1 | **2.31** | **3.41** | **4.50** | **6.68** |
+| FSR 3.1.6 | 4.92 | | | |
+| XeFG, red a la mitad | 6.2 | 9.3 | 12.4 | 18.6 |
+| XeFG | 7.27 | 11.43 | 15.59 | 23.91 |
+| ANR V.B20 | 8.64 | 12.12 | 15.61 | 22.59 |
+| ANR SDK 0.2.1, sin extras | 13.10 | 20.05 | 26.99 | 40.91 |
+| ANR SDK 0.2.1, de fábrica | 19.75 | 28.2 | 36.6 | 53.5 |
+
+### Con las dos tarjetas: fps reales → en pantalla
+Frames perdidos en 10 s, sin contar el arranque.
+
+| | 2x | 3x | 4x |
+|---|---|---|---|
+| XeFG | 145 → 290, 0 | 88 → 264, 0 | 62 → 248, 0 |
+| FSR 3 | 165 → 330, 0. 175 → 350, 2. 185 → 368, 7 | | |
+| HelixSR | 180 → 360, 0. 220 → 439, 7 | 180 → 540, 0. 200 → 599, 2 | 180 → 720, 0 |
+| ANR V.B20 | 110 → 193, **134** | | 62 → 227, **53** |
+
+- No se buscó más arriba con XeFG ni con HelixSR en 4x: su tope es ese o mayor.
+- ANR queda por debajo de lo que dicen sus tiempos: con las dos tarjetas tarda bastante más en tener la imagen lista (23 ms en 2x). Sin explicar.
+- A 180 y 200 fps, FSR 3 y HelixSR tuvieron una vez un hueco de ~53 ms. En las repeticiones con FSR 3 a 175 y 185 no salió.
+- Latencia en 2x: XeFG 17.0 ms, FSR 3 14.4, HelixSR 10.7.
+
+### Imagen en 2x, dB (más es mejor)
+| | Escena suave | Girar | De lado | Caminar | Letras, sin imagen sin interfaz | Letras, con ella |
+|---|---|---|---|---|---|---|
+| XeFG | 41.8 | 31.6 | 33.1 | 33.1 | **26.9** | 30.9 |
+| FSR 3 | 50.7 | 31.5 | 33.8 | 32.3 | 10.0 | 30.4 |
+| HelixSR | 50.2 | 31.0 | 31.3 | 30.7 | 10.1 | 30.4 |
+| ANR V.B20 | 52.0 | 30.9 | 32.7 | 32.1 | 16.0 | 35.2 |
+
+En la escena difícil quedan parejos. Lo que más los separa es la interfaz cuando el juego no da la imagen sin ella: solo XeFG la aguanta.

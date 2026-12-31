@@ -18,7 +18,7 @@ Su README da un contacto para integrar el SDK. Al 31 de diciembre no hay licenci
 - [ ] Preguntar, en un solo mensaje:
   1. Qué licencia tendrá el SDK, y si se puede cargar desde un plugin GPL-3.0 que no lo incluye y donde cada usuario baja su copia.
   2. Si se pueden incluir sus headers en un repositorio público.
-  3. Si el SDK traerá el camino `portable-dp4a` para RDNA2, que hoy falta.
+  3. Por qué el SDK 0.2.1 tarda 13.1 ms en 2x en una RX 6600 y la V.B20, 8.6, los dos con el camino `portable`.
   4. Si se pueden quitar los enganches al cerrar.
 
   Lo de la segunda GPU, el fence y las listas de cómputo ya lo contestó T1.

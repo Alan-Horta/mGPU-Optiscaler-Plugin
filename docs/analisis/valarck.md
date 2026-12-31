@@ -62,3 +62,42 @@ Leído en sus notas y su código, sin compilar ni medir. **No conviene actualiza
 - **FakeMichau 37 (5ce0216):** un solo cambio, shaders DP4a para el driver Vulkan de AMD en Windows. Nuestro XeFG siempre corre en DirectX 12 en la GPU que presenta, también en juegos de Vulkan, así que no lo usaría.
 - **Valarck v24 y v24.1 (9376c6d):** casi todo es Cleaner UI, sobre todo miras y binoculares. ACO vuelve a venir encendido; sigue sin convenir aquí, por lo de arriba. Lo de FakeMichau 35 y 36 ya lo tenemos.
 - **Lo único por probar:** en NVIDIA pide al driver que siga optimizando los shaders (`SetBackgroundProcessingMode`, `DriverOptimizes` en `FrameGenerator.cpp`). Su nota da 0.86 a 0.56 ms por generado en una RTX 5080. Nosotros no lo tenemos. Solo serviría con una NVIDIA de segunda GPU; no cambia nada en la RX 6600. Avisa que puede costarle fps al juego por compartir la GPU; con dos GPUs no debería (supuesto).
+
+## Sus opciones con pérdida, de 3x a 6x (2026-12-31, v25, fbb7940)
+"Lossy options" de su menú. RX 6600, 3440x1440, 10 bits, fuera de un juego, en la escena difícil. Con ondas de 64 y sin ACO. **Las de correr la red a menos resolución ya las tenemos** ("Network resolution"); lo nuevo es reusar partes de la red de un frame a otro, y "Faster splat".
+
+Milisegundos hasta la última imagen (media de 100 frames) y lo que cambia la imagen en 4x contra su versión completa. Negativo es peor:
+
+| | 3x | 4x | 6x | De lado | Caminar |
+|---|---|---|---|---|---|
+| Nuestra, completa | 11.0 | 14.5 | 22.2 | | |
+| Nuestra, 1/2 | 8.6 | 11.4 | 16.8 | | |
+| Suya, completa | 10.7 | 14.4 | 21.7 | 33.1 dB | 33.9 dB |
+| Faster splat | 10.6 | 14.3 | 21.6 | −1.0 dB | −0.3 |
+| **Reusar la red gruesa, 1 de 6** | 10.2 | 13.9 | 21.2 | **−0.1** | **+0.1** |
+| Reusar la red fina, 1 de 6 | 10.1 | 13.8 | 21.2 | −0.7 | −0.9 |
+| Reusar las capas hondas, 1 de 2 | 10.2 | 13.6 | 20.4 | −0.6 | −0.3 |
+| Reusar las capas hondas, 1 de 6 | 9.8 | 13.0 | 19.5 | −1.2 | −0.9 |
+| Red a 1/2 | 8.6 | 11.2 | 16.4 | −1.5 | −0.9 |
+| 1/2 y reusar la gruesa, 1 de 6 | 8.1 | 10.7 | 15.9 | −1.5 | −0.8 |
+| 1/2 y reusar todo, 1 de 2, escalonado | 7.7 | 10.3 | 15.3 | −2.0 | −1.7 |
+| "Maximum savings" (todo) | **7.1** | **9.5** | **14.4** | −2.3 | −2.3 |
+
+- **Contra nuestro 1/2, "Maximum savings" ahorra 1.5 a 2.4 ms**, entre 14 y 18 %. Se paga en rejas y bordes: las manchas pasan de 4.5 a 5.8 % de lado y de 3.1 a 4.8 % caminando.
+- **Reusar la red gruesa es lo único casi gratis:** ~0.5 ms por frame real, en cualquier multiplicador, sin diferencia de imagen en esta escena. Sin escalonar, uno de cada seis frames tarda lo de siempre.
+- **"Faster splat" no conviene:** 0.1 ms. La vez pasada salió igual.
+- Al girar y al frenar no se separan (0.5 dB como mucho). Las letras del HUD tampoco cambian: −1 dB como mucho.
+- La 23.1 daba 0.1 a 0.2 ms por reusar (no quedó anotado con qué valores). Esta vez da más, sobre todo de 1 en 6.
+- Sus opciones completas y las nuestras tardan casi lo mismo. Sigue sin convenir cambiar de base.
+
+**Tope calculado, no medido** (0.92 × 1000 / ms), en fps reales:
+
+| | 3x | 4x | 6x |
+|---|---|---|---|
+| Nuestra, completa | 83 | 63 | 41 |
+| Nuestra, 1/2 | 107 | 81 | 55 |
+| Con su "Maximum savings" | 130 | 97 | 64 |
+
+**Recomendación:** no traer el paquete completo. Con un monitor de 144 Hz ya sobra desde 1/2. Reusar la red gruesa se puede traer cuando se actualice el generador. El resto serviría a quien tenga una segunda GPU más débil: sería un nivel más de "Network resolution".
+
+**Cómo se midió:** 6 frames seguidos por escena y todas las imágenes intermedias, para que entrara un ciclo completo de reusar. El banco está fuera del repositorio.

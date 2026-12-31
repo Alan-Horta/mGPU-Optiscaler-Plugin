@@ -1,9 +1,9 @@
 # ANR, de Apex Compute
 
-Revisado el 2026-12-29 (FG-V.B20) y el 2026-12-30 (**0.2.0**, la primera con SDK): https://github.com/apex-compute/ANR. Se leyeron el repositorio, los issues y los textos y headers del SDK. **El 2026-12-31 se probó el SDK en la RX 6600, fuera de los juegos.**
+Revisado el 2026-12-29 (FG-V.B20) y el 2026-12-30 (**0.2.0**, la primera con SDK): https://github.com/apex-compute/ANR. Se leyeron el repositorio, los issues y los textos y headers del SDK. **El 2026-12-31 se probaron en la RX 6600, fuera de los juegos, el SDK 0.2.0, el 0.2.1 y la FG-V.B20.**
 
 ## Conclusión
-**Funciona en la segunda GPU y se conecta bien, pero en la 6600 tarda casi el doble que XeFG: 13.1 contra 7.3 ms en 2x.** Al SDK le falta el camino que su propia tabla prefiere para RDNA2 (`dp4a`). Con este SDK no conviene seguir, y además no tiene licencia. En la escena de prueba la imagen sale mejor que la de XeFG.
+**Funciona en la segunda GPU, pero en la 6600 no sube el límite de fps.** El SDK tarda 13.1 ms en 2x, igual en la 0.2.0 y la 0.2.1; la versión anterior, V.B20, 8.6; XeFG, 7.3. V.B20 solo gana por poco en 6x (22.6 contra 23.9). Tampoco tiene licencia. En la escena suave la imagen sale mejor que la de XeFG; en la difícil, algo peor.
 
 Reemplazaría a XeFG, no a la interfaz FFX (`por-que-ffx.md`).
 
@@ -43,15 +43,15 @@ Casi todo es lo que tarda en generar, 13.1 contra 7.3 ms. Para empatar tendría 
 ## Velocidad
 **Medido en nuestra 6600, 3440x1440** (`docs/mediciones.md`): 13.1 ms en 2x, 27.0 en 4x y 40.9 en 6x, sin sus extras; con ellos, 19.8, 36.6 y 53.6. XeFG: 7.3, 15.6 y 23.9.
 
-De la versión anterior, medida por otros, con su propio kit y en Linux: RX 6650 XT, 2560x1440, 2x, **3.36 ms** (issue 52). De ahí salía el cálculo de unos 5.5 ms para la 6600, y **falló**. No se sabe por qué; se supone que pesan el camino `dp4a` que falta y el driver de Linux.
+De la versión anterior, medida por otros, con su propio kit y en Linux: RX 6650 XT, 2560x1440, 2x, **3.36 ms** (issue 52). De ahí salía el cálculo de unos 5.5 ms para la 6600, y **falló**. **El camino `dp4a` no era la razón:** V.B20 lo trae y en la 6600 es más lento (9.9 ms) que `portable` (8.6), que es el que elige sola.
 
 Las comparaciones de calidad contra DLSS son de su página. Nadie de este proyecto las comprobó.
 
 ## Qué hacer
 **Plan completo en `docs/tareas/028-anr-fg/`**, en pausa desde la prueba del 2026-12-31.
 
-1. **Esperar la licencia.** Sin ella no se incluye la DLL ni se copian sus headers o su código, tampoco el de `nr-record`. Queda por preguntarles: el permiso desde un proyecto GPL-3.0 y si el SDK traerá el camino `dp4a` para RDNA2.
-2. **Si sale ese camino:** repetir la prueba. Sigue solo si baja a unos 6 ms en 2x.
+1. **Esperar la licencia.** Sin ella no se incluye la DLL ni se copian sus headers o su código, tampoco el de `nr-record`. Queda por preguntarles: el permiso desde un proyecto GPL-3.0 y por qué el SDK tarda 13.1 ms donde V.B20 tarda 8.6, con el mismo camino `portable`.
+2. **Si sale un SDK más rápido:** repetir la prueba. Sigue solo si baja a unos 6 ms en 2x.
 3. **Si pasa:** un adaptador en `adapters/anr/`, junto al de XeFG. El cruce y el ritmo no cambian.
 
 **La idea de `nr-record`** también sirve: grabar frames de un juego y repetirlos, para comparar generadores sin abrirlo.

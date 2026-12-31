@@ -1,9 +1,9 @@
 # HelixSR FG, de lonewolf0622
 
-Revisado el 2026-12-29: https://github.com/lonewolf0622/HelixSR, versión 3.4.1 (2026-11-17), y HelixSR-Scaler, su fork de OptiScaler. Solo se leyeron los repositorios y los issues. No se descargó ni se ejecutó nada.
+Revisado el 2026-12-29: https://github.com/lonewolf0622/HelixSR, versión 3.4.1 (2026-11-17), y HelixSR-Scaler, su fork de OptiScaler. Primero solo se leyeron los repositorios y los issues. **El 2026-12-31 se probó su generador en la RX 6600, fuera de los juegos.**
 
 ## Conclusión
-**Buen candidato ligero para una fase posterior, cargando la copia que instale cada quien.** Su código no está publicado y su licencia no deja modificarlo ni meter la DLL suelta en nuestro paquete.
+**Es el que sube el límite de fps: genera 2x en 2.3 ms y XeFG en 7.3, medido en la 6600.** A cambio genera a la mitad de la resolución por lado y en la escena difícil se ve algo peor. Solo se podría usar cargando la copia que instale cada quien. Su código no está publicado y su licencia no deja modificarlo ni meter la DLL suelta en nuestro paquete.
 
 | Pregunta | Respuesta |
 |---|---|
@@ -15,9 +15,17 @@ Revisado el 2026-12-29: https://github.com/lonewolf0622/HelixSR, versión 3.4.1 
 | ¿Otras partes? | HelixSR-Scaler es GPL-3.0 y `timing-kit`, GPL-2.0 o posterior |
 
 ## Velocidad
-Dicha por su autor, en una BC-250 con Linux a 1080p: 2.1 ms en 2x y 3.2 ms las tres imágenes de 4x. **Calculado, no medido:** por cantidad de pixeles, a 3440x1440 serían unos 5 ms en 2x en esa misma tarjeta. XeFG tarda 7.3 ms en nuestra 6600. No es comparación directa: otra tarjeta, otro sistema y otra prueba.
+**Medido en la 6600, 3440x1440** (`docs/mediciones.md`): 2.3 ms en 2x, 3.4 en 3x, 4.5 en 4x y 6.7 en 6x. XeFG: 7.3, 11.4, 15.6 y 23.9. Su registro dice que genera a 1720x720 y luego recupera detalle del frame real.
 
-## Problemas conocidos
+Dicha por su autor, en una BC-250 con Linux a 1080p: 2.1 ms en 2x y 3.2 ms las tres imágenes de 4x. **Calculado, no medido:** por cantidad de pixeles, a 3440x1440 serían unos 5 ms en 2x en esa misma tarjeta. Salió bastante mejor.
+
+## Problemas
+Vistos aquí:
+- **Cada cambio de resolución de los datos lo detiene ~54 ms.** Mal para juegos con resolución dinámica.
+- **Duplica la interfaz si no se le da la imagen sin ella** (10 dB en las letras; XeFG, 27). Dándosela empata con XeFG: 30.4 y 30.9 dB.
+- Orillas borrosas alrededor de lo que se mueve y textura más blanda.
+
+Dichos por otros:
 - Se detiene en giros rápidos de cámara; se evita con `SceneChange=off`.
 - Halo tenue en los giros.
 - También interpola el menú de OptiScaler.
@@ -25,10 +33,11 @@ Dicha por su autor, en una BC-250 con Linux a 1080p: 2.1 ms en 2x y 3.2 ms las t
 - El autor solo lo probó en la BC-250 con Linux. **Un usuario lo tiene andando en Windows 11 con una RX 6650 XT,** en 2x, en Cyberpunk (issue 232, visto el 2026-12-31). No dice cuánto tarda.
 
 ## Qué nos sirve
-**Queda en reserva por si ANR no se puede usar.** Plan en `docs/tareas/029-helixsr-fg/` (2026-12-31, sin aprobar). Lo de un solo adaptador para los dos ya no aplica: ANR tiene su propio SDK.
+Plan en `docs/tareas/029-helixsr-fg/` (sin aprobar).
 
-**Un solo adaptador para dos generadores.** HelixSR y ANR (`anr.md`) se presentan igual: una DLL con las funciones de `nvngx_dlssg.dll`, que recibe color, profundidad, vectores e imagen sin interfaz. Es lo que ya cruza a la segunda GPU. Un adaptador junto a XeFG que cargue "un generador compatible con nvngx_dlssg" serviría para los dos, sin tocar el cruce ni el ritmo.
+**Un solo adaptador para dos generadores, comprobado.** HelixSR y ANR V.B20 (`anr.md`) se presentan igual: una DLL con las funciones de `nvngx_dlssg.dll`, que recibe color, profundidad, vectores e imagen sin interfaz. Es lo que ya cruza a la segunda GPU. El mismo código de prueba carga los dos en la segunda GPU, sin tocar el cruce ni el ritmo.
 
 ## Sin saber
-- Si su DLL acepta trabajar en una GPU que no es la del juego. Es lo primero que hay que probar.
-- Cuánto tarda en la 6600 con Windows.
+- Cómo se ve en un juego real, sobre todo en giros rápidos, y qué cambia `SceneChange`.
+- Si pasa algo al convivir con el DLSS del juego: al arrancar también inicia el núcleo de NVIDIA que ya está en el equipo.
+- HDR.
