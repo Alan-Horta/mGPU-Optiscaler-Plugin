@@ -921,3 +921,17 @@ Nightly de OptiScaler descargado por el usuario (20261227, `7e008081`), el zip e
 | Vulkan | `winmm.dll` | 118.1 fps |
 
 **Repetido con el nightly del 29** (`17fca3b9`), el que pide la guía, y la `OptiScaler.dll` del release del fork (`3c78cff`): 119.1, 115.4 y 117.6 fps. Entre los dos nightly, además de la DLL y el ini que el zip reemplaza, solo cambia un texto de ayuda.
+
+### Costo de los registros (2026-12-30)
+Juego de prueba en DX12 por OptiScaler (`3c78cff`), 1280x720, 2x, 8 ms de CPU por frame y sin límite de fps; corridas de 4 s, en orden alternado.
+
+| Registro de OptiScaler | fps reales por corrida | ms por frame | Líneas por frame |
+|---|---|---|---|
+| Apagado | 108.9, 109.5, 109.0 | 9.16 | 0 |
+| `LogLevel=2` | 108.8, 109.4, 109.3, 109.4 | 9.16 | cerca de 1, más unas 1000 al arrancar |
+| Normal (`LogLevel=auto`, todo) | 108.1, 108.1, 108.1 | 9.25 | unas 36 |
+
+- **Nivel 2: sin diferencia medible.** El normal cuesta cerca de 0.09 ms por frame.
+- **Registro del plugin:** 0.018 ms por línea, 0.135 la más lenta de 2000. En marcha escribe un resumen cada 10 s.
+- **Aparte:** en una tanda anterior, de 5 s, una corrida de nivel 2 dio 71.9 fps mientras se compilaba otra cosa. No se repitió en las otras cinco.
+- **Sin medir en un juego real:** ahí OptiScaler puede escribir más. El registro normal de Black Flag llegó a 152 MB.
