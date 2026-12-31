@@ -1,0 +1,12 @@
+OptiScaler.dll also includes these, besides the licenses in this folder:
+
+- Portions of this software are copyright The FreeType Project (www.freetype.org).
+  All rights reserved. Used under the FreeType License.
+- Detours, copyright Microsoft Corporation. MIT.
+- JSON for Modern C++, copyright 2013-2025 Niels Lohmann. MIT.
+- NVIDIA Streamline headers, copyright 2022-2023 NVIDIA Corporation. MIT.
+- LatencyFleX, copyright 2021 Tatsuyuki Ishi. Apache License 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+- flag_set. MIT.
+
+Their full notices are in OptiScaler's source code: see SOURCES.txt.

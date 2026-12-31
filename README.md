@@ -140,7 +140,7 @@ All the measurements, including the ones that went wrong, are in [docs/medicione
 
 ## Installing
 
-There are no downloads yet, so [build it](#building) first. Back up the files you replace.
+Download the zip from [Releases](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/releases), or [build it](#building) yourself. Back up the files you replace.
 
 **You need**
 - Windows, two GPUs, and the monitor connected to the second one.

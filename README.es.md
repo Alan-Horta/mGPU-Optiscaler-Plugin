@@ -140,7 +140,7 @@ Todas las mediciones, también las que salieron mal, están en [docs/mediciones.
 
 ## Instalación
 
-Todavía no hay descargas, así que primero hay que [compilar](#compilar). Respalda los archivos que reemplaces.
+Descarga el zip de [Releases](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/releases) o [compílalo](#compilar) tú. Respalda los archivos que reemplaces.
 
 **Necesitas**
 - Windows, dos GPUs y el monitor conectado a la segunda.

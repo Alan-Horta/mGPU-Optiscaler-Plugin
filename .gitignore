@@ -4,3 +4,5 @@ build/
 *.csv
 # Copias de prueba; los scripts son los de paquete/
 paquete-0*/
+# Lo que arma paquete/armar.py
+publicar/
