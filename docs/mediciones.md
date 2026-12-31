@@ -961,4 +961,23 @@ RX 6600, 3440x1440, 10 bits, datos de 1720x720. SDK de su página, SHA-256 compr
 - **Imagen lista con nuestro fence:** 108 de 108 idénticas a como quedaron 60 ms después, en 2x, 4x y 6x. Acepta la cola de cómputo y una lista por imagen.
 - **Enganches:** con ANR en la 6600, `ExecuteCommandLists`, `ResourceBarrier` y `Close` de la 3080 también pasan por `anr.dll`, y siguen así después de cerrarlo. Enviar una lista vacía pasa de 0.1 a 0.6 µs. No hubo fallos.
 - **Arranque:** 8 a 18 s. Su modelo ocupa 244 MB, más 255 a 472 de copias.
-- **Sin probar:** la 3080 dibujando mientras ANR genera, HDR, y crear y cerrar muchas veces.
+- **Sin probar:** HDR, y crear y cerrar muchas veces.
+
+### Con la 3080 dibujando y la 6600 generando
+Copia desechable del plugin 0.10.4 con ANR, fuera del repositorio. `juego.exe --datos --grande --10bits --shader --carga 8`, sin OptiScaler: dibuja en la 3080, cruza, y la 6600 genera y presenta. Tramos de 10 s con ANR ya listo; ANR sin sus extras.
+
+| | Generador | En pantalla | Descartados en 10 s | Espera en el plugin |
+|---|---|---|---|---|
+| 60 fps, 2x | ANR | 120.0 | 0 | 34.1 ms |
+| | XeFG | 120.0 | 0 | 27.7 |
+| 70 fps, 2x | ANR | 140.0 | 0 | 33.1 |
+| 30 fps, 4x | ANR | 120.0 | 0 | 55.6 |
+| | XeFG | 120 | 0 | 49 (lectura del menú) |
+| Sin límite, 14 ms de carga, 2x | ANR | 148.5 | 7, y 9 sin sitio | 57.5 |
+| | XeFG | 150.6 | 0 | 45.0 |
+
+- **Funciona en la segunda GPU.** Leído de la pantalla, 600 imágenes seguidas a 60 fps en 2x: la barra avanza de 4 en 4 px y ninguna va hacia atrás, igual que con XeFG.
+- **No le quita fps al juego de prueba:** 75.4 con ANR y 75.6 con XeFG, sin límite.
+- **Su tope en la 6600 son unos 75 fps reales en 2x.** Ahí empieza a perder frames.
+- **Lo que se graba después de ANR en la misma lista corre antes de que escriba.** Una copia ahí sacó la imagen de dos frames antes. En pantalla no pasa: quien presenta espera el fence.
+- **Sin probar:** un juego real, OptiScaler, HDR y cambiar de multiplicador en marcha.

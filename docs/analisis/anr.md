@@ -26,7 +26,7 @@ Reemplazaría a XeFG, no a la interfaz FFX (`por-que-ffx.md`).
 | Lista donde graba | `command_list` |
 | Adelantarse (extrapolar) | No: solo entre dos frames |
 
-Con la versión anterior había que hacerse pasar por NVNGX. Con el SDK ya no, y se le puede dar el dispositivo que sea. **Genera en la 6600 sin que sea la GPU principal** (comprobado; falta con un juego dibujando en la 3080).
+Con la versión anterior había que hacerse pasar por NVNGX. Con el SDK ya no, y se le puede dar el dispositivo que sea. **Genera en la 6600 sin que sea la GPU principal** (comprobado con la 3080 dibujando el juego de prueba; falta un juego real).
 
 Su presentador (`AnrFgPresenter`) no nos sirve: trabaja en una sola GPU. El ritmo suelto (`AnrPacer`) tampoco hace falta, ya tenemos el nuestro.
 

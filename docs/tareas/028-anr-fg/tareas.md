@@ -39,7 +39,7 @@ El código de prueba que use sus headers se queda fuera del repositorio hasta te
 - [x] Tiempos y memoria, con cuatro caminos. El directo por DirectX 12 da una imagen mala.
 - [x] Calidad con la escena de `prueba_generador`, junto a XeFG. Sin la interfaz fija.
 - [x] Enganches: alcanzan a la 3080 y no los quita al cerrar.
-- [ ] La 3080 dibujando mientras ANR genera.
+- [x] La 3080 dibujando mientras ANR genera: 60 fps salen a 120, sin descartados y en orden. Con una copia desechable del plugin.
 
 **Se sigue** si se cumplen R2, R3, R4 y R5. Si falla R3 o R4 por poco, decide el usuario con los números y las imágenes.
 

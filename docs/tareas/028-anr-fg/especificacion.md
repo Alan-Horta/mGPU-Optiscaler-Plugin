@@ -37,7 +37,7 @@ Si con ese camino llegara a lo calculado:
 | R10 | HDR10 y SDR de 10 bits se ven con sus colores | Prueba con los dos, comparando el real y el generado |
 | R11 | Ningún archivo de ANR en el repositorio ni en el zip, salvo que la licencia lo permita | Revisión del paquete |
 
-**Tras T1:** R2 cumple a medias (falta con la 3080 dibujando a la vez), R3 no (13.1, 27.0 y 40.9 ms), R4 sí en la escena sintética (falta la interfaz) y R5 sí en 108 imágenes de las 1000 pedidas.
+**Tras T1:** R2 sí, con la 3080 dibujando a la vez (falta en un juego real), R3 no (13.1, 27.0 y 40.9 ms), R4 sí en la escena sintética (falta la interfaz) y R5 sí en 108 imágenes de las 1000 pedidas.
 
 R1 decide si se publica. R2 y R5 deciden si se puede hacer. R3 y R4 deciden si vale la pena.
 

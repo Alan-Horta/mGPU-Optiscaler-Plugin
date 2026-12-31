@@ -27,7 +27,7 @@ El cruce, el ritmo y la salida no cambian. Un generador solo recibe imágenes en
 | Si la imagen es HDR | `is_hdr` y `transfer` | **Falta de nuestro lado:** hoy el generador no recibe el espacio de color, y 10 bits puede ser SDR o HDR10 |
 
 ## Lo delicado: cuándo termina (regla 5)
-**Resultado de T1: es el caso B.** Las barreras al final de la misma lista también funcionaron, porque ANR parte la lista en su llamada: no hizo falta otra.
+**Resultado de T1: es el caso B.** ANR escribe después de toda la lista, no en el lugar de su llamada: una copia grabada detrás, en la misma lista, sacó la imagen vieja. Las barreras del final no dieron problemas en la 6600, pero lo correcto sigue siendo pasarlas a otra lista. Quien espera `ready` ve la imagen buena.
 
 Hoy el plugin envía la lista y enseguida pone la señal `ready` en la misma cola. Eso basta porque XeFG hace todo dentro de la lista.
 
