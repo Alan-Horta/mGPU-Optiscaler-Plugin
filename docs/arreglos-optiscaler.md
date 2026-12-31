@@ -88,6 +88,8 @@ Leído en su repositorio el 2026-12-30.
 
 ### Orden
 
+**En pausa desde el 2026-12-30, por decisión del usuario:** no se manda ningún PR hasta publicar el plugin y ver si a otros les sirve. La rama del `0008` ya está en su fork (`Alan-Horta/OptiScaler`, `vk-fg-depth-stencil`), sin PR. Al retomarlo, volver a comprobar que entre limpia en `master`.
+
 | Paso | Qué | Forma | Antes de mandarlo |
 |---|---|---|---|
 | 1 | `0008` | PR solo | Listo. Un juego real lo haría más fuerte |
