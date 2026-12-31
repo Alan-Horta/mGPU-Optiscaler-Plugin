@@ -28,6 +28,8 @@ Falta:
 
 ## Propuesto, sin aprobar
 ### Adaptador para generadores externos
+Planes del 2026-12-31, sin aprobar: ANR en `docs/tareas/028-anr-fg/`, detenido por la licencia, y HelixSR en `docs/tareas/029-helixsr-fg/`, de reserva. Se quedaría uno solo.
+
 HelixSR se presenta como `nvngx_dlssg.dll`; ANR también, aunque desde la 0.2.0 trae su propio SDK. Un adaptador que cargue la copia que ponga cada quien en la segunda GPU daría una opción ligera para tarjetas menores. Primero hay que probar si esas DLL aceptan una GPU que no es la del juego. Análisis en `docs/analisis/helixsr.md`.
 
 ### Reflex para juegos que no lo traen

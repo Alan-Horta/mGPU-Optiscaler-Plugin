@@ -57,6 +57,9 @@ Pasa si el p99 y p99.9 de `MsBetweenDisplayChange` igualan o mejoran a XeFG en l
 
 Tarea propuesta, sin aprobar: `docs/tareas/027-datos-antes-del-present/` (especificación, diseño y tareas).
 
+## Después. Otro generador
+Propuestas, sin aprobar: `docs/tareas/028-anr-fg/` (ANR, espera su licencia) y `docs/tareas/029-helixsr-fg/` (HelixSR, de reserva). Se quedaría uno solo, junto a XeFG.
+
 ## Cuándo parar
 - La 6600 no presenta parejo en la fase 2.
 - El plugin mínimo no convive con el juego en un proceso, ni separándolo en otro.

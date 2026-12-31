@@ -22,9 +22,11 @@ Dicha por su autor, en una BC-250 con Linux a 1080p: 2.1 ms en 2x y 3.2 ms las t
 - Halo tenue en los giros.
 - También interpola el menú de OptiScaler.
 - Interfaz que parpadea en una RX 580 (issue 240) y destellos en Steam Deck (issue 83).
-- El autor solo lo probó en la BC-250 con Linux.
+- El autor solo lo probó en la BC-250 con Linux. **Un usuario lo tiene andando en Windows 11 con una RX 6650 XT,** en 2x, en Cyberpunk (issue 232, visto el 2026-12-31). No dice cuánto tarda.
 
 ## Qué nos sirve
+**Queda en reserva por si ANR no se puede usar.** Plan en `docs/tareas/029-helixsr-fg/` (2026-12-31, sin aprobar). Lo de un solo adaptador para los dos ya no aplica: ANR tiene su propio SDK.
+
 **Un solo adaptador para dos generadores.** HelixSR y ANR (`anr.md`) se presentan igual: una DLL con las funciones de `nvngx_dlssg.dll`, que recibe color, profundidad, vectores e imagen sin interfaz. Es lo que ya cruza a la segunda GPU. Un adaptador junto a XeFG que cargue "un generador compatible con nvngx_dlssg" serviría para los dos, sin tocar el cruce ni el ritmo.
 
 ## Sin saber
