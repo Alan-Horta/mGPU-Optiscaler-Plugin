@@ -17,6 +17,9 @@ The game's own benchmark, with XeFG at 3x. Same PC and same settings; only the c
 
 The gain comes from the RTX 3080 no longer spending time on frame generation. 3440x1440, HDR, DLSS Performance, mostly Ultra settings with ray tracing, no VSync or fps cap, one run each. Installed from the same zip as any user would.
 
+- **Latency:** the smoothness isn't free. From the moment the game hands over a real frame until it's sent to the monitor, the plugin took about 42 ms at 3x and about 8 ms with frame generation off, at around 60 real fps. That's **about 34 ms more**. Mouse, game and monitor delay aren't included, and the RTX 3080 alone wasn't measured.
+- **Anti-cheat was disabled** for this test. Don't use the plugin with anti-cheat on, or online.
+
 ![The plugin's tab in the OptiScaler menu](docs/imagenes/menu.png)
 
 > **Status: experimental, no release yet.** It works in seven games, all tested on one PC with one pair of cards (RTX 3080 + RX 6600). It needs a patched OptiScaler, and for now you have to build both yourself.

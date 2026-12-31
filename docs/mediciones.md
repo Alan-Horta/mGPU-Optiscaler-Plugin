@@ -854,7 +854,9 @@ Plugin 0.10.2, instalado por el usuario desde el zip nuevo. 3440x1440, HDR, DLSS
 
 - **El registro del plugin coincide:** de 59.1 a 60.4 fps reales y de 177 a 181 presentados, con 0 a 2 descartados cada 10 s.
 - Los fps presentados pasan de los 144 Hz del monitor, así que no todos se ven.
-- **No se midió** la latencia ni los fps sin generación en la misma prueba.
+- **El anticheat estaba desactivado,** según el usuario.
+- **Espera en el plugin,** del Present del juego a presentar ese frame real, según su registro: de 40.1 a 42.9 ms en 3x y de 7.0 a 7.6 sin generar (8.1 a 9.1 en otros ratos), siempre cerca de 60 fps reales. Generar en 3x suma unos 34 ms. La de 3x es con la red lenta.
+- **No se midió** la latencia completa ni la de la 3080 sola, ni los fps sin generación en la misma prueba.
 - `Test FG limit`: 139, 83, 39, 30 y 24 fps reales de 2x a 6x. En 4x a 6x es bastante menos que en otros juegos (61, 49 y 40 en Star Wars). Justo antes, el registro avisa: `XeFG records into a command list class that can't be hooked (8 are), not ported`. **Causa encontrada y arreglada en la 0.10.3** (ver abajo). La corrida del plugin en la tabla se hizo después de ese aviso, o sea con la red lenta.
 
 ## Star Wars Galactic Racer (2026-12-30)
