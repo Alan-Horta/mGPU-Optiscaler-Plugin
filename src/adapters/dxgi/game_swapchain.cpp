@@ -164,5 +164,5 @@ HANDLE GameSwapChain::GetFrameLatencyWaitableObject() {
 
 HRESULT GameSwapChain::SetColorSpace1(DXGI_COLOR_SPACE_TYPE c) {
     logLine("color space %d", c);
-    return forward([&](auto* s) { return s->SetColorSpace1(c); });
+    return output_->setColorSpace(c);
 }

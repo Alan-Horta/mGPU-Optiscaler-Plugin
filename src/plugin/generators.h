@@ -1,0 +1,20 @@
+// Los generadores que se pueden elegir.
+#pragma once
+
+#include "adapters/fsr3/fsr3_interpolator.h"
+
+#include <array>
+
+enum class GeneratorKind : int { Xefg, Fsr3 };
+
+struct GeneratorInfo {
+    const char* name;      // en frases del menú y del registro
+    const char* choice;    // en la lista del menú: con más de unos 28 caracteres no cabe
+    unsigned maxGenerated;
+};
+
+// En el orden de GeneratorKind. Los números se guardan en el .ini: los nuevos van al final.
+constexpr std::array kGenerators{GeneratorInfo{"XeFG", "XeFG (up to 6x)", kMaxGenerated},
+                                 GeneratorInfo{"FSR 3", "FSR 3 (faster, 2x only)", kFsr3MaxGenerated}};
+
+constexpr const GeneratorInfo& infoOf(GeneratorKind kind) { return kGenerators[static_cast<std::size_t>(kind)]; }

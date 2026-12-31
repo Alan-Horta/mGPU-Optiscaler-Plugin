@@ -60,7 +60,9 @@ Tareas propuestas, sin aprobar, cada una con especificación, diseño y tareas:
 - `docs/tareas/030-low-latency/`: que Low latency se vea bien. Quita 15 ms en 2x y 28 en 4x, medido; lo que falla es la imagen. Hay un prototipo que la mejora en escenas de prueba; falta con frames de un juego.
 
 ## Después. Otro generador
-Propuestas, sin aprobar: `docs/tareas/028-anr-fg/` (ANR: probado el 2026-12-31, casi el doble de lento que XeFG en la 6600; en pausa) y `docs/tareas/029-helixsr-fg/` (HelixSR, de reserva). Se quedaría uno solo, junto a XeFG.
+`docs/tareas/031-fsr3.md`: FSR 3, solo 2x y un tercio más ligero. Agregado el 2026-12-31 a petición del usuario; **falta en un juego real**.
+
+Propuestas, sin aprobar: `docs/tareas/028-anr-fg/` (ANR) y `docs/tareas/029-helixsr-fg/` (HelixSR). Los dos se midieron el 2026-12-31: HelixSR es el más ligero y ANR, en la 6600, más lento que XeFG en 2x. Comparación en `docs/mediciones.md`.
 
 ## Cuándo parar
 - La 6600 no presenta parejo en la fase 2.

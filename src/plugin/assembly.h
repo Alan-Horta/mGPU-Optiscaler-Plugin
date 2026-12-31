@@ -4,6 +4,7 @@
 #include "adapters/dxgi/game_swapchain.h"
 #include "application/limit_test.h"
 #include "application/status_board.h"
+#include "plugin/generators.h"
 #include "plugin/swapchain_request.h"
 #include "plugin/vulkan_request.h"
 
@@ -17,3 +18,10 @@ std::atomic<unsigned>& generatedPerFrame();
 // Extrapolar en vez de interpolar: ver Generation. Igual, del menú al hilo que genera.
 std::atomic<bool>& lowLatency();
 LimitTest& limitTest();
+// Con qué se genera. Igual, del menú al hilo que genera, que cambia uno por otro en marcha.
+std::atomic<GeneratorKind>& generatorKind();
+// Por qué dejó de funcionar el que se había elegido y se volvió a XeFG; vacío si va bien. chooseGenerator() lo borra.
+std::string generatorProblem();
+void chooseGenerator(GeneratorKind kind);
+// Si el juego debe mandar también su imagen sin interfaz.
+bool sendsHudless();

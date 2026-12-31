@@ -3,6 +3,7 @@
 #include "common/clock.h"
 #include "common/log.h"
 #include "plugin/assembly.h"
+#include "plugin/fsr3_menu.h"
 #include "plugin/menu_ui.h"
 #include "plugin/version.h"
 #include "plugin/xefg_menu.h"
@@ -20,6 +21,7 @@ using ui::menu;
 using ui::self;
 
 constexpr char kMultiplierKey[] = "Multiplier";  // de 2 a 6, en [Plugin.mgpu-xefg]; solo si OptiScaler no lo elige
+constexpr char kGeneratorKey[] = "Generator";    // el número de GeneratorKind
 constexpr char kLowLatencyKey[] = "LowLatency";
 // Se ve mal en Requiem (tarea 018), así que no se ofrece: solo aparece si el .ini ya la trae encendida.
 bool offerLowLatency = false;
@@ -30,14 +32,17 @@ bool showAdvanced = false;  // no se guarda
 // Más viejo que esto, el resumen ya no describe lo que se ve.
 constexpr double kStaleMs = 2500;
 
+bool usesXefg() { return generatorKind() == GeneratorKind::Xefg; }
+const GeneratorInfo& generator() { return infoOf(generatorKind()); }
+
 void drawState(const PipelineSummary& s) {
     if (s.generatedFps > 0) {
         // Lo que sale de verdad, no lo elegido.
         const double real = std::max(1.0, s.screenFps - s.generatedFps);
-        ui::green(std::format("Generating {:.0f}x with XeFG", 1 + s.generatedFps / real));
+        ui::green(std::format("Generating {:.0f}x with {}", 1 + s.generatedFps / real, generator().name));
     } else if (s.inputsFps > 0) {
-        const std::string why = xefgProblem();
-        ui::yellow("Real frames only: " + (why.empty() ? "XeFG isn't generating" : why));
+        const std::string why = usesXefg() ? xefgProblem() : "";
+        ui::yellow("Real frames only: " + (why.empty() ? std::string(generator().name) + " isn't generating" : why));
         ui::tooltip("There's more in mgpu-xefg.log.");
     } else {
         ui::yellow("Real frames only: the game sends no data");
@@ -74,16 +79,35 @@ void drawStatus(const OutputStatus& status, bool fresh) {
     }
 }
 
+void drawGenerator() {
+    const char* names[kGenerators.size()];
+    for (std::size_t i = 0; i < kGenerators.size(); ++i) names[i] = kGenerators[i].choice;
+    int32_t current = static_cast<int32_t>(generatorKind().load());
+    if (menu->Combo("Generator", &current, names, static_cast<int32_t>(kGenerators.size()), nullptr)) {
+        chooseGenerator(static_cast<GeneratorKind>(current));
+        menu->SetInt(self, kGeneratorKey, current);
+    }
+    ui::tooltip("What makes the generated frames. Changing it shows only real frames for a moment.\n\n"
+                "XeFG: up to 6x. It handles the UI better in games that don't provide an image without it.\n"
+                "FSR 3: only 2x, but lighter: more real fps before the second GPU falls short, and a bit less latency.");
+    if (const std::string why = generatorProblem(); !why.empty()) {
+        ui::red("FSR 3 failed, using XeFG");
+        ui::tooltip(why + "\nPick it again to retry.");
+    }
+}
+
 void drawMultiplier() {
     static const char* const kNames[] = {"2x", "3x", "4x", "5x", "6x"};
     static_assert(std::size(kNames) == kMaxGenerated);
-    int32_t current = static_cast<int32_t>(generatedPerFrame()) - 1;
-    menu->Disabled(hostChooses);
+    const bool onlyOne = generator().maxGenerated == 1;
+    int32_t current = onlyOne ? 0 : static_cast<int32_t>(generatedPerFrame()) - 1;
+    menu->Disabled(hostChooses || onlyOne);
     if (menu->Combo("Multiplier", &current, kNames, static_cast<int32_t>(std::size(kNames)), nullptr)) {
         generatedPerFrame() = static_cast<unsigned>(current) + 1;
         menu->SetInt(self, kMultiplierKey, current + 2);
     }
-    ui::tooltip(hostChooses ? "Change it with Frame Gen, in OptiScaler's FSR FG Settings. Default there follows the game's own menu."
+    ui::tooltip(onlyOne     ? "FSR 3 only does 2x. For more, pick XeFG."
+                : hostChooses ? "Change it with Frame Gen, in OptiScaler's FSR FG Settings. Default there follows the game's own menu."
                             : "Real fps times this should stay below the monitor's refresh rate. Test FG limit helps to pick it.\n"
                               "It doesn't make the game respond faster. OptiScaler's own counter keeps saying x2.");
     menu->Disabled(false);
@@ -103,7 +127,9 @@ void drawLowLatency() {
 
 void drawSettings() {
     menu->Section("Settings");
+    drawGenerator();
     drawMultiplier();
+    if (!usesXefg()) return drawFsr3Settings();
     if (offerLowLatency) drawLowLatency();
     drawXefgSettings();
 }
@@ -111,7 +137,7 @@ void drawSettings() {
 void drawLimitTest(unsigned refreshHz) {
     menu->Section("FG limit");
     const LimitTest::Status s = limitTest().read();
-    if (menu->Button(s.testing ? "Stop" : "Test FG limit")) limitTest().toggle();
+    if (menu->Button(s.testing ? "Stop" : "Test FG limit")) limitTest().toggle(generator().maxGenerated);
     ui::tooltip("How many fps the second GPU can take at this resolution. Takes about 15 seconds:\n"
                 "start it while playing, with frame generation on. The multiplier changes meanwhile.");
     if (s.testing) ui::yellow(std::format("Testing {}x...", s.testing + 1));
@@ -140,15 +166,18 @@ void drawAdvanced(const OutputStatus& status, bool fresh) {
     menu->Checkbox("Show advanced", &showAdvanced);
     ui::tooltip("For comparing or finding a problem. Nothing here is needed to play.");
     if (showAdvanced) {
-        drawXefgAdvanced();
+        if (usesXefg()) drawXefgAdvanced();
         menu->Section("Details");
         if (fresh) drawDetails(status.summary);
-        drawXefgDetails();
-        drawXefgSpeedTest();
+        if (usesXefg()) {
+            drawXefgDetails();
+            drawXefgSpeedTest();
+        }
     }
     menu->Separator();
     ui::gray(std::format("mgpu-xefg {}", kVersion));
-    drawXefgCredits();
+    if (usesXefg()) drawXefgCredits();
+    else drawFsr3Credits();
 }
 
 void drawTab(void*) {
@@ -175,6 +204,7 @@ extern "C" __declspec(dllexport) void OptiFgSetGeneratedFrames(uint32_t count) {
 
 // Opcional, parche 0006: OptiScaler no recrea el contexto cuando el juego la cambia. Aquí no se usa: a
 // dlssg-to-xefg no se le pasa, y la red normal de XeFG da lo mismo con cualquier cámara (GetProjectionMatrix).
+// A FSR 3 sí le importa, pero reconoce la cámara sin plano lejano por los números que llegan (cameraOf).
 // Async tampoco: no hay nada que activar, generar ya va en otra GPU. Con eso OptiScaler esconde la casilla (parche 0007).
 extern "C" __declspec(dllexport) uint32_t OptiFgUnusedCreateFlags() {
     return FFX_FRAMEGENERATION_ENABLE_DEPTH_INFINITE | FFX_FRAMEGENERATION_ENABLE_ASYNC_WORKLOAD_SUPPORT;
@@ -185,6 +215,8 @@ extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, O
     menu = api;
     self = plugin;
     generatedPerFrame() = std::clamp(api->GetInt(plugin, kMultiplierKey, 2), 2, 1 + static_cast<int>(kMaxGenerated)) - 1;
+    const int kind = api->GetInt(plugin, kGeneratorKey, 0);
+    if (kind > 0 && kind < static_cast<int>(kGenerators.size())) chooseGenerator(static_cast<GeneratorKind>(kind));
     offerLowLatency = api->GetBool(plugin, kLowLatencyKey, false);
     lowLatency() = offerLowLatency;
     if (lowLatency()) logLine("low latency: yes");

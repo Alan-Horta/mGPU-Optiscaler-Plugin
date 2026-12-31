@@ -22,12 +22,20 @@ public:
         double realFps(unsigned generated) const { return ms[generated - 1] > 0 ? kUsable * 1000 / ms[generated - 1] : 0; }
     };
 
-    // Desde el menú. Si ya corre, la detiene.
-    void toggle() {
+    // Desde el menú. Si ya corre, la detiene. most: hasta cuántos sabe generar el que está puesto.
+    void toggle(unsigned most = kMaxGenerated) {
         std::lock_guard lock(mutex_);
         const unsigned next = status_.testing ? 0 : 1;
         status_ = {};
         status_.testing = next;
+        most_ = most;
+        frames_ = 0;
+        sum_ = 0;
+    }
+    // Lo medido es del generador de antes.
+    void clear() {
+        std::lock_guard lock(mutex_);
+        status_ = {};
         frames_ = 0;
         sum_ = 0;
     }
@@ -48,7 +56,7 @@ public:
         sum_ += ms;
         if (frames_ < kSettle + kSamples) return false;
         status_.ms[status_.testing - 1] = sum_ / kSamples;
-        status_.testing = status_.testing < kMaxGenerated ? status_.testing + 1 : 0;
+        status_.testing = status_.testing < most_ ? status_.testing + 1 : 0;
         frames_ = 0;
         sum_ = 0;
         return !status_.testing;
@@ -57,6 +65,7 @@ public:
 private:
     mutable std::mutex mutex_;
     Status status_;
+    unsigned most_ = kMaxGenerated;
     unsigned frames_ = 0;
     double sum_ = 0;
 };

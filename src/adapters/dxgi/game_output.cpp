@@ -37,6 +37,7 @@ DXGI_SWAP_CHAIN_DESC1 GameOutput::desc() const {
 void GameOutput::attach(const std::vector<ID3D12Resource*>& buffers, std::function<void(unsigned)> onConsumed) {
     const DXGI_SWAP_CHAIN_DESC1 d = desc();
     inputs_.reset({d.Width, d.Height}, d.Format);
+    format_ = d.Format;
     onConsumed_ = std::move(onConsumed);
     pipeline_ = makePipeline_(*game_, buffers, inputs_, *output_, onConsumed_);
     lastSent_ = 0;
@@ -72,7 +73,8 @@ void GameOutput::captureInputs(const InputTextures& textures) {
 
 UINT64 GameOutput::show(std::size_t buffer, const PresentMode& mode) {
     const UINT64 seq = ++frame_;
-    const FramePacket packet{buffer, inputs_.take()};
+    FramePacket packet{buffer, inputs_.take()};
+    if (packet.inputs) packet.inputs->color = encoding();
     game_->markDrawn(seq);
     if (modeChanges_) {  // otro hilo está cambiando la pantalla: este frame se pierde
         onConsumed_(1);
@@ -105,6 +107,17 @@ void GameOutput::pace() {
 }
 
 // ---------------------------------------------------------- cambios de pantalla
+
+HRESULT GameOutput::setColorSpace(DXGI_COLOR_SPACE_TYPE space) {
+    const HRESULT hr = forward([&](auto* s) { return s->SetColorSpace1(space); });
+    if (SUCCEEDED(hr)) colorSpace_ = space;
+    return hr;
+}
+
+ColorEncoding GameOutput::encoding() const {
+    if (format_ == DXGI_FORMAT_R16G16B16A16_FLOAT) return ColorEncoding::ScRgb;  // Windows no admite otra con este formato
+    return colorSpace_ == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 ? ColorEncoding::Pq : ColorEncoding::Srgb;
+}
 
 HRESULT GameOutput::changeMode(const char* name, const std::function<HRESULT(IDXGISwapChain4*)>& call) {
     ComPtr<IDXGISwapChain4> real;

@@ -63,7 +63,7 @@ VulkanSwapchain::VulkanSwapchain(std::shared_ptr<const VulkanDevice> vulkan, std
     }
 
     if (const auto space = colorSpaceOf(info.imageColorSpace)) {
-        const HRESULT hr = output_->forward([&](auto* s) { return s->SetColorSpace1(*space); });
+        const HRESULT hr = output_->setColorSpace(*space);
         logLine("color space %d -> 0x%08lX", *space, static_cast<unsigned long>(hr));
     }
     try {

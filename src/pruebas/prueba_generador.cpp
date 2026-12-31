@@ -1,11 +1,13 @@
-// Genera con XeFG por el mismo camino que el plugin y compara con el frame que de verdad toca a medio
+// Genera con XeFG o FSR 3 por el mismo camino que el plugin y compara con el frame que de verdad toca a medio
 // camino, en una escena de movimiento conocido. No abre ventana.
 #include "adapters/d3d12/data_formats.h"
 #include "adapters/d3d12/generation_stage.h"
+#include "adapters/fsr3/fsr3_interpolator.h"
 #include "adapters/xefg/hudless.h"
 #include "adapters/xefg/xefg_interpolator.h"
 #include "common/clock.h"
 
+#include <DirectXPackedVector.h>
 #include <d3dcompiler.h>
 #include <dxgi1_6.h>
 
@@ -56,6 +58,9 @@ float2 centre() { return float2(700, 500) + kMove * speed * t; }
 
 constexpr ImageSize kOut{3440, 1440};
 
+constexpr int kXefg = 0, kFsr3 = 1;
+std::atomic<int> chosen = kXefg;
+
 struct Image {
     std::vector<float> rgb;
 };
@@ -82,7 +87,9 @@ public:
         motion_ = createTexture(device_.Get(), DXGI_FORMAT_R16G16_FLOAT, kOut.width, kOut.height, kUav, kFlag);
         createScene();
         frames_ = std::make_shared<OutputFrames>(device_.Get(), format, kOut, 3);
-        stage_ = std::make_unique<GenerationStage>(frames_, 3, createXefg);
+        stage_ = std::make_unique<GenerationStage>(frames_, 3, InterpolatorChoice{[] { return chosen.load(); },
+                                                                                  [](int which, ID3D12Device* d) { return which == kFsr3 ? createFsr3(d) : createXefg(d); },
+                                                                                  [](int which, const std::string&) { if (which == kFsr3) chosen = kXefg; return which == kFsr3; }});
     }
     ~Bench() { stage_->drain(); }
 
@@ -108,10 +115,13 @@ public:
         drainQueue(device_.Get(), queue_.Get(), "escena");
         inputs.motionScaleX = static_cast<float>(in.width);
         inputs.motionScaleY = static_cast<float>(in.height);
-        inputs.cameraNear = 0.1f;
-        inputs.cameraFar = 1000;
+        inputs.cameraNear = cameraNear;
+        inputs.cameraFar = cameraFar;
         inputs.cameraFov = 1;
         inputs.depthInverted = true;
+        inputs.motionJittered = jittered;
+        inputs.color = color;
+        if (motion.width) inputs.motion = motion;
         inputs.separateUi = inputs.hudless = separateUi;
         const double start = nowMs();
         const Generation made = stage_->prepare(f, &inputs, follows, wanted, value_);
@@ -121,6 +131,10 @@ public:
         }
         return made == wanted;
     }
+    bool jittered = false;  // la escena no tiene jitter: solo cambia con qué opciones se crea el generador
+    ColorEncoding color = ColorEncoding::Srgb;
+    ImageSize motion{};  // si no es el de los datos
+    float cameraNear = 0.1f, cameraFar = 1000;
     // Espera a que el generador esté listo, con frames de verdad que mientras tanto pasan sin generar.
     void warmUp(ImageSize in) {
         const double limit = nowMs() + 20'000;
@@ -232,10 +246,12 @@ private:
         const bool ten = format_ == DXGI_FORMAT_R10G10B10A2_UNORM;
         for (UINT y = 0; y < kOut.height; ++y) {
             const auto* row = reinterpret_cast<const UINT*>(static_cast<const BYTE*>(data) + std::size_t{y} * fp.Footprint.RowPitch);
+            const auto* half = reinterpret_cast<const DirectX::PackedVector::HALF*>(row);
             for (UINT x = 0; x < kOut.width; ++x) {
                 for (UINT c = 0; c < 3; ++c)
                     image.rgb[(std::size_t{y} * kOut.width + x) * 3 + c] =
-                        ten ? static_cast<float>(row[x] >> (10 * c) & 1023) / 1023.f : static_cast<float>(row[x] >> (8 * c) & 255) / 255.f;
+                        format_ == DXGI_FORMAT_R16G16B16A16_FLOAT ? DirectX::PackedVector::XMConvertHalfToFloat(half[x * 4 + c])
+                        : ten ? static_cast<float>(row[x] >> (10 * c) & 1023) / 1023.f : static_cast<float>(row[x] >> (8 * c) & 255) / 255.f;
             }
         }
         buffer->Unmap(0, nullptr);
@@ -356,10 +372,10 @@ double interfaceQuality(Bench& b, unsigned wanted) {
     }
     return worst;
 }
-bool compareInterface(Bench& b) {
+bool compareInterface(Bench& b, std::initializer_list<unsigned> counts = {1, 3}) {
     hudlessOffered();
     bool ok = true;
-    for (unsigned wanted : {1u, 3u}) {
+    for (unsigned wanted : counts) {
         Plugin::options.uiInterpolation = true;
         const double moved = interfaceQuality(b, wanted);
         Plugin::options.uiInterpolation = false;
@@ -464,8 +480,98 @@ void measureDataSizes(Bench& b) {
     }
 }
 
+// OptiScaler escribe cercano + 1 cuando la cámara no tiene plano lejano: debe dar lo mismo que uno lejanísimo.
+bool compareInfinite(Bench& b) {
+    Image made[4];
+    const float fars[] = {b.cameraNear * 1e7f, b.cameraNear + 1.0f, INFINITY, b.cameraNear + 1.001f};  // el último sí es un plano a un metro
+    for (int i = 0; i < 4; ++i) {
+        b.cameraFar = fars[i];
+        for (int n = 0; n < 4; ++n) b.step(static_cast<float>(n), 20, {1720, 720}, n > 0);
+        made[i] = b.generated();
+    }
+    b.cameraFar = 1000;
+    // FSR 3 no repite bit a bit: con la misma cámara salen de 82 dB para arriba.
+    const double wrong = psnr(made[0], made[3]);
+    const bool same = psnr(made[0], made[1]) > 80 && psnr(made[0], made[2]) > 80 && wrong < 70;
+    std::printf("%s  cámara sin plano lejano (tomarlo como real daría otra imagen, a %.1f dB)\n", same ? "bien" : "MAL ", wrong);
+    return same;
+}
+
+// Lo que FSR 3 hace distinto: solo 2x, y se cambia por XeFG y de vuelta sin cortar.
+bool testFsr3(UINT vendor) {
+    bool ok = true;
+    for (const auto format : {DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM}) {
+        chosen = kFsr3;
+        Bench b(format, vendor);
+        std::printf("FSR 3, %s\n", format == DXGI_FORMAT_R8G8B8A8_UNORM ? "8 bits" : "10 bits");
+        b.warmUp({1720, 720});
+        ok = compare(b, "datos de 1720x720", {1720, 720}, 1) && ok;
+        ok = compare(b, "de 1720x720 a 1146x480 sin cortar", {1146, 480}, 1, {1720, 720}) && ok;
+        ok = compare(b, "datos de 3440x1440", {3440, 1440}, 1) && ok;
+        ok = compare(b, "movimiento rápido", {1720, 720}, 2.5f) && ok;
+        const bool more = b.step(6, 1, {1720, 720}, true, {3});
+        std::printf("%s  pidiéndole 4x hace menos\n", more ? "MAL " : "bien");
+        ok = !more && ok;
+        ok = compareInterface(b, {1}) && ok;
+        b.jittered = true;
+        const bool kept = b.step(0, 1, {1720, 720}, false);
+        std::printf("%s  si cambian sus opciones se crea otro\n", kept ? "MAL " : "bien");
+        b.warmUp({1720, 720});
+        ok = !kept && compare(b, "con las otras opciones", {1720, 720}, 1) && ok;
+        b.jittered = false;
+        for (const int next : {kXefg, kFsr3, kXefg}) {
+            chosen = next;
+            const bool old = b.step(0, 1, {1720, 720}, true);
+            if (old) std::printf("MAL   sigue el generador de antes\n");
+            b.warmUp({1720, 720});
+            ok = !old && compare(b, next == kFsr3 ? "cambiado a FSR 3" : "cambiado a XeFG", {1720, 720}, 1) && ok;
+        }
+        ok = compare(b, "XeFG en 4x, después de los cambios", {1720, 720}, 1, {}, 3) && ok;
+        chosen = kFsr3;
+        b.warmUp({1720, 720});
+        const auto unreadable = [&](int frames) {
+            bool made = false;
+            b.motion = {1000, 500};
+            for (int i = 0; i < frames; ++i) made = b.step(1, 1, {1720, 720}, true) || made;
+            b.motion = {};
+            return !made;
+        };
+        ok = unreadable(3) && chosen == kFsr3 && b.step(0, 1, {1720, 720}, false) && compare(b, "tras tres frames que no puede leer, sigue FSR 3", {1720, 720}, 1) && ok;
+        ok = unreadable(30) && chosen == kXefg && ok;
+        b.warmUp({1720, 720});
+        ok = compare(b, "tras treinta, sigue XeFG", {1720, 720}, 1) && ok;
+        chosen = kFsr3;
+        b.warmUp({1720, 720});
+        const bool failed = unreadable(30) && chosen == kXefg;
+        chosen = kFsr3;  // el usuario lo vuelve a elegir antes de que llegue otro frame
+        b.warmUp({1720, 720});
+        ok = failed && !b.step(6, 1, {1720, 720}, true, {3}) && compare(b, "elegido otra vez tras fallar, vuelve FSR 3", {1720, 720}, 1) && ok;
+        ok = compareInfinite(b) && ok;
+        std::vector<double> times;
+        for (int i = 0; i < 100; ++i) {
+            double ms = 0;
+            b.step(static_cast<float>(i) / 10, 1, {1720, 720}, i > 0, {1}, &ms);
+            times.push_back(ms);
+        }
+        std::sort(times.begin(), times.end());
+        std::printf("      2x: lista a los %.2f ms (la más lenta de cada diez %.2f)\n", times[50], times[90]);
+    }
+    // Los mismos números leídos como HDR: lo que se mira es que genere y en su sitio.
+    chosen = kFsr3;
+    for (const bool wide : {false, true}) {
+        Bench b(wide ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R10G10B10A2_UNORM, vendor);
+        b.color = wide ? ColorEncoding::ScRgb : ColorEncoding::Pq;
+        b.warmUp({1720, 720});
+        ok = compare(b, wide ? "FSR 3, HDR de 16 bits (scRGB)" : "FSR 3, HDR10", {1720, 720}, 1) && ok;
+        ok = compare(b, "movimiento rápido", {1720, 720}, 2.5f) && ok;
+    }
+    chosen = kXefg;
+    return ok;
+}
+
 }  // namespace
 
+// Con --fsr3 prueba ese y los cambios entre los dos.
 // Con --tamanos solo mide con los datos de cada calidad de DLSS.
 // Con --nvidia genera en ella, como si fuera la segunda GPU.
 int main(int argc, char** argv) {
@@ -476,6 +582,11 @@ int main(int argc, char** argv) {
             Bench b(DXGI_FORMAT_R8G8B8A8_UNORM, vendor);
             measureDataSizes(b);
             return 0;
+        }
+        if (argc > 1 && !std::strcmp(argv[1], "--fsr3")) {
+            const bool ok = testFsr3(vendor);
+            std::printf(ok ? "todo bien\n" : "FALLÓ\n");
+            return ok ? 0 : 1;
         }
         bool ok = true;
         for (const auto format : {DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM}) {

@@ -4,11 +4,35 @@
 #include "adapters/d3d12_cross_adapter/frame_transport.h"
 #include "adapters/dxgi/frame_presenter.h"
 #include "adapters/vulkan/vulkan_input_copier.h"
+#include "adapters/xefg/hudless.h"
 #include "adapters/xefg/xefg_interpolator.h"
 #include "common/clock.h"
 #include "common/log.h"
 
 namespace {
+
+std::mutex problemMutex;  // también de cambiar generatorKind()
+std::string problem;
+
+// XeFG es el que siempre está: si falla otro, se vuelve a él. No se guarda: al abrir el juego se intenta de nuevo.
+bool generatorFailed(int which, const std::string& why) {
+    const auto kind = static_cast<GeneratorKind>(which);
+    if (kind == GeneratorKind::Xefg) return false;
+    std::lock_guard lock(problemMutex);
+    auto expected = kind;
+    if (generatorKind().compare_exchange_strong(expected, GeneratorKind::Xefg)) {
+        problem = why;
+        limitTest().clear();  // lo medido era del que falló
+        logLine("generator: back to XeFG");
+    }
+    return true;  // si no era el elegido, el usuario ya había puesto otro: vale lo suyo
+}
+
+InterpolatorChoice interpolators() {
+    return {[] { return static_cast<int>(generatorKind().load()); },
+            [](int which, ID3D12Device* device) { return static_cast<GeneratorKind>(which) == GeneratorKind::Fsr3 ? createFsr3(device) : createXefg(device); },
+            generatorFailed};
+}
 
 std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const std::vector<ID3D12Resource*>& buffers, const GameInputs& inputs, SecondGpuOutput& output,
                                                 std::function<void(unsigned)> onConsumed) {
@@ -17,13 +41,13 @@ std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const std::vect
     const auto frames = std::make_shared<OutputFrames>(output.device(), d.Format, ImageSize{d.Width, d.Height}, FramePipeline::kFrames);
     PipelineParts parts;
     parts.transport = std::make_unique<FrameTransport>(game, frames, buffers, inputs, FramePipeline::kSlots);
-    parts.generator = std::make_unique<GenerationStage>(frames, FramePipeline::kFrames, createXefg);
+    parts.generator = std::make_unique<GenerationStage>(frames, FramePipeline::kFrames, interpolators());
     parts.presenter = std::make_unique<FramePresenter>(output, frames, FramePipeline::kFrames);
     parts.wanted = [] { return Generation{limitTest().wanted(generatedPerFrame()), lowLatency()}; };
     parts.onGenerated = [](unsigned generated, double ms) {
         if (!limitTest().observe(generated, ms)) return;
         const LimitTest::Status s = limitTest().read();
-        for (unsigned n = 1; n <= kMaxGenerated; ++n) logLine("limit at %ux: %.2f ms per real frame, %.0f real fps", n + 1, s.ms[n - 1], s.realFps(n));
+        for (unsigned n = 1; n <= infoOf(generatorKind()).maxGenerated; ++n) logLine("limit at %ux: %.2f ms per real frame, %.0f real fps", n + 1, s.ms[n - 1], s.realFps(n));
     };
     parts.everySecond = [](const PipelineSummary& s) { statusBoard().update(s, nowMs()); };
     return std::make_unique<FramePipeline>(std::move(parts), std::move(onConsumed));
@@ -75,6 +99,26 @@ std::atomic<unsigned>& generatedPerFrame() {
     static std::atomic<unsigned> count = 1;
     return count;
 }
+
+std::atomic<GeneratorKind>& generatorKind() {
+    static std::atomic<GeneratorKind> kind = GeneratorKind::Xefg;
+    return kind;
+}
+
+std::string generatorProblem() {
+    std::lock_guard lock(problemMutex);
+    return problem;
+}
+
+void chooseGenerator(GeneratorKind kind) {
+    std::lock_guard lock(problemMutex);
+    problem.clear();
+    generatorKind() = kind;
+    limitTest().clear();  // lo medido era del otro
+    logLine("generator: %s", infoOf(kind).name);
+}
+
+bool sendsHudless() { return generatorKind() == GeneratorKind::Fsr3 ? isHudlessOffered() : wantsHudless(); }
 
 std::atomic<bool>& lowLatency() {
     static std::atomic<bool> on = false;

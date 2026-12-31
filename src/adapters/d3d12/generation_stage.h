@@ -3,6 +3,10 @@
 //
 // Crear el generador tarda alrededor de un segundo: se hace en un hilo aparte, con imágenes propias,
 // y mientras tanto los frames pasan sin generar.
+//
+// El generador es del hilo que lo crea hasta que state_ pasa a Ready; después, del que genera. Sus texturas las usan
+// las listas ya enviadas a queue_: para cambiarlo se deja de grabar, se espera a que ready llegue al último frame que
+// lo usó (lastRecorded_), se destruye y solo entonces se crea el otro. Así nunca hay dos ocupando memoria.
 #pragma once
 
 #include "adapters/d3d12/interpolator.h"
@@ -13,7 +17,7 @@
 
 class GenerationStage final : public Generator {
 public:
-    GenerationStage(std::shared_ptr<OutputFrames> frames, std::size_t count, InterpolatorFactory factory);
+    GenerationStage(std::shared_ptr<OutputFrames> frames, std::size_t count, InterpolatorChoice choice);
     ~GenerationStage() override;
 
     Generation prepare(std::size_t frame, const FrameInputs* inputs, bool follows, Generation wanted, std::uint64_t value) override;
@@ -32,16 +36,18 @@ public:
     void drain() override;
 
 private:
-    enum class State { Idle, Creating, Ready, Failed };
+    enum class State { Idle, Creating, Ready, Failed, Retiring };
     // Cada frame tiene kMaxGenerated valores del fence ready, uno por imagen generada. Al terminar se señala siempre el
     // último: si se generaron menos, cubre los que sobran.
     static std::uint64_t signalOf(std::uint64_t value, unsigned generated) { return (value - 1) * kMaxGenerated + generated; }
     static std::uint64_t lastSignalOf(std::uint64_t value) { return value * kMaxGenerated; }
     bool canRecord(const FrameInputs& inputs);
     void create(FrameInputs inputs);
+    void fail(const char* what, const std::exception& e);
+    bool retire();
 
     const std::shared_ptr<OutputFrames> frames_;
-    const InterpolatorFactory factory_;
+    const InterpolatorChoice choice_;
     ComPtr<ID3D12CommandQueue> queue_;
     std::vector<std::array<Commands, kMaxGenerated>> lists_;  // una por imagen, del dueño del frame
     // Dos marcas de tiempo por frame, al empezar y al terminar; las escribe la GPU y son del dueño del frame.
@@ -50,9 +56,13 @@ private:
     const UINT64* stampsData_ = nullptr;
     UINT64 stampsPerSecond_ = 0;
     std::atomic<State> state_ = State::Idle;
-    // Del hilo que lo crea hasta que state_ pasa a Ready; después, del que genera.
+    // De quien diga state_: ver arriba.
     std::unique_ptr<Interpolator> interpolator_;
     bool canGoAhead_ = false;
+    // Cuál es, o cuál se está creando. Es del mismo hilo que interpolator_.
+    static constexpr int kNone = -1;  // falló, y hay que crear el que esté elegido
+    int which_ = kNone;
+    std::uint64_t lastRecorded_ = 0;  // último value con listas suyas en la cola; solo el que genera
     std::thread creates_;
     bool hasPrevious_ = false;
 };

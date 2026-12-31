@@ -103,6 +103,7 @@ InputTextures inputTextures(GameApi api, const ffxDispatchDescFrameGenerationPre
     v.cameraFar = d.cameraFar;
     v.cameraFov = d.cameraFovAngleVertical;
     v.depthInverted = (contextFlags & FFX_FRAMEGENERATION_ENABLE_DEPTH_INVERTED) != 0;
+    v.depthInfinite = (contextFlags & FFX_FRAMEGENERATION_ENABLE_DEPTH_INFINITE) != 0;
     v.motionJittered = (contextFlags & FFX_FRAMEGENERATION_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION) != 0;
     for (const auto* h = d.header.pNext; h; h = h->pNext) {
         if (h->type != FFX_API_DISPATCH_DESC_TYPE_FRAMEGENERATION_PREPARE_CAMERAINFO) continue;

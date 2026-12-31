@@ -17,10 +17,11 @@ struct OptiPlugin {};
 class FakeMenu {
 public:
     enum class Mode { Settings, SpeedTest, LimitTest, Still };
-    void load(HMODULE dll, Mode mode, int multiplier, bool lowLatency, int network) {
+    void load(HMODULE dll, Mode mode, int multiplier, bool lowLatency, int network, int generator) {
         saved_["Multiplier"] = multiplier;
         saved_["LowLatency"] = lowLatency;
         saved_["NetworkDetail"] = network;
+        saved_["Generator"] = generator;
         const auto init = reinterpret_cast<PFN_OptiPluginInit>(reinterpret_cast<void*>(GetProcAddress(dll, OPTI_PLUGIN_INIT_NAME)));
         if (!init) throw std::runtime_error("el plugin no exporta " OPTI_PLUGIN_INIT_NAME);
         if (mode == Mode::Settings) actions_ = settings();
@@ -67,7 +68,7 @@ private:
         int value;
     };
     static std::vector<Action> settings() {
-        return {{"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Low latency", 1}, {"Low latency", 0},
+        return {{"Generator", 1}, {"Multiplier", 3}, {"Generator", 0}, {"Multiplier", 1}, {"Multiplier", 0}, {"Multiplier", 1}, {"Low latency", 1}, {"Low latency", 0},
                 {"Network resolution", 1}, {"Network resolution", 2}, {"Network resolution", 3}, {"Low latency", 1}, {"Network resolution", 0}, {"Low latency", 0},
                 {"UI interpolation", 0}, {"UI interpolation", 1},
                 {"Show advanced", 1}, {"Variant", 0}, {"Variant", 2}, {"Variant", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100},

@@ -155,7 +155,7 @@ __declspec(dllexport) ffxReturnCode_t ffxDispatch(ffxContext* context, const ffx
             const Context* const generation = context ? static_cast<const Context*>(*context) : nullptr;
             const bool hasHudless = generation && generation->hudlessFrame == prepare.frameID;
             output->captureInputs(inputTextures(api, prepare, generation ? generation->generationFlags : 0,
-                                                   hasHudless ? generation->hudless : FfxApiResource{}, wantsHudless()));
+                                                   hasHudless ? generation->hudless : FfxApiResource{}, sendsHudless()));
         }
     }
     return FFX_API_RETURN_OK;

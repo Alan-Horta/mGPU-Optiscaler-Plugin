@@ -61,6 +61,8 @@ set(CRUCE
 )
 set(GENERACION
     adapters/d3d12/generation_stage.cpp
+    adapters/fsr3/fsr3_interpolator.cpp
+    adapters/fsr3/fsr3_library.cpp
     adapters/xefg/xefg_interpolator.cpp)
 add_library(plugin SHARED
     ${NUCLEO}
@@ -80,6 +82,7 @@ add_library(plugin SHARED
     adapters/vulkan/vulkan_swapchain.cpp
     plugin/assembly.cpp
     plugin/exports.cpp
+    plugin/fsr3_menu.cpp
     plugin/generation_inputs.cpp
     plugin/menu.cpp
     plugin/swapchain_request.cpp
@@ -147,9 +150,10 @@ foreach(t plugin juego juego_agility juego_dx11 juego_vulkan lector_pantalla pru
 endforeach()
 # Aparte del DLL: comparten el nombre del registro.
 set_target_properties(prueba_ring prueba_ritmo prueba_flujo prueba_cruce prueba_vulkan prueba_generador PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pruebas")
-# XeFG de Intel, de la copia de OptiScaler. No se sube al repositorio.
+# Los de Intel y AMD, de la copia de OptiScaler. No se suben al repositorio.
 foreach(t plugin prueba_generador)
-    add_custom_command(TARGET ${t} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${OPTI}/external/xess/bin/libxess_fg.dll" "$<TARGET_FILE_DIR:${t}>")
+    add_custom_command(TARGET ${t} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${OPTI}/external/xess/bin/libxess_fg.dll"
+        "${OPTI}/external/FidelityFX-SDK-v2/Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_dx12.dll" "$<TARGET_FILE_DIR:${t}>")
 endforeach()
 enable_testing()
 add_test(NAME ring COMMAND prueba_ring)

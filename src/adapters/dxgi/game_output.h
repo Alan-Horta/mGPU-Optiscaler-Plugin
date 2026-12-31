@@ -12,6 +12,7 @@
 #include "common/errors.h"
 #include "common/log.h"
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -85,12 +86,15 @@ public:
         }
         return real ? call(real.Get()) : DXGI_ERROR_INVALID_CALL;
     }
+    // El juego la elige aparte del formato: la que presenta la aplica y al generador se le dice con cada frame.
+    HRESULT setColorSpace(DXGI_COLOR_SPACE_TYPE space);
     // Un cambio de pantalla no puede cruzarse con un Present del otro hilo. Se hace sin el mutex:
     // Windows avisa a la ventana antes de volver, y ella puede llamar aquí a cambiar el tamaño.
     HRESULT changeMode(const char* name, const std::function<HRESULT(IDXGISwapChain4*)>& call);
 
 private:
     void releaseInputs();
+    ColorEncoding encoding() const;
 
     const std::unique_ptr<GameQueue> game_;
     const std::unique_ptr<InputCopier> copier_;
@@ -101,6 +105,8 @@ private:
     UINT64 frame_ = 0;
     double nextPresent_ = 0;      // cuándo puede volver el juego de su Present
     UINT64 lastSent_ = 0;         // último que aceptó el recorrido actual
+    DXGI_FORMAT format_ = DXGI_FORMAT_UNKNOWN;  // de los buffers de ahora
+    std::atomic<DXGI_COLOR_SPACE_TYPE> colorSpace_ = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
     unsigned modeChanges_ = 0;    // en curso: mientras, no se presenta
     std::function<void(unsigned)> onConsumed_;
     std::unique_ptr<SecondGpuOutput> output_;

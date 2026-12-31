@@ -1,5 +1,5 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--overlay] [--streamline <carpeta>] [--datos] [--menu] [--multi <2 a 6>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--shader] [--cpu <ms>] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--overlay] [--streamline <carpeta>] [--datos] [--menu] [--multi <2 a 6>] [--generador <0 XeFG, 1 FSR 3>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--shader] [--cpu <ms>] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y
@@ -57,6 +57,7 @@ struct Options {
     unsigned multiplier = 0;  // 0 deja el de siempre
     bool lowLatency = false;
     int network = 0;  // NetworkDetail
+    int generator = 0;  // GeneratorKind
     double fps = 60.0, seconds = 10.0, outputFps = 0;
     double gpuMs = 0, cpuMs = 0;
     bool shaderLoad = false;
@@ -315,7 +316,7 @@ private:
                                   wc.hInstance, nullptr);
         if (!window_) throw std::runtime_error("CreateWindow falló");
         if (!o_.plugin.empty()) plugin_.load(o_.plugin);
-        if (o_.menu || o_.multiplier || o_.lowLatency || o_.network) menu_.load(plugin_.dll, o_.limitTest ? FakeMenu::Mode::LimitTest : o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.multiplier ? static_cast<int>(o_.multiplier) : 2, o_.lowLatency, o_.network);
+        if (o_.menu || o_.multiplier || o_.lowLatency || o_.network || o_.generator) menu_.load(plugin_.dll, o_.limitTest ? FakeMenu::Mode::LimitTest : o_.speedTest ? FakeMenu::Mode::SpeedTest : o_.menu ? FakeMenu::Mode::Settings : FakeMenu::Mode::Still, o_.multiplier ? static_cast<int>(o_.multiplier) : 2, o_.lowLatency, o_.network, o_.generator);
         if (o_.gpuMs > 0) prepareLoad();
         if (o_.reflex) reflex_.start(device_.Get(), o_.boost);
         started_.reserve(1 << 16);
@@ -727,6 +728,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--multi" && i + 1 < argc) o.multiplier = static_cast<unsigned>(std::wcstoul(argv[++i], nullptr, 10));
         else if (a == L"--adelanta") o.lowLatency = true;
         else if (a == L"--red" && i + 1 < argc) o.network = _wtoi(argv[++i]);
+        else if (a == L"--generador" && i + 1 < argc) o.generator = _wtoi(argv[++i]);
         else if (a == L"--limite") o.menu = o.limitTest = true;
         else if (a == L"--prueba-velocidad") o.menu = o.speedTest = true;
         else if (a == L"--por-optiscaler") o.viaOptiScaler = true;

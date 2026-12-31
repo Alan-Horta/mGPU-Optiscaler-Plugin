@@ -108,6 +108,7 @@ public:
         list->ResourceBarrier(4, after);
         if (hudless) list->ResourceBarrier(1, &hudlessOut);
     }
+    unsigned maxGenerated() const override { return kMaxGenerated; }
     // Sin elegir el momento saldrían imágenes de antes del real, después de él.
     bool canGoAhead() const override { return XeFG::SupportsTime(); }
     // Un fallo puede ser del ajuste que eligió el usuario: no es definitivo, dlssg-to-xefg reintenta al cambiarlo.

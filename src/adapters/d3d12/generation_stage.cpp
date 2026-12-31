@@ -16,8 +16,8 @@ ComPtr<ID3D12CommandQueue> computeQueue(ID3D12Device* device) {
 
 }  // namespace
 
-GenerationStage::GenerationStage(std::shared_ptr<OutputFrames> frames, std::size_t count, InterpolatorFactory factory)
-    : frames_(std::move(frames)), factory_(std::move(factory)), queue_(computeQueue(frames_->device())), lists_(count) {
+GenerationStage::GenerationStage(std::shared_ptr<OutputFrames> frames, std::size_t count, InterpolatorChoice choice)
+    : frames_(std::move(frames)), choice_(std::move(choice)), queue_(computeQueue(frames_->device())), lists_(count) {
     for (auto& lists : lists_) {
         for (Commands& c : lists) c.create(frames_->device(), D3D12_COMMAND_LIST_TYPE_COMPUTE);
     }
@@ -56,13 +56,16 @@ void GenerationStage::drain() {
 Generation GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs, bool follows, Generation wanted, std::uint64_t value) {
     HR(queue_->Wait(frames_->received(), value));
     Generation made;
-    if (inputs && canRecord(*inputs) && (wanted.count = frames_->prepareGenerated(frame, wanted.count)) > 0) {
+    if (inputs && canRecord(*inputs) && (wanted.count = frames_->prepareGenerated(frame, std::min(wanted.count, interpolator_->maxGenerated()))) > 0) {
+        lastRecorded_ = value;
         wanted.ahead = wanted.ahead && canGoAhead_;
         // Si algo falla se siguen mostrando los reales: la lista no se envía y el real queda como llegó.
+        Commands* open = nullptr;
         try {
             for (unsigned i = 0; i < wanted.count; ++i) {
                 Commands& c = lists_[frame][i];
                 c.begin();
+                open = &c;
                 const UINT stamp = static_cast<UINT>(frame) * 2;
                 if (i == 0) c.list->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp);
                 interpolator_->record(c.list.Get(), (*frames_)[frame], *inputs, follows && hasPrevious_, i, wanted);
@@ -70,14 +73,15 @@ Generation GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs
                     c.list->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp + 1);
                     c.list->ResolveQueryData(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, stamp, 2, stampsRead_.Get(), stamp * sizeof(UINT64));
                 }
+                open = nullptr;  // submit() la cierra
                 c.submit(queue_.Get());
                 if (i + 1 < wanted.count) HR(queue_->Signal(frames_->ready(), signalOf(value, i + 1)));
             }
             hasPrevious_ = true;
             if (interpolator_->succeeded()) made = wanted;
         } catch (const std::exception& e) {
-            logLine("ERROR, generation stops: %s", e.what());
-            state_ = State::Failed;
+            if (open) open->list->Close();  // no se envía, pero abierta no se podría volver a usar con el que siga
+            fail("generation stops", e);
         }
     } else {
         hasPrevious_ = false;
@@ -87,11 +91,32 @@ Generation GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs
 }
 
 bool GenerationStage::canRecord(const FrameInputs& inputs) {
+    const State now = state_;
+    const bool settled = now == State::Ready || now == State::Failed;  // al que se está creando se le deja terminar
+    if (settled && (choice_.chosen() != which_ || (now == State::Ready && !interpolator_->fits(inputs)))) state_ = State::Retiring;
+    if (state_ == State::Retiring && !retire()) return false;
     if (state_ == State::Idle) {
+        which_ = choice_.chosen();
         state_ = State::Creating;
         creates_ = std::thread([this, inputs] { create(inputs); });
     }
     return state_ == State::Ready;
+}
+
+// Suelta el generador si la GPU ya no lo usa. false: todavía no.
+bool GenerationStage::retire() {
+    if (finished() < lastRecorded_) return false;
+    if (creates_.joinable()) creates_.join();  // ya terminó: el estado lo cambia al final
+    interpolator_.reset();
+    canGoAhead_ = false;
+    state_ = State::Idle;
+    return true;
+}
+
+void GenerationStage::fail(const char* what, const std::exception& e) {
+    logLine("ERROR, %s: %s", what, e.what());
+    if (choice_.failed(which_, e.what())) which_ = kNone;
+    state_ = State::Failed;
 }
 
 // Unos frames de mentira hacen que compile todo lo que usará con los de verdad, con cada multiplicador y adelantando.
@@ -99,9 +124,9 @@ void GenerationStage::create(FrameInputs inputs) {
     try {
         SetThreadDescription(GetCurrentThread(), L"mgpu-xefg creates the generator");
         ID3D12Device* const device = frames_->device();
-        auto interpolator = factory_(device);
+        auto interpolator = choice_.create(which_, device);
         OutputFrames images(device, frames_->format(), frames_->size(), 1);
-        const unsigned fits = images.prepareGenerated(0, kMaxGenerated);
+        const unsigned fits = images.prepareGenerated(0, interpolator->maxGenerated());
         if (!fits || !images.prepareGeneration(0, inputs)) throw HrError(E_OUTOFMEMORY, "not enough memory to prepare the generator");
         if (inputs.separateUi) images.prepareHudless();
         const auto queue = computeQueue(device);
@@ -131,7 +156,6 @@ void GenerationStage::create(FrameInputs inputs) {
         state_ = State::Ready;
         logLine("generator ready");
     } catch (const std::exception& e) {
-        logLine("ERROR, no frames are generated: %s", e.what());
-        state_ = State::Failed;
+        fail("no frames are generated", e);
     }
 }

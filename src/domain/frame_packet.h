@@ -30,6 +30,9 @@ struct ImageSize {
 enum class DataFormat : std::uint8_t { R32Float, R16Float, R16Unorm, Rg16Float, Rg32Float, Rgba16Float };
 constexpr std::size_t kDataFormats = 6;
 
+// Cómo guarda el brillo la imagen del juego: normal, HDR10 o scRGB.
+enum class ColorEncoding : std::uint8_t { Srgb, Pq, ScRgb };
+
 struct Vector3 {
     float x = 0, y = 0, z = 0;
 };
@@ -42,7 +45,8 @@ struct FrameInputs {
     float motionScaleX = 1, motionScaleY = 1;  // pasa los vectores a pixeles
     float jitterX = 0, jitterY = 0;
     float cameraNear = 0, cameraFar = 0, cameraFov = 0;
-    bool depthInverted = false, motionJittered = false;
+    bool depthInverted = false, depthInfinite = false, motionJittered = false;
+    ColorEncoding color = ColorEncoding::Srgb;
     // Dejar la interfaz quieta en vez de moverla con la escena. Para eso cruza también la imagen sin ella; hudless es
     // si el juego la dio en este frame.
     bool separateUi = false, hudless = false;
