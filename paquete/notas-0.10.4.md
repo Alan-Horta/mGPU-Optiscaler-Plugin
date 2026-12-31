@@ -30,4 +30,8 @@ The rest of the steps, and what to do if you already use OptiScaler, are in `Opt
 - Borderless or windowed only.
 - Intel's `libxess_fg.dll` isn't included. It comes with OptiScaler.
 
+The patched OptiScaler in the zip is the one from [this build](https://github.com/Alan-Horta/OptiScaler/releases/tag/mgpu-xefg-20261230), with its source. You don't need to download it separately.
+
 Uses [dlssg-to-xefg](https://github.com/FakeMichau/dlssg-to-xefg) by FakeMichau and [OptiScaler](https://github.com/optiscaler/OptiScaler). GPL-3.0. Not affiliated with Intel, AMD, NVIDIA or those projects.
+
+SHA-256: `48257357bdeedb1c566219d78ddb06d7eef6d726fbb8973cf9bd01b154e1e294`

@@ -920,4 +920,4 @@ Nightly de OptiScaler descargado por el usuario (20261227, `7e008081`), el zip e
 | DirectX 11 | `dxgi.dll` | 112.6 fps |
 | Vulkan | `winmm.dll` | 118.1 fps |
 
-**No se probó** con el nightly del 29, que es el que pide la guía.
+**Repetido con el nightly del 29** (`17fca3b9`), el que pide la guía, y la `OptiScaler.dll` del release del fork (`3c78cff`): 119.1, 115.4 y 117.6 fps. Entre los dos nightly, además de la DLL y el ini que el zip reemplaza, solo cambia un texto de ayuda.
