@@ -225,10 +225,14 @@ alguna-carpeta\
   mgpu-xefg\
 ```
 
-**1. Este repositorio**, con sus submódulos:
+**1. Este repositorio**, con los submódulos que necesita. No uses `--recursive`: baja otros que no hacen falta, y algunos tienen rutas demasiado largas para Windows.
 
 ```
-git clone --recursive <este repositorio> mgpu-xefg
+git clone https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin mgpu-xefg
+cd mgpu-xefg
+git submodule update --init
+git -C terceros/dlssg-to-xefg submodule update --init
+cd ..
 ```
 
 **2. OptiScaler**, en el commit para el que se hicieron los parches:
@@ -260,6 +264,7 @@ El código está separado en `domain`, `application`, `ports`, `adapters` y `plu
 - [El fork de Valarck](https://github.com/Valarck82/xefg-FakeMichau-tuned-by-Valarck): correr la red a menos resolución.
 - [OptiScaler](https://github.com/optiscaler/OptiScaler): lo que hace posible todo esto en juegos reales.
 - [dlssg-to-fsr3](https://github.com/Nukem9/dlssg-to-fsr3), de Nukem9: la inspiración de dlssg-to-xefg.
+- [Claude](https://claude.com/claude-code), de Anthropic: coautor del código, las pruebas y la documentación.
 - XeSS y XeFG son de Intel. Los headers de FidelityFX son de AMD.
 
 Licencia [GPL-3.0](LICENSE), como dlssg-to-xefg y OptiScaler. Los headers de FidelityFX y de Vulkan conservan sus propias licencias.
