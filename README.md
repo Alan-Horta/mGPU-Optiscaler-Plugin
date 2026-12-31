@@ -161,6 +161,26 @@ About half of what 2x adds can't be avoided, because the real frame has to wait 
 
 **An fps cap matters more than any setting.** With the main GPU at 100 % and neither a cap nor Reflex, 2x went up to 66 ms.
 
+### When the second GPU can't keep up
+
+**It looks bad: the image stutters and skips.** Your main GPU keeps rendering, but the second one can't finish every frame in time. Instead of piling them up, which would add more and more latency, the plugin drops the ones that don't fit. The fps counter can still look high while the motion is a mess.
+
+Going past the limit doesn't even give you more fps. Measured outside games, 2x on the RX 6600:
+
+| Real fps | On screen | Frames lost in 10 s |
+|---|---|---|
+| 120 | 237 | 7 |
+| 130 | 254 | 20 |
+| 140 | **243** | **129** |
+
+In Requiem's menus, with 6x and the game at 100 to 118 real fps, it lost about 500 frames every 10 seconds.
+
+The **mgpu-xefg** tab shows **"Can't keep up"** in red, with an fps cap to try. To fix it:
+
+1. **Cap the game's fps.** This is the one that matters. Press **Test FG limit** while you play and stay a little below what it says.
+2. **Use a lower multiplier.** The higher it is, the fewer real fps fit.
+3. **Lower Network resolution** to 3/4 or 1/2.
+
 All the measurements, including the ones that went wrong, are in [docs/mediciones.md](docs/mediciones.md) (Spanish).
 
 ## Installing

@@ -161,6 +161,26 @@ Cerca de la mitad de lo que agrega 2x es inevitable: el frame real tiene que esp
 
 **Limitar los fps ayuda más que cualquier ajuste.** Con la GPU principal al 100 %, sin límite y sin Reflex, 2x subió a 66 ms.
 
+### Cuando la segunda GPU no alcanza
+
+**Se ve mal: la imagen da tirones y se salta frames.** La GPU principal sigue renderizando, pero la segunda no termina todos los frames a tiempo. En vez de acumularlos, que agregaría cada vez más latencia, el plugin tira los que no caben. El contador de fps puede seguir alto aunque el movimiento sea un desastre.
+
+Pasarse del límite ni siquiera da más fps. Medido fuera de los juegos, 2x en la RX 6600:
+
+| fps reales | En pantalla | Frames perdidos en 10 s |
+|---|---|---|
+| 120 | 237 | 7 |
+| 130 | 254 | 20 |
+| 140 | **243** | **129** |
+
+En los menús de Requiem, con 6x y el juego a entre 100 y 118 fps reales, se perdían unos 500 frames cada 10 segundos.
+
+La pestaña **mgpu-xefg** muestra **"Can't keep up"** en rojo, con un límite de fps para probar. Para arreglarlo:
+
+1. **Limita los fps del juego.** Es lo que más importa. Presiona **Test FG limit** mientras juegas y quédate un poco abajo de lo que diga.
+2. **Baja el multiplicador.** Entre más alto, menos fps reales caben.
+3. **Baja Network resolution** a 3/4 o 1/2.
+
 Todas las mediciones, también las que salieron mal, están en [docs/mediciones.md](docs/mediciones.md).
 
 ## Instalación
