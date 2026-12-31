@@ -878,3 +878,15 @@ Reproducido sin el juego con `juego_agility.exe` (el juego de prueba con el D3D1
 - Lo de Crysis es otra cosa: sus registros no tienen ese aviso.
 - **Comprobado en Gears** por el usuario con la 0.10.3, con 16 listas y sin el aviso: 142, 86, 60, 46 y 38 fps reales de 2x a 6x. Antes: 139, 83, 39, 30 y 24.
 - **Requiem no lo tenía:** su D3D12 es 1.616 y el aviso no sale en sus registros. Con la 0.10.3 da 141, 85, 61, 48 y 40; con la 0.9.4 daba 144, 84, 60, 46 y 38.
+
+## Assassin's Creed Black Flag Resynced (2026-12-30)
+**Referencia sin el plugin,** la prueba de rendimiento del juego, generando en la RTX 3080 en 3x. 3440x1440, sin bordes, DLSS personalizado, sin VSync ni límite, 138 s, una corrida.
+
+| | |
+|---|---|
+| Fps promedio, mínimo y máximo | 131, 77 y 210 |
+| 1 % y 0.1 % más bajos | 89 y 85 |
+| Frames renderizados | 6011, unos 43.6 reales por segundo |
+| VRAM | 8092 de 9493 MB |
+
+**Con la 0.10.3 no arranca:** se cierra 0.1 s después de crear la salida, dos de dos, sin error en Windows. Sospecha sin comprobar: `dlssg_to_xefg_loader.asi`, de otro mod, que mete otro XeFG en el proceso. Se desactivó para probar.
