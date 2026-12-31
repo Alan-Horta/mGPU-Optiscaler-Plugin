@@ -27,7 +27,7 @@ The gain comes from the RTX 3080 no longer spending time or memory on frame gene
 
 ![The plugin's tab in the OptiScaler menu](docs/imagenes/menu.png)
 
-> **Status: experimental, no release yet.** It works in eight games, all tested on one PC with one pair of cards (RTX 3080 + RX 6600). It needs a patched OptiScaler, and for now you have to build both yourself.
+> **Status: experimental.** It works in eight games, all tested on one PC with one pair of cards (RTX 3080 + RX 6600). Get it from [Releases](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/releases) and follow [Installing](#installing). The zip includes the patched OptiScaler it needs.
 
 - [Scope](#scope)
 - [Limits](#limits)

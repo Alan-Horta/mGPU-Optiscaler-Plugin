@@ -910,3 +910,14 @@ Reproducido sin el juego con `juego_agility.exe` (el juego de prueba con el D3D1
 - La corrida llevaba puesto `diagnostico_cierre`, que vigila cada vista y cada envío a la GPU y puede restar algo. No se midió cuánto. Ya se quitó.
 - `Test FG limit`: 139, 82, 58, 45 y 37 fps reales de 2x a 6x.
 - No se comprobó que la referencia usara también HDR.
+
+## El zip 0.10.4 instalado desde cero (2026-12-30)
+Nightly de OptiScaler descargado por el usuario (20261227, `7e008081`), el zip encima y `setup_windows.bat`. Juegos de prueba propios a 60 fps, 2x, 12 s cada uno, sin errores en el registro:
+
+| | Nombre elegido | En pantalla |
+|---|---|---|
+| DirectX 12 | `dxgi.dll` | 119.1 fps |
+| DirectX 11 | `dxgi.dll` | 112.6 fps |
+| Vulkan | `winmm.dll` | 118.1 fps |
+
+**No se probó** con el nightly del 29, que es el que pide la guía.

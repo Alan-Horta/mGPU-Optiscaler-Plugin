@@ -550,6 +550,7 @@ private:
 int wmain(int argc, wchar_t** argv) try {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     if (argc > 1 && !std::wcscmp(argv[1], L"--version")) optiName = L"version.dll", --argc, ++argv;
+    if (argc > 1 && !std::wcscmp(argv[1], L"--winmm")) optiName = L"winmm.dll", --argc, ++argv;
     LoadLibraryW(optiName);  // OptiScaler, si está: antes que Vulkan, como cuando el juego la importa
     LoadLibraryW(L"xinput9_1_0.dll");  // como los juegos con control; en la carpeta puede haber un envoltorio
     Options o;

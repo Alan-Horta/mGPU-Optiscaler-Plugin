@@ -27,7 +27,7 @@ La ganancia viene de que la RTX 3080 ya no gasta tiempo ni memoria en generar fr
 
 ![La pestaña del plugin en el menú de OptiScaler](docs/imagenes/menu.png)
 
-> **Estado: experimental, todavía sin versión para descargar.** Funciona en ocho juegos, todos probados en una sola PC con un solo par de tarjetas (RTX 3080 + RX 6600). Necesita un OptiScaler con parches y, por ahora, hay que compilar los dos.
+> **Estado: experimental.** Funciona en ocho juegos, todos probados en una sola PC con un solo par de tarjetas (RTX 3080 + RX 6600). Descárgalo de [Releases](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/releases) y sigue [Instalación](#instalación). El zip incluye el OptiScaler con parches que necesita.
 
 - [Alcance](#alcance)
 - [Límites](#límites)
