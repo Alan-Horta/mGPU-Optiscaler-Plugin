@@ -42,7 +42,7 @@ Juego: lista con los datos ─► OptiScaler: copia del plugin, justo después �
 
 | Pieza | Cambio |
 |---|---|
-| OptiScaler, parche `0012` | Cuando ya tiene los dos datos de un frame, le da al plugin una lista que se ejecuta después de la del juego, y le avisa al enviarla. Export opcional nuevo, como los de `0009` y `0011`. **Todavía no existe:** nombre y firma se fijan en T3 |
+| OptiScaler, parche `0013` | Cuando ya tiene los dos datos de un frame, le da al plugin una lista que se ejecuta después de la del juego, y le avisa al enviarla. Export opcional nuevo, como los de `0009` y `0011`. **Todavía no existe:** nombre y firma se fijan en T3 |
 | `adapters/d3d12_cross_adapter/data_lane` (nueva) | Buffers compartidos, imágenes en la 6600, dos colas de copia y tres fences |
 | `FrameTransport` | Se queda con el color y la imagen sin interfaz |
 | `GameInputs` | La misma copia, grabada antes |

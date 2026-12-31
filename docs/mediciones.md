@@ -1149,3 +1149,15 @@ Con flow scale 75, LSFG 4 queda a menos de 0.6 dB en girar y caminar. En esa cor
 - LSFG 4 varía mucho entre corridas con cola 1 y 2; no se sabe por qué.
 - El lector ocupa algo de la 6600, igual para todos.
 - **No medido:** un juego real, HDR, 3x o más, Vsync, y el límite de fps de LSFG en esta 6600.
+
+### FSR 3 con OptiScaler en 6x: el límite frenaba de más (2026-12-31)
+Lo notó el usuario en Requiem. El límite de OptiScaler es de fps en pantalla y se divide entre las imágenes por frame; con 6x elegido y FSR 3, que solo hace 2x, dividía entre 6. `juego.exe` por OptiScaler, límite de 120, 11 s, una corrida por caso:
+
+| | Reales | En pantalla |
+|---|---|---|
+| FSR 3, antes | 20.7 | 39.4 |
+| FSR 3, con el parche 0012 | 60.1 | 118.8 |
+| XeFG en 6x, con el parche | 20.4 | 116.2 |
+| HelixSR en 6x, con el parche | 20.1 | 118.3 |
+
+Sin el parche, el menú del plugin pide poner OptiScaler en 2x. No probado: cambiar de generador en marcha con el límite puesto, ni en Requiem.

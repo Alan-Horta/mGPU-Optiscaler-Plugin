@@ -1,0 +1,92 @@
+From 7ae73b71b4f695d2929a865aa218604566f9c7b1 Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 11:50:50 -0600
+Subject: [PATCH] Follow a custom FSR FG provider's limit when it changes
+
+A provider can switch to a generator with a lower limit while it runs.
+OptiScaler only asked once, so the FPS limit was split between frames
+that didn't exist and slowed the game down.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/framegen/ffx/FSRFG_Dx12.cpp |  2 ++
+ OptiScaler/framegen/ffx/FSRFG_Vk.cpp   |  2 ++
+ OptiScaler/proxies/FfxApi_Proxy.h      | 11 +++++++++++
+ plugin_sdk/optiscaler_plugin.h         |  6 ++++++
+ 4 files changed, 21 insertions(+)
+
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp b/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
+index 74997329..a23a5f19 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
+@@ -307,6 +307,8 @@ void FSRFG_Dx12::UpdateInterpolatedFrameCount()
+     if (_custom == nullptr || _custom->setGeneratedFrames == nullptr)
+         return;
+ 
++    _maxInterpolationCount = _custom->CurrentMax();
++
+     auto config = Config::Instance();
+     const int target =
+         std::clamp(config->FGInterpolationCount(config->FSRFGInterpolationCount.value_or_default()), 1,
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+index 5635deb9..095e549a 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+@@ -738,6 +738,8 @@ void FSRFG_Vk::UpdateInterpolatedFrameCount()
+     if (_custom == nullptr || _custom->setGeneratedFrames == nullptr)
+         return;
+ 
++    _maxInterpolationCount = _custom->CurrentMax();
++
+     auto config = Config::Instance();
+     const int target =
+         std::clamp(config->FGInterpolationCount(config->FSRFGInterpolationCount.value_or_default()), 1,
+diff --git a/OptiScaler/proxies/FfxApi_Proxy.h b/OptiScaler/proxies/FfxApi_Proxy.h
+index dc96920a..8b2ecbab 100644
+--- a/OptiScaler/proxies/FfxApi_Proxy.h
++++ b/OptiScaler/proxies/FfxApi_Proxy.h
+@@ -66,6 +66,15 @@ struct CustomFfxModule
+     // Only of an FG that can generate more than one frame per game frame (plugin_sdk/optiscaler_plugin.h)
+     int maxGeneratedFrames = 1;
+     PFN_OptiFgSetGeneratedFrames setGeneratedFrames = nullptr;
++    PFN_OptiFgCurrentMaxGeneratedFrames currentMaxGeneratedFrames = nullptr;
++
++    // The most it can generate right now
++    int CurrentMax() const
++    {
++        return currentMaxGeneratedFrames != nullptr
++                   ? std::clamp((int) currentMaxGeneratedFrames(), 1, maxGeneratedFrames)
++                   : maxGeneratedFrames;
++    }
+ 
+     // Creation flags of an FG that can change without a new context, none for the ones that don't say
+     uint32_t unusedCreateFlags = 0;
+@@ -2591,6 +2600,8 @@ class FfxApiProxy
+                 {
+                     it->second.maxGeneratedFrames = std::clamp((int) max(), 1, 5);
+                     it->second.setGeneratedFrames = set;
++                    it->second.currentMaxGeneratedFrames =
++                        (PFN_OptiFgCurrentMaxGeneratedFrames) exports(OPTI_FG_CURRENT_MAX_GENERATED_FRAMES_NAME);
+                     LOG_INFO("{} can generate up to {} frames", name, it->second.maxGeneratedFrames);
+                 }
+ 
+diff --git a/plugin_sdk/optiscaler_plugin.h b/plugin_sdk/optiscaler_plugin.h
+index e110ba21..e092262d 100644
+--- a/plugin_sdk/optiscaler_plugin.h
++++ b/plugin_sdk/optiscaler_plugin.h
+@@ -202,6 +202,12 @@ extern "C"
+ #define OPTI_FG_SET_GENERATED_FRAMES_NAME "OptiFgSetGeneratedFrames"
+     typedef void (*PFN_OptiFgSetGeneratedFrames)(uint32_t count);
+ 
++    // Optional, next to the other two: the most it can generate with its settings of right now, for a dll whose limit
++    // changes while it runs. Asked before every generated frame, so it has to be quick. The FPS limit and the menu
++    // follow it, the user's choice is kept for when the limit goes up again
++#define OPTI_FG_CURRENT_MAX_GENERATED_FRAMES_NAME "OptiFgCurrentMaxGeneratedFrames"
++    typedef uint32_t (*PFN_OptiFgCurrentMaxGeneratedFrames)(void);
++
+     // Optional export of a custom ffx_fg(_vk) dll: the FFX_FRAMEGENERATION_ENABLE_* creation flags it makes no use of, ORed.
+     // FFX only takes those flags with a new context, so when the game changes one OptiScaler recreates it and pauses
+     // for some frames. Not for the ones returned here: the context keeps the flags it was created with.
+-- 
+2.39.2.windows.1
+

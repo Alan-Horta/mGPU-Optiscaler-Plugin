@@ -35,6 +35,7 @@ constexpr double kStaleMs = 2500;
 
 bool usesXefg() { return generatorKind() == GeneratorKind::Xefg; }
 const GeneratorInfo& generator() { return infoOf(generatorKind()); }
+unsigned mostGenerated() { return generatorKind() == GeneratorKind::Helix ? helixMaxGenerated() : generator().maxGenerated; }
 
 void drawState(const PipelineSummary& s) {
     if (s.generatedFps > 0) {
@@ -114,6 +115,13 @@ void drawMultiplier() {
                             : "Real fps times this should stay below the monitor's refresh rate. Test FG limit helps to pick it.\n"
                               "It doesn't make the game respond faster. OptiScaler's own counter keeps saying x2.");
     menu->Disabled(false);
+    // OptiScaler reparte su límite de fps entre las imágenes que cree que salen. Uno que no pregunte por el máximo de
+    // ahora se queda con lo elegido, y frenaría el juego de más.
+    if (const unsigned asked = generatedPerFrame(); hostChooses && asked > mostGenerated()) {
+        ui::yellow(std::format("Set OptiScaler's Frame Gen to {}x too", mostGenerated() + 1));
+        ui::tooltip(std::format("It's at {}x, more than {} can do. OptiScaler's FPS limit would count frames that don't exist\n"
+                                "and slow the game down too much.", asked + 1, generator().name));
+    }
 }
 
 void drawLowLatency() {
@@ -140,7 +148,7 @@ void drawSettings() {
 void drawLimitTest(unsigned refreshHz) {
     menu->Section("FG limit");
     const LimitTest::Status s = limitTest().read();
-    if (menu->Button(s.testing ? "Stop" : "Test FG limit")) limitTest().toggle(generatorKind() == GeneratorKind::Helix ? helixMaxGenerated() : generator().maxGenerated);
+    if (menu->Button(s.testing ? "Stop" : "Test FG limit")) limitTest().toggle(mostGenerated());
     ui::tooltip("How many fps the second GPU can take at this resolution. Takes about 15 seconds:\n"
                 "start it while playing, with frame generation on. The multiplier changes meanwhile.");
     if (s.testing) ui::yellow(std::format("Testing {}x...", s.testing + 1));
@@ -203,6 +211,8 @@ extern "C" __declspec(dllexport) uint32_t OptiFgMaxGeneratedFrames() {
     hostChooses = true;
     return kMaxGenerated;
 }
+// Parche 0012: el máximo del generador elegido, que cambia con el menú. Llega con cada frame.
+extern "C" __declspec(dllexport) uint32_t OptiFgCurrentMaxGeneratedFrames() { return mostGenerated(); }
 extern "C" __declspec(dllexport) void OptiFgSetGeneratedFrames(uint32_t count) {
     generatedPerFrame() = std::clamp(count, 1u, kMaxGenerated);
     logLine("OptiScaler asks for %ux", generatedPerFrame() + 1);

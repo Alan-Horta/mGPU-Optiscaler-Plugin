@@ -27,6 +27,7 @@ El nivel dice qué tan fácil es que lo acepten. La otra columna, cuánto lo nec
 | **3. Solo para dos tarjetas** | `0001` | No confundir la GPU que presenta con la del juego | **Indispensable** |
 | | `0009` | Decirle la ventana al proveedor de Vulkan | **Indispensable** en Vulkan |
 | | `0011` | Contar los frames que el plugin presenta en Vulkan | Comodidad |
+| | `0012` | Seguir el máximo del generador elegido, que cambia en marcha | El límite de fps frenaba de más con FSR 3 y OptiScaler en 6x |
 
 Lo indispensable para nosotros es lo menos probable que acepten. Por eso el plugin va a necesitar nuestra versión de OptiScaler aunque entren los niveles 1 y 2.
 
@@ -60,6 +61,7 @@ Lo indispensable para nosotros es lo menos probable que acepten. Por eso el plug
 | `0009` | Pregunta si el proveedor tiene la función; no hay proveedor | No | Mínimo |
 | `0010` | Compara las 6 opciones de una en una y no todas juntas | No | Bajo |
 | `0011` | Igual que el 0009 | No | Mínimo |
+| `0012` | Pregunta si el proveedor tiene la función; si no, usa el máximo de siempre | No | Mínimo |
 
 Detalles a vigilar:
 - **`0002`:** todos los lugares que ponen el aviso lo quitan en el mismo hilo (leído). Si una biblioteca cargara `dxgi.dll` desde un hilo suyo durante esa llamada, antes recibía la original y ahora recibiría OptiScaler. No se vio con FSR FG ni con XeFG.
@@ -129,7 +131,7 @@ Leído en su repositorio el 2026-12-30.
 ### Estado contra la rama de hoy
 Sobre `248994c`, 6 commits después de nuestra base:
 - **Los 11 entran y compilan.** Solo hay un choque, una línea de `#include` en el `0005`.
-- **`0001` a `0004` y `0008`** entran solos. `0006`, `0007`, `0009`, `0010` y `0011` dependen del `0005`.
+- **`0001` a `0004` y `0008`** entran solos. `0006`, `0007`, `0009`, `0010`, `0011` y `0012` dependen del `0005`.
 - **Formato:** faltan 4 retoques (uno en `0003`, uno en `0005` y dos en `0010`), según clang-format 19, porque la 22 no está instalada.
 - **[PR 1415](https://github.com/optiscaler/OptiScaler/pull/1415), abierto:** permite cambiar de generador sin reiniciar. Toca lo mismo que `0004` y `0005`. Si entra antes, hay que rehacer cuándo se lee el nombre y el máximo del proveedor.
 - **[PR 1416](https://github.com/optiscaler/OptiScaler/pull/1416), abierto:** choca con el `0003` en un archivo, `DxgiFactory_Hooks.h`.
@@ -347,8 +349,15 @@ Would you take that as a PR? If you'd rather have it in the plugin API or shaped
 
 **Probado** con el juego de prueba: antes `53/48, Avg 2301` con 108 en pantalla; con el parche, `120/60` en 2x, `120/40` en 3x y `60` apagado, igual que el registro del plugin.
 
+### 0012. El máximo del generador elegido
+**Problema:** el máximo se pregunta una vez, al cargar. Al pasar de XeFG a FSR 3 baja de 6x a 2x y OptiScaler no se entera: reparte su límite de fps entre seis imágenes.
+
+**Cambio:** el plugin exporta `OptiFgCurrentMaxGeneratedFrames` y se le pregunta en cada frame. Lo elegido por el usuario se conserva. Depende del `0005` y del `0010`; aún sin rama propia.
+
+**Probado** con el juego de prueba en DirectX 12: con 120 de límite, de 39 a 119 en pantalla. En Vulkan solo se compiló.
+
 ## Fallos vistos, sin parche
-- **ReShade sin overlay:** OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres primeros. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este.
+- **ReShade sin overlay:** OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres primeros. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este. Otro el 2026-12-31, a los 3 s de abrir y sin nuestro plugin cargado: el volcado lo ubica al liberar memoria en `IdentifyGpu::checkGpuInfo` → `hkCreateDXGIFactory1`. Es donde se notó el daño, no necesariamente quien lo hizo.
 - **Hilos sin TLS que cargan una DLL:** se cierra en `Util::ExePath()`, también en el original. Provocado con un programa propio; no se ha visto en un juego. Se les puede avisar en el PR del `0002`.
 - **Dos juegos de Vulkan a la vez con FSR FG:** se cuelgan casi siempre, también con el original (9 de 12, uno en cada GPU). De uno en uno, 0 de 10. Causa sin buscar; casi nadie juega así.
 - **Vulkan, dos cambios de tamaño seguidos** (leído, sin provocar): solo recuerda la última swapchain retirada. Si el juego destruye una más vieja, le llega al driver una dirección ya liberada.
