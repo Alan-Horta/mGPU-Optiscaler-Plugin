@@ -841,3 +841,21 @@ OptiScaler de ese día (`248994c`), compilado sin parches y con los 11. Sin prov
 - En la 3080, la mitad de las corridas del original y de los 11 fueron con DLSS y la otra con FSR 2.2. Se cae igual.
 - **Capa de validación, en la 6600:** `VUID-VkImageViewCreateInfo-image-01762` sale con el original y no con el parche. `VUID-VkImageMemoryBarrier-image-03320` sale en los dos.
 - **Descartadas:** las corridas con las dos tarjetas a la vez. Se cuelgan también con el original y sin stencil (9 de 12), así que no miden el parche.
+
+## Gears of War: E-Day, su prueba de rendimiento: una GPU contra dos (2026-12-30)
+Plugin 0.10.2, instalado por el usuario desde el zip nuevo. 3440x1440, HDR, DLSS Rendimiento, 3x, mismos ajustes en las dos. Una corrida de 20 s de cada una. Datos del resumen del juego.
+
+| | XeFG 3x en la RTX 3080 | Plugin 3x, XeFG en la RX 6600 |
+|---|---|---|
+| Fps promedio | 135.35 | 178.43 (+32 %) |
+| Reales, dividiendo entre 3 | 45.1 | 59.5 |
+| VRAM promedio de la 3080 | 5.8 GiB | 5.3 GiB |
+| Limitado por la GPU | 56 % | 93.4 % |
+
+- **El registro del plugin coincide:** de 59.1 a 60.4 fps reales y de 177 a 181 presentados, con 0 a 2 descartados cada 10 s.
+- Los fps presentados pasan de los 144 Hz del monitor, así que no todos se ven.
+- **No se midió** la latencia ni los fps sin generación en la misma prueba.
+- `Test FG limit`: 139, 83, 39, 30 y 24 fps reales de 2x a 6x. En 4x a 6x es bastante menos que en otros juegos (61, 49 y 40 en Star Wars). Justo antes, el registro avisa: `XeFG records into a command list class that can't be hooked (8 are), not ported`. **Causa posible, sin comprobar:** esos pasos corrieron con la versión lenta de la red.
+
+## Star Wars Galactic Racer (2026-12-30)
+Plugin 0.10.2, DX12, 2x, unos 14 min. Con el límite en 138: 69 fps reales y 138 en pantalla casi todo el tiempo. `Test FG limit`: 139, 86, 61, 49 y 40 fps reales de 2x a 6x.

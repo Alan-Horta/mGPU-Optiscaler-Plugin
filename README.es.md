@@ -88,8 +88,17 @@ Del registro del plugin. "Reales" son los que renderiza el juego.
 | | | 3x, límite de 138 | 46 | 138 |
 | | | 4x, límite de 138 | 34.5 | 138 |
 | Red Dead Redemption 2 (modo historia) | Vulkan | 2x, límite de 138 | 69 | 138 |
+| Gears of War: E-Day (prueba de rendimiento) | DX12 | 3x | 59 a 60 | 177 a 181 |
+| Star Wars Galactic Racer | DX12 | 2x, límite de 138 | 69 | 138 |
 
-**Contra una sola GPU:** en Requiem, la RTX 3080 sola pasó de 65 fps a 110 con XeFG, que son 55 reales. Con la segunda GPU mantuvo de 62 a 69 reales y mostró de 124 a 137. No era la misma escena, así que no es una comparación exacta.
+**Contra una sola GPU,** en la prueba de rendimiento de Gears of War: E-Day, con los mismos ajustes y una corrida de cada una:
+
+| XeFG 3x corriendo en | Fps promedio | fps reales |
+|---|---|---|
+| La misma RTX 3080 | 135 | 45 |
+| La RX 6600, con este plugin | **178** | **59** |
+
+Es 32 % más. El monitor es de 144 Hz, así que no alcanza a mostrar todos esos frames.
 
 ### Hasta dónde llega la RX 6600
 

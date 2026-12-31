@@ -88,8 +88,17 @@ From the plugin's log. "Real" is what the game renders.
 | | | 3x, capped at 138 | 46 | 138 |
 | | | 4x, capped at 138 | 34.5 | 138 |
 | Red Dead Redemption 2 (story mode) | Vulkan | 2x, capped at 138 | 69 | 138 |
+| Gears of War: E-Day (benchmark) | DX12 | 3x | 59 to 60 | 177 to 181 |
+| Star Wars Galactic Racer | DX12 | 2x, capped at 138 | 69 | 138 |
 
-**Compared with a single GPU:** in Requiem, the RTX 3080 alone went from 65 fps to 110 with XeFG, which is 55 real frames. With the second GPU it kept 62 to 69 real frames and showed 124 to 137. It wasn't the same scene, so this isn't an exact comparison.
+**Compared with a single GPU,** in the Gears of War: E-Day benchmark, with the same settings and one run each:
+
+| XeFG 3x running on | Average fps | Real fps |
+|---|---|---|
+| The RTX 3080 itself | 135 | 45 |
+| The RX 6600, with this plugin | **178** | **59** |
+
+That's 32 % more. The monitor is 144 Hz, so it can't show all of those frames.
 
 ### How far the RX 6600 goes
 
