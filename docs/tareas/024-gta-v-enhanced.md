@@ -59,7 +59,7 @@ Con 0.9.4 también pasan: con datos, 4x, cambios de tamaño y recreaciones, pant
 **Aviso de la capa de depuración:** con `--debug`, Streamline y cambios de tamaño, a veces se pierde la 6600 por "Command lists must be closed". Pasa igual con 0.9.3. La pila muestra que la manda un hilo interno de la propia capa, a través del gancho de RTSS y sin código del plugin. Sin `--debug` no se ha visto.
 
 ## Mods
-Enhanced no tiene mods puestos. ScriptHookV 1.0.3411, NativeTrainer y Menyoo están en la carpeta vieja de la versión clásica (`D:\Juegos\Steam`), de la que ya no está el juego. Esas versiones son de la clásica.
+Enhanced no tiene mods puestos. ScriptHookV 1.0.3411, NativeTrainer y Menyoo están en la carpeta vieja de la versión clásica, de la que ya no está el juego. Esas versiones son de la clásica.
 
 ## Falta
 - La latencia con Reflex y cómo queda la interfaz: el usuario no lo comentó.

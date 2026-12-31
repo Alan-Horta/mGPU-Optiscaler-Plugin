@@ -4,7 +4,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('instalar', 'restaurar')][string]$Accion,
     [string]$Zip = "$env:USERPROFILE\Downloads\mgpu-xessmfg-v1.0.0.zip",
-    [string]$Juego = 'F:\SteamLibrary\steamapps\common\RESIDENT EVIL requiem BIOHAZARD requiem',
+    [Parameter(Mandatory)][string]$Juego,
     [int]$Hz = 144,
     [string]$Sha256 = '26794e78ff72f4cc6db5d91b587bcc16f13a97e659b25958209400ff27858633'
 )
