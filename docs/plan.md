@@ -55,6 +55,8 @@ Pasa si genera frames correctos y los fps superan a XeFG en la 3080 sola, misma 
 ## Fase 5. Pacing y latencia en juegos
 Pasa si el p99 y p99.9 de `MsBetweenDisplayChange` igualan o mejoran a XeFG en la 3080 sola y a Lossless Scaling en dual, misma escena, con una latencia aceptable para el usuario.
 
+Tarea propuesta, sin aprobar: `docs/tareas/027-datos-antes-del-present/` (especificación, diseño y tareas).
+
 ## Cuándo parar
 - La 6600 no presenta parejo en la fase 2.
 - El plugin mínimo no convive con el juego en un proceso, ni separándolo en otro.

@@ -64,7 +64,7 @@ Medido fuera del juego con prototipos; tablas en `docs/mediciones.md`, código e
 | **2. Datos por buffer** | 0.7 ms medido, más con datos grandes | Ninguno: llegan iguales. Toca el transporte: pide revisión aparte | Prototipo |
 | **3. Extrapolar** (modo opcional) | **17 ms en 2x, 30 en 4x, 44 en 6x**, medido, ya con 1 y 2 | Estela en los bordes de lo que se mueve, y se pasa de largo en cambios bruscos | Prototipo; falta verlo en un juego |
 | 4. Apagar Cleaner UI | 0.7 ms medido | HUD menos limpio en juegos donde parpadea | Ya se puede, en el menú |
-| 5. Datos antes que el color | 1.4 ms medido en el banco | OptiScaler tendría que entregarlos antes del Present | Sin empezar |
+| 5. Datos antes que el color | 1.4 ms medido en el banco | OptiScaler tendría que entregarlos antes del Present | Plan en `docs/tareas/027-datos-antes-del-present/`, sin aprobar |
 | 6. Mover la imagen con el ratón justo antes de mostrarla | Lo que tarda en sentirse el giro de cámara; sin medir | Fase propia: pide imagen sin HUD, cámara o ratón, y rellenar bordes | OptiScaler tiene una versión en pruebas |
 
 **1 y 2 juntos:** 40.0 → 38.2 ms en 2x, 62.8 → 61.5 en 4x y 88.8 → 87.3 en 6x.
