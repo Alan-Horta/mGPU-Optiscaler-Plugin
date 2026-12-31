@@ -61,6 +61,7 @@ struct Options {
     double fps = 60.0, seconds = 10.0, outputFps = 0;
     double gpuMs = 0, cpuMs = 0;
     bool shaderLoad = false;
+    bool fixedInputs = false;
     std::wstring latencyFile;
     std::wstring streamline;  // carpeta
     bool reflex = false, boost = false;
@@ -421,7 +422,7 @@ private:
         InputSet& s = inputSets_[frame];
         if (s.usedAt) HR(fence_->SetEventOnCompletion(s.usedAt, nullptr));
         // Unas veces la mitad de la pantalla y otras un tercio, como con resolución dinámica.
-        const UINT divisor = 2 + second % 2;
+        const UINT divisor = o_.fixedInputs ? 2 : 2 + second % 2;
         DXGI_SWAP_CHAIN_DESC1 d{};
         HR(swapchain_->GetDesc1(&d));
         const UINT w = d.Width / divisor, h = d.Height / divisor;
@@ -713,6 +714,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"--overlay") o.overlay = true;
         else if (a == L"--streamline" && i + 1 < argc) o.streamline = argv[++i];
         else if (a == L"--datos") o.inputs = true;
+        else if (a == L"--fijo") o.inputs = o.fixedInputs = true;  // --datos sin cambiarles el tamaño
         else if (a == L"--hudless") o.inputs = o.hudless = true;
         else if (a == L"--esquina") o.inputs = o.corner = true;  // como FFXVI: datos en la esquina de texturas de toda la pantalla
         else if (a == L"--menu") o.menu = true;
