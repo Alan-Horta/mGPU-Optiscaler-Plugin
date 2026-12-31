@@ -186,9 +186,21 @@ Todas las mediciones, también las que salieron mal, están en [docs/mediciones.
 2. Abre el menú de OptiScaler con Insert y elige 2x o más en **Frame Gen**.
 3. Activa VSync y limita los fps un poco abajo de los Hz de tu monitor. Para 144 Hz, lo que mejor salió fue 138. El límite cuenta los frames generados.
 
-La pestaña **mgpu-xefg** dice si está generando y, si no, por qué. **Si algo falla**, revisa `mgpu-xefg.log`, en `OptiScaler\custom\mgpu-xefg\ffx_fg` (o `ffx_fg_vk` en juegos de Vulkan).
+La pestaña **mgpu-xefg** dice si está generando y, si no, por qué. **Si algo falla**, ve a [Reportar un problema](#reportar-un-problema).
 
 **Para quitarlo**, corre `Remove_OptiScaler.bat` y borra lo que quede de la carpeta `OptiScaler`. Si ya tenías OptiScaler, borra `OptiScaler\custom\mgpu-xefg` y regresa tus respaldos.
+
+## Reportar un problema
+
+Abre un [issue](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/issues) con:
+
+1. **El registro del plugin.** Siempre está encendido. Búscalo en `OptiScaler\custom\mgpu-xefg\ffx_fg` (o `ffx_fg_vk` en juegos de Vulkan) y adjunta:
+   - `mgpu-xefg.log`: la última vez que abriste el juego.
+   - `mgpu-xefg.anterior.log`: la vez anterior. Si el juego se cerró y lo volviste a abrir, el fallo está en este.
+2. **El registro de OptiScaler,** si el juego se cierra o no arranca. Viene apagado. En `OptiScaler.ini`, en `[Log]`, pon `LogToFile=true` y `LogLevel=2`, repite el fallo y adjunta `OptiScaler.log`, de la carpeta del juego. Después regresa `LogToFile` a `auto`.
+3. **Lo que usabas:** el juego, las dos tarjetas y sus controladores, a cuál está conectado el monitor, el multiplicador y qué pasó.
+
+Comprime los registros y adjúntalos como archivos, en vez de pegar el texto. Incluyen la ruta de la carpeta del juego: revísala si lleva tu nombre.
 
 ## Ajustes
 

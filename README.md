@@ -186,9 +186,21 @@ All the measurements, including the ones that went wrong, are in [docs/medicione
 2. Press Insert to open OptiScaler's menu and choose 2x or more in **Frame Gen**.
 3. Turn on VSync and limit the fps a little below your monitor's refresh rate. For 144 Hz, 138 worked best. The limit counts generated frames.
 
-The **mgpu-xefg** tab says whether it's generating and, if not, why. **If something fails**, look at `mgpu-xefg.log`, in `OptiScaler\custom\mgpu-xefg\ffx_fg` (or `ffx_fg_vk` in Vulkan games). The log is in Spanish.
+The **mgpu-xefg** tab says whether it's generating and, if not, why. **If something fails**, see [Reporting a problem](#reporting-a-problem).
 
 **To remove it**, run `Remove_OptiScaler.bat` and delete what's left of the `OptiScaler` folder. If you already had OptiScaler, delete `OptiScaler\custom\mgpu-xefg` and put your backups back.
+
+## Reporting a problem
+
+Open an [issue](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/issues) with:
+
+1. **The plugin's log.** It's always on. Look in `OptiScaler\custom\mgpu-xefg\ffx_fg` (or `ffx_fg_vk` in Vulkan games) and attach:
+   - `mgpu-xefg.log`: the last time you ran the game. It's in Spanish.
+   - `mgpu-xefg.anterior.log`: the time before that. If the game crashed and you opened it again, the crash is in this one.
+2. **OptiScaler's log,** if the game crashes or doesn't start. It's off by default. In `OptiScaler.ini`, under `[Log]`, set `LogToFile=true` and `LogLevel=2`, make it fail again and attach `OptiScaler.log`, from the game folder. Then set `LogToFile` back to `auto`.
+3. **What you were using:** the game, both graphics cards and their drivers, which one the monitor is connected to, the multiplier, and what happened.
+
+Zip the logs and attach them as files instead of pasting the text. They include the path of your game folder: check it if your name is in it.
 
 ## Settings
 
