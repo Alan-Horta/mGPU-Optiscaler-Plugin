@@ -10,7 +10,7 @@ Lo que se busca es que el movimiento se vea fluido y parejo, más que el número
 
 La prueba de rendimiento del propio juego, con XeFG en 3x. La misma PC y los mismos ajustes; solo cambia la tarjeta que genera los frames.
 
-| XeFG 3x corriendo en | En pantalla | Renderizados por el juego |
+| XeFG 3x corriendo en | Fps promedio | Renderizados por el juego |
 |---|---|---|
 | Solo la RTX 3080 | 135 fps | 45 fps |
 | **RTX 3080 + RX 6600, con este plugin** | **178 fps** | **59 fps** |

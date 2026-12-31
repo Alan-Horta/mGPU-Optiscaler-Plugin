@@ -10,7 +10,7 @@ The goal is smooth, evenly paced motion rather than the highest fps number.
 
 The game's own benchmark, with XeFG at 3x. Same PC and same settings; only the card that generates the frames changes.
 
-| XeFG 3x running on | On screen | Rendered by the game |
+| XeFG 3x running on | Average fps | Rendered by the game |
 |---|---|---|
 | RTX 3080 alone | 135 fps | 45 fps |
 | **RTX 3080 + RX 6600, with this plugin** | **178 fps** | **59 fps** |
