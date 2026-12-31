@@ -140,48 +140,30 @@ Todas las mediciones, también las que salieron mal, están en [docs/mediciones.
 
 ## Instalación
 
-Descarga el zip de [Releases](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/releases) o [compílalo](#compilar) tú. Respalda los archivos que reemplaces.
+**Necesitas** Windows, dos GPUs con el monitor conectado a la segunda, y un juego con DLSS y sin anticheat.
 
-**Necesitas**
-- Windows, dos GPUs y el monitor conectado a la segunda.
-- Un juego sin anticheat donde OptiScaler v10 (nightly) ya funcione.
+1. Descarga [OptiScaler nightly-20261229](https://github.com/optiscaler/OptiScaler-nightly/releases/tag/nightly-20261229). Es la versión para la que se hizo este plugin.
+2. Extráelo en la carpeta del juego, junto a su `.exe`.
+3. Extrae el zip de [Releases](https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin/releases) en la misma carpeta y reemplaza los archivos cuando Windows pregunte. Trae nuestro `OptiScaler.dll`, un `OptiScaler.ini` que ya elige el plugin, y el plugin.
+4. Corre `setup_windows.bat` y sigue sus pasos. En juegos de Vulkan elige `winmm.dll`.
 
-**Pasos**
+**Si ya usas OptiScaler en ese juego**, respalda antes su DLL y `OptiScaler.ini`. Luego sáltate el instalador y ponle a nuestro `OptiScaler.dll` el nombre que tiene el tuyo (`dxgi.dll`, `winmm.dll`...). Nuestro `OptiScaler.ini` reemplaza tus ajustes.
 
-1. Cierra el juego. Reemplaza la DLL principal de OptiScaler por la que tiene los parches, con el mismo nombre que usa en ese juego (`dxgi.dll`, `version.dll`...).
-2. Copia el plugin junto a `OptiScaler.ini`. Deja donde está el `libxess_fg.dll` de OptiScaler:
+**Para encenderlo**
 
-   ```
-   OptiScaler.ini
-   OptiScaler\
-     libxess_fg.dll
-     custom\
-       mgpu-xefg\
-         ffx_fg\                      DirectX 12 y 11
-           mgpu-xefg.dll
-         ffx_fg_vk\                   Vulkan
-           mgpu-xefg.dll
-           vulkan_requirements.ini
-   ```
+| Juego | Qué hacer |
+|---|---|
+| DirectX 12 con DLSS Frame Generation | Enciende esa opción en el juego |
+| DirectX 11 | En `OptiScaler.ini`, `FGInput=upscaler` y `Dx11Upscaler=dlss`. Enciende DLSS en el juego |
+| Vulkan | En `OptiScaler.ini`, `FGInput=upscaler` y `VulkanUpscaler=dlss`. Enciende DLSS en el juego |
 
-3. Pon esto en `OptiScaler.ini`:
+1. Abre el juego en ventana sin bordes.
+2. Abre el menú de OptiScaler con Insert y elige 2x o más en **Frame Gen**.
+3. Activa VSync y limita los fps un poco abajo de los Hz de tu monitor. Para 144 Hz, lo que mejor salió fue 138. El límite cuenta los frames generados.
 
-   | Opción | DX12 con DLSS Frame Generation | DX11 | Vulkan |
-   |---|---|---|---|
-   | `FGInput` | `dlssg` | `upscaler` | `upscaler` |
-   | `FGOutput` | `fsrfg` | `fsrfg` | `fsrfg` |
-   | `Provider`, en `[FSRFG]` | `mgpu-xefg` | `mgpu-xefg` | `mgpu-xefg` |
-   | Upscaler | | `Dx11Upscaler = dlss` | `VulkanUpscaler = dlss` |
+La pestaña **mgpu-xefg** dice si está generando y, si no, por qué. **Si algo falla**, revisa `mgpu-xefg.log`, en `OptiScaler\custom\mgpu-xefg\ffx_fg` (o `ffx_fg_vk` en juegos de Vulkan).
 
-4. Abre el juego en ventana sin bordes. En DX12 enciende el DLSS Frame Generation del juego; en DX11 y Vulkan, enciende DLSS.
-5. Abre el menú de OptiScaler (Insert) y elige 2x o más en **Frame Gen**.
-6. Activa VSync y limita los fps un poco abajo de los Hz de tu monitor. Para 144 Hz, lo que mejor salió fue 138. El límite cuenta los frames generados.
-
-La pestaña **mgpu-xefg** dice si está generando y, si no, por qué.
-
-Los scripts de PowerShell de [`paquete/`](paquete) hacen lo mismo y guardan respaldos: `instalar.ps1` instala, `cambiar.ps1` actualiza y `quitar.ps1` deja el juego como estaba.
-
-**Si algo falla**, revisa `mgpu-xefg.log`, junto a la DLL.
+**Para quitarlo**, corre `Remove_OptiScaler.bat` y borra lo que quede de la carpeta `OptiScaler`. Si ya tenías OptiScaler, borra `OptiScaler\custom\mgpu-xefg` y regresa tus respaldos.
 
 ## Ajustes
 

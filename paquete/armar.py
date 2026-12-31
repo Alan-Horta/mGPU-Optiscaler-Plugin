@@ -14,17 +14,17 @@ def git(carpeta, *orden):
     return subprocess.run(["git", "-C", str(carpeta), *orden], check=True, capture_output=True, text=True).stdout.strip()
 
 
+# Con la misma forma que el zip de OptiScaler, para extraerlo encima. Todo lo nuestro va en una sola carpeta.
+NUESTRO = "OptiScaler/custom/mgpu-xefg"
 archivos = {
-    "mgpu-xefg.dll": plugin / "mgpu-xefg.dll",
-    "vulkan_requirements.ini": RAIZ / "src/plugin/vulkan_requirements.ini",
     "OptiScaler.dll": opti / "x64/Release/a/OptiScaler.dll",
-    "OptiScaler.ini": opti / "x64/Release/a/OptiScaler.ini",
-    "README.txt": RAIZ / "paquete/README.txt",
-    "LICENSE.txt": RAIZ / "LICENSE",
+    "mgpu-xefg README.txt": RAIZ / "paquete/README.txt",
+    f"{NUESTRO}/ffx_fg/mgpu-xefg.dll": plugin / "mgpu-xefg.dll",
+    f"{NUESTRO}/ffx_fg_vk/mgpu-xefg.dll": plugin / "mgpu-xefg.dll",
+    f"{NUESTRO}/ffx_fg_vk/vulkan_requirements.ini": RAIZ / "src/plugin/vulkan_requirements.ini",
+    f"{NUESTRO}/licenses/mgpu-xefg.txt": RAIZ / "LICENSE",
+    f"{NUESTRO}/licenses/NOTICES.txt": RAIZ / "paquete/NOTICES.txt",
 }
-# Junto a las DLL: los scripts las buscan en su propia carpeta.
-for guion in ("poner-optiscaler", "cambiar", "instalar", "quitar"):
-    archivos[f"{guion}.ps1"] = RAIZ / f"paquete/{guion}.ps1"
 licencias = {
     "OptiScaler": opti / "LICENSE",
     "dlssg-to-xefg": fake / "LICENSE",
@@ -42,8 +42,14 @@ licencias = {
     "LatencyFleX2": opti / "OptiScaler/low_latency/low_latency_tech/lfx2/LICENSE",
     "unordered_dense": opti / "external/unordered_dense/LICENSE",
 }
-archivos |= {f"licenses/{n}.txt": r for n, r in licencias.items()}
-archivos["licenses/NOTICES.txt"] = RAIZ / "paquete/NOTICES.txt"
+archivos |= {f"{NUESTRO}/licenses/{n}.txt": r for n, r in licencias.items()}
+
+# El OptiScaler.ini de esa versión, ya con el plugin elegido.
+ini = (opti / "x64/Release/a/OptiScaler.ini").read_text(encoding="utf-8")
+for seccion, clave, valor in (("FrameGen", "FGInput", "dlssg"), ("FrameGen", "FGOutput", "fsrfg"), ("FSRFG", "Provider", "mgpu-xefg")):
+    ini, veces = re.subn(rf"(?ms)(^\[{seccion}\](?:(?!^\[).)*?^{clave}=)auto$", rf"\g<1>{valor}", ini, count=1)
+    if veces != 1:
+        sys.exit(f"No encontré {clave} en [{seccion}]")
 
 base = "17fca3b9746a606f75f21b4c421c22468a50cd01"
 parches = len(list((RAIZ / "parches/optiscaler").glob("*.patch")))
@@ -70,8 +76,9 @@ salida.mkdir(exist_ok=True)
 zip_final = salida / f"{nombre}.zip"
 with zipfile.ZipFile(zip_final, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for destino, origen in archivos.items():
-        z.write(origen, f"{nombre}/{destino}")
-    z.writestr(f"{nombre}/SOURCES.txt", fuentes.replace("\n", "\r\n"))
+        z.write(origen, destino)
+    z.writestr("OptiScaler.ini", ini.replace("\n", "\r\n"))
+    z.writestr(f"{NUESTRO}/licenses/SOURCES.txt", fuentes.replace("\n", "\r\n"))
 suma = hashlib.sha256(zip_final.read_bytes()).hexdigest()
 (salida / f"{nombre}.zip.sha256").write_text(f"{suma}  {zip_final.name}\n", newline="\n")
 print(zip_final, f"{zip_final.stat().st_size / 1e6:.1f} MB", suma)
