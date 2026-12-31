@@ -69,6 +69,8 @@ OptiScaler.dll
   https://github.com/optiscaler/OptiScaler
   commit {base}
   with the {parches} patches in parches/optiscaler of the first repository
+  the same code, already patched: https://github.com/Alan-Horta/OptiScaler
+  branch mgpu-xefg
 """
 
 salida = RAIZ / "publicar"
