@@ -8,7 +8,7 @@ Lo que se busca es que el movimiento se vea fluido y parejo, más que el número
 
 ## De 32 a 40 % más fps que con una sola tarjeta
 
-Medido con la prueba de rendimiento de cada juego, con XeFG en 3x. La misma PC y los mismos ajustes; solo cambia la tarjeta que genera los frames.
+Medido con la prueba de rendimiento de cada juego, con XeFG en 3x. La misma PC y los mismos ajustes; solo cambia la tarjeta que genera los frames. **Tus números dependen de tu equipo** y pueden ser mayores o menores ([por qué](#mediciones)).
 
 | Juego | | Solo la RTX 3080 | **RTX 3080 + RX 6600, con este plugin** | Diferencia |
 |---|---|---|---|---|
@@ -91,6 +91,14 @@ Todo se midió en esta PC:
 | Monitor | 3440x1440, 144 Hz, conectado a la RX 6600 |
 
 Las pruebas son de varios días y de distintas versiones del plugin, casi siempre una corrida de cada una. Sirven como guía, no como análisis de laboratorio.
+
+**Tus resultados van a ser distintos, mayores o menores.** Dependen de:
+- **Las dos tarjetas.** Una segunda GPU más rápida genera más frames en menos tiempo; una más lenta, menos.
+- **La conexión PCIe de la segunda GPU,** que decide cuánto tarda cada copia.
+- **La resolución.** Aquí todo es a 3440x1440. Con menos pixeles tarda menos, y con más tarda más.
+- **El juego y sus ajustes,** el procesador y los drivers.
+
+Para saber hasta dónde llega tu PC, usa **Test FG limit** en la pestaña del plugin.
 
 ### En juegos
 
@@ -242,6 +250,8 @@ Network resolution, Cleaner UI, Sharper edge y UI interpolation son solo de XeFG
 Usa **Save Settings** en OptiScaler para guardar los cambios.
 
 ### ¿Qué generador?
+
+Los tiempos y los fps son de la RX 6600 a 3440x1440. Los tuyos dependen de tu segunda GPU y de la resolución.
 
 | | XeFG | FSR 3 | HelixSR |
 |---|---|---|---|
