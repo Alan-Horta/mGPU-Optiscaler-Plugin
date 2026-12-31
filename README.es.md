@@ -91,7 +91,7 @@ Del registro del plugin. "Reales" son los que renderiza el juego.
 | Gears of War: E-Day (prueba de rendimiento) | DX12 | 3x | 59 a 60 | 177 a 181 |
 | Star Wars Galactic Racer | DX12 | 2x, límite de 138 | 69 | 138 |
 
-**Contra una sola GPU,** en la prueba de rendimiento de Gears of War: E-Day, con los mismos ajustes y una corrida de cada una:
+**Contra una sola GPU,** en la prueba de rendimiento de Gears of War: E-Day, sin VSync ni límite de fps, con los mismos ajustes y una corrida de cada una:
 
 | XeFG 3x corriendo en | Fps promedio | fps reales |
 |---|---|---|

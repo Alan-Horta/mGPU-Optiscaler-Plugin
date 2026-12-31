@@ -843,7 +843,7 @@ OptiScaler de ese día (`248994c`), compilado sin parches y con los 11. Sin prov
 - **Descartadas:** las corridas con las dos tarjetas a la vez. Se cuelgan también con el original y sin stencil (9 de 12), así que no miden el parche.
 
 ## Gears of War: E-Day, su prueba de rendimiento: una GPU contra dos (2026-12-30)
-Plugin 0.10.2, instalado por el usuario desde el zip nuevo. 3440x1440, HDR, DLSS Rendimiento, 3x, mismos ajustes en las dos. Una corrida de 20 s de cada una. Datos del resumen del juego.
+Plugin 0.10.2, instalado por el usuario desde el zip nuevo. 3440x1440, HDR, DLSS Rendimiento, 3x, sin VSync ni límite de fps, mismos ajustes en las dos. Una corrida de 20 s de cada una. Datos del resumen del juego.
 
 | | XeFG 3x en la RTX 3080 | Plugin 3x, XeFG en la RX 6600 |
 |---|---|---|
@@ -855,7 +855,7 @@ Plugin 0.10.2, instalado por el usuario desde el zip nuevo. 3440x1440, HDR, DLSS
 - **El registro del plugin coincide:** de 59.1 a 60.4 fps reales y de 177 a 181 presentados, con 0 a 2 descartados cada 10 s.
 - Los fps presentados pasan de los 144 Hz del monitor, así que no todos se ven.
 - **No se midió** la latencia ni los fps sin generación en la misma prueba.
-- `Test FG limit`: 139, 83, 39, 30 y 24 fps reales de 2x a 6x. En 4x a 6x es bastante menos que en otros juegos (61, 49 y 40 en Star Wars). Justo antes, el registro avisa: `XeFG records into a command list class that can't be hooked (8 are), not ported`. **Causa posible, sin comprobar:** esos pasos corrieron con la versión lenta de la red.
+- `Test FG limit`: 139, 83, 39, 30 y 24 fps reales de 2x a 6x. En 4x a 6x es bastante menos que en otros juegos (61, 49 y 40 en Star Wars). Justo antes, el registro avisa: `XeFG records into a command list class that can't be hooked (8 are), not ported`. **Dos causas posibles, sin comprobar:** que esos pasos corrieran con la versión lenta de la red, o que Gears iba sin límite de fps y Star Wars con él, como se vio en Crysis. En 2x salió igual en los dos: 6.62 ms.
 
 ## Star Wars Galactic Racer (2026-12-30)
-Plugin 0.10.2, DX12, 2x, unos 14 min. Con el límite en 138: 69 fps reales y 138 en pantalla casi todo el tiempo. `Test FG limit`: 139, 86, 61, 49 y 40 fps reales de 2x a 6x.
+Plugin 0.10.2, DX12, 2x, unos 14 min, con VSync y el límite de Reflex. **Solo muestra que funciona y va parejo; no mide cuánto rinde**, porque el límite lo detiene en 138: 69 fps reales y 138 en pantalla casi todo el tiempo. `Test FG limit`: 139, 86, 61, 49 y 40 fps reales de 2x a 6x.
