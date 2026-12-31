@@ -894,4 +894,19 @@ Reproducido sin el juego con `juego_agility.exe` (el juego de prueba con el D3D1
 **Causa reproducida con el juego de prueba (0.10.4):** los buffers del juego se creaban con una lista de formatos permitidos, para admitir vistas sRGB. Con esa lista, una vista de formato `DXGI_FORMAT_UNKNOWN` ("el del buffer") hace perder la GPU. Una swapchain normal la admite. Sin la lista, las vistas de lectura y de dibujo aceptan lo mismo que las de una swapchain normal en RGBA8 y BGRA8, sRGB incluido, en la RTX 3080 y la RX 6600, con el D3D12 del sistema y con el 1.619.
 
 - El juego de prueba ahora crea también esa vista: con la 0.10.3 falla con `0x887A0005`; con la 0.10.4 corre a 60 fps, en 8 y 10 bits, con 0 errores de la capa de depuración.
-- **Falta confirmar en Black Flag** que era esto lo que lo cerraba: del juego solo consta el mismo código de error en el mismo momento.
+- **Confirmado en Black Flag:** con la 0.10.4 arranca, y `diagnostico_cierre` lo registró creando una vista de dibujo de formato 0 sobre cada buffer.
+
+**Con el plugin 0.10.4,** misma prueba y ajustes, 3x en la RX 6600, una corrida:
+
+| | XeFG 3x en la RTX 3080 | Plugin 3x, XeFG en la RX 6600 |
+|---|---|---|
+| Fps promedio, mínimo y máximo | 131, 77 y 210 | 184 (+40 %), 113 y 271 |
+| 1 % y 0.1 % más bajos | 89 y 85 | 143 y 122 |
+| Frames renderizados en 138 s | 6011 (43.6 por segundo) | 8446 (61.2 por segundo) |
+| VRAM | 8092 MB | 7514 MB (578 menos) |
+
+- **El registro del plugin coincide:** de 51.7 a 71.3 fps reales y de 155 a 214 presentados, sin descartados durante la prueba. Salida HDR de 10 bits, con RenoDX y ReShade.
+- **Espera en el plugin,** del Present del juego a presentar ese frame real: de 36.0 a 46.2 ms. Sin generar no se midió aquí.
+- La corrida llevaba puesto `diagnostico_cierre`, que vigila cada vista y cada envío a la GPU y puede restar algo. No se midió cuánto. Ya se quitó.
+- `Test FG limit`: 139, 82, 58, 45 y 37 fps reales de 2x a 6x.
+- No se comprobó que la referencia usara también HDR.

@@ -6,23 +6,28 @@ Un plugin para [OptiScaler](https://github.com/optiscaler/OptiScaler) que corre 
 
 Lo que se busca es que el movimiento se vea fluido y parejo, más que el número de fps más alto.
 
-## 32 % más fps en Gears of War: E-Day
+## De 32 a 40 % más fps que con una sola tarjeta
 
-La prueba de rendimiento del propio juego, con XeFG en 3x. La misma PC y los mismos ajustes; solo cambia la tarjeta que genera los frames.
+Medido con la prueba de rendimiento de cada juego, con XeFG en 3x. La misma PC y los mismos ajustes; solo cambia la tarjeta que genera los frames.
 
-| XeFG 3x corriendo en | Fps promedio | Renderizados por el juego |
-|---|---|---|
-| Solo la RTX 3080 | 135 fps | 45 fps |
-| **RTX 3080 + RX 6600, con este plugin** | **178 fps** | **59 fps** |
+| Juego | | Solo la RTX 3080 | **RTX 3080 + RX 6600, con este plugin** | Diferencia |
+|---|---|---|---|---|
+| Gears of War: E-Day | Fps promedio | 135 | **178** | **+32 %** |
+| | Renderizados por el juego | 45 | **59** | |
+| | VRAM usada en la RTX 3080 | 5.8 GiB | **5.3 GiB** | unos 0.5 GiB menos |
+| Assassin's Creed Black Flag Resynced | Fps promedio | 131 | **184** | **+40 %** |
+| | Renderizados por el juego | 44 | **61** | |
+| | 1 % más bajo | 89 | **143** | +61 % |
+| | VRAM usada en la RTX 3080 | 7.9 GiB | **7.3 GiB** | unos 0.6 GiB menos |
 
-La ganancia viene de que la RTX 3080 ya no gasta tiempo en generar frames. 3440x1440, HDR, DLSS Rendimiento, casi todo en Ultra con trazado de rayos, sin VSync ni límite de fps, una corrida de cada una. Instalado con el mismo zip que usaría cualquiera.
+La ganancia viene de que la RTX 3080 ya no gasta tiempo ni memoria en generar frames. 3440x1440, sin VSync ni límite de fps, una corrida de cada una. Gears corrió en HDR con DLSS Rendimiento y casi todo en Ultra con trazado de rayos; Black Flag, con gráficos y DLSS personalizados.
 
-- **Latencia:** la fluidez no es gratis. Desde que el juego entrega un frame real hasta que se manda al monitor, el plugin tardó unos 42 ms en 3x y unos 8 ms con la generación apagada, a cerca de 60 fps reales. Son **unos 34 ms más**. No incluye el ratón, el juego ni el monitor, y con la RTX 3080 sola no se midió.
-- **El anticheat estaba desactivado** en esta prueba. No uses el plugin con el anticheat encendido ni en línea.
+- **Latencia:** la fluidez no es gratis. Desde que el juego entrega un frame real hasta que se manda al monitor, el plugin tardó unos 42 ms en Gears y de 36 a 46 ms en Black Flag. En Gears fueron unos 8 ms con la generación apagada, así que el 3x suma **unos 34 ms**. No incluye el ratón, el juego ni el monitor, y con la RTX 3080 sola no se midió.
+- **El anticheat estaba desactivado** en la prueba de Gears. No uses el plugin con el anticheat encendido ni en línea.
 
 ![La pestaña del plugin en el menú de OptiScaler](docs/imagenes/menu.png)
 
-> **Estado: experimental, todavía sin versión para descargar.** Funciona en siete juegos, todos probados en una sola PC con un solo par de tarjetas (RTX 3080 + RX 6600). Necesita un OptiScaler con parches y, por ahora, hay que compilar los dos.
+> **Estado: experimental, todavía sin versión para descargar.** Funciona en ocho juegos, todos probados en una sola PC con un solo par de tarjetas (RTX 3080 + RX 6600). Necesita un OptiScaler con parches y, por ahora, hay que compilar los dos.
 
 - [Alcance](#alcance)
 - [Límites](#límites)
@@ -93,6 +98,7 @@ Del registro del plugin. "Reales" son los que renderiza el juego.
 | Juego | API | Modo | fps reales | En pantalla |
 |---|---|---|---|---|
 | Gears of War: E-Day (prueba de rendimiento) | DX12 | 3x | 59 a 60 | 177 a 181 |
+| Assassin's Creed Black Flag Resynced (prueba de rendimiento) | DX12 | 3x | 52 a 71 | 155 a 214 |
 | Resident Evil Requiem | DX12 | 2x | 62 a 69 | 124 a 137 |
 | | | 3x, path tracing | 37 a 39 | 113 a 118 |
 | | | 4x, límite de 138 | 34.5 | 138 |
@@ -105,7 +111,7 @@ Del registro del plugin. "Reales" son los que renderiza el juego.
 | Red Dead Redemption 2 (modo historia) | Vulkan | 2x, límite de 138 | 69 | 138 |
 | Star Wars Galactic Racer | DX12 | 2x, límite de 138 | 69 | 138 |
 
-**Contra una sola GPU,** Gears of War: E-Day pasó de 135 a 178 fps ([al inicio](#32--más-fps-en-gears-of-war-e-day)). El monitor es de 144 Hz, así que no alcanza a mostrar todos esos frames.
+**Contra una sola GPU,** Gears of War: E-Day pasó de 135 a 178 fps y Assassin's Creed Black Flag Resynced, de 131 a 184 ([al inicio](#de-32-a-40--más-fps-que-con-una-sola-tarjeta)). El monitor es de 144 Hz, así que no alcanza a mostrar todos esos frames.
 
 ### Hasta dónde llega la RX 6600
 
@@ -114,6 +120,7 @@ Los fps reales máximos antes de perder frames generados, según el botón "Test
 | | 2x | 3x | 4x | 5x | 6x |
 |---|---|---|---|---|---|
 | Gears of War: E-Day | 142 | 86 | 60 | 46 | 38 |
+| Assassin's Creed Black Flag Resynced | 139 | 82 | 58 | 45 | 37 |
 | Requiem | 141 a 146 | 84 a 85 | 60 a 61 | 46 a 48 | 38 a 40 |
 | Star Wars Galactic Racer | 139 | 86 | 61 | 49 | 40 |
 | Final Fantasy XVI | 146 | 84 | 60 | 46 | 38 |
