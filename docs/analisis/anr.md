@@ -45,6 +45,15 @@ Casi todo es lo que tarda en generar, 13.1 contra 7.3 ms. Para empatar tendría 
 
 De la versión anterior, medida por otros, con su propio kit y en Linux: RX 6650 XT, 2560x1440, 2x, **3.36 ms** (issue 52). De ahí salía el cálculo de unos 5.5 ms para la 6600, y **falló**. **El camino `dp4a` no era la razón:** V.B20 lo trae y en la 6600 es más lento (9.9 ms) que `portable` (8.6), que es el que elige sola.
 
+### Por qué es lento en la 6600
+**Medido o dicho por su propio registro:**
+- Reconoce la tarjeta (`rdna2`) y solo le ofrece `portable`, su camino genérico. Los rápidos usan unidades de matrices (`coopmat`), que la 6600 no tiene; los trae hechos para NVIDIA. Forzarle `dp4a` (enteros de 8 bits) sale más lento.
+- V.B20 trae un solo tamaño de red, `large`. No hay una más ligera que ponerle.
+- Lo caro es la primera imagen: 8.6 ms, y ~3.5 cada extra. En XeFG, 7.3 y ~4.2. Por eso empata en 4x y gana algo en 6x.
+- Corre por Vulkan dentro de nuestra cola de DirectX 12.
+
+**Supuesto:** que la diferencia con XeFG venga de los kernels. dlssg-to-xefg trae unos de 8 bits afinados para RDNA2 y ANR no. Es cerrado: la causa exacta solo la saben ellos. HelixSR es otra cosa: genera a la mitad de la resolución por lado.
+
 Las comparaciones de calidad contra DLSS son de su página. Nadie de este proyecto las comprobó.
 
 ## Qué hacer

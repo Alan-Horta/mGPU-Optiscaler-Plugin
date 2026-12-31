@@ -62,7 +62,9 @@ Tareas propuestas, sin aprobar, cada una con especificación, diseño y tareas:
 ## Después. Otro generador
 `docs/tareas/031-fsr3.md`: FSR 3, solo 2x y un tercio más ligero. Agregado el 2026-12-31 a petición del usuario; **falta en un juego real**.
 
-Propuestas, sin aprobar: `docs/tareas/028-anr-fg/` (ANR) y `docs/tareas/029-helixsr-fg/` (HelixSR). Los dos se midieron el 2026-12-31: HelixSR es el más ligero y ANR, en la 6600, más lento que XeFG en 2x. Comparación en `docs/mediciones.md`.
+`docs/tareas/029-helixsr-fg/`: HelixSR, de 2x a 6x y el más ligero, con la copia que instala cada quien. Agregado el 2026-12-31 a petición del usuario; **falta en un juego real**.
+
+En pausa: `docs/tareas/028-anr-fg/` (ANR), que en la 6600 es más lento que XeFG en 2x. Comparación en `docs/mediciones.md`.
 
 ## Cuándo parar
 - La 6600 no presenta parejo en la fase 2.

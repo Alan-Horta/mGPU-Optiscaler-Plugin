@@ -1,6 +1,6 @@
 # Tarea 029: HelixSR FG como generador. Especificación
 
-**Estado:** propuesta del 2026-12-31. Sin aprobar y sin código. **En reserva:** solo se empieza si ANR (tarea 028) no se puede usar. Sigue `diseno.md` y luego `tareas.md`.
+**Estado:** hecha el 2026-12-31, pedida por el usuario; **falta un juego real**. Lo de abajo es la propuesta original. Cómo quedó: `tareas.md`.
 
 Lo que se sabe está en `docs/analisis/helixsr.md`. Se probó el 2026-12-31 fuera de los juegos (T1).
 

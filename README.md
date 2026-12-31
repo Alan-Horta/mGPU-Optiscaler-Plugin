@@ -41,7 +41,7 @@ The gain comes from the RTX 3080 no longer spending time or memory on frame gene
 ## Scope
 
 **What it does**
-- Generates 2x to 6x on the second GPU, with XeFG through FakeMichau's [dlssg-to-xefg](https://github.com/FakeMichau/dlssg-to-xefg), or 2x with AMD's FSR 3.
+- Generates 2x to 6x on the second GPU, with XeFG through FakeMichau's [dlssg-to-xefg](https://github.com/FakeMichau/dlssg-to-xefg). AMD's FSR 3 (2x) and HelixSR (2x to 6x, not included) are lighter alternatives.
 - Presents real and generated frames from the second GPU, with its own frame pacing.
 - Works with DirectX 12, DirectX 11 and Vulkan games.
 - Keeps the OptiScaler menu, and adds a tab with status, settings and a test that finds how far your second GPU can go.
@@ -56,12 +56,12 @@ The gain comes from the RTX 3080 no longer spending time or memory on frame gene
 ```
 Main GPU:    game renders -> upscaler -> copy color, depth and motion vectors
                                                  |  system memory, over PCIe
-Second GPU:  receive -> XeFG or FSR 3 -> pacing -> monitor
+Second GPU:  receive -> generator (XeFG by default) -> pacing -> monitor
 ```
 
 The data crosses once and never comes back, which is why the monitor has to be connected to the second GPU. If the second GPU falls behind, frames are dropped instead of queued, so latency doesn't build up.
 
-**Two generators to choose from:** XeFG, and AMD's FSR 3, which is lighter but only does 2x ([which one to pick](#xefg-or-fsr-3)).
+**Three generators to choose from:** XeFG, AMD's FSR 3 and HelixSR ([which one to pick](#which-generator)).
 
 ## Limits
 
@@ -72,7 +72,7 @@ The data crosses once and never comes back, which is why the monitor has to be c
 - **PCIe matters.** The RX 6600 here runs at PCIe 4.0 x4. A slower link would cost more; not measured.
 - **DirectX 11 and Vulkan games need DLSS turned on**, because that is where depth and motion vectors come from. The game's interface may smear when it moves.
 - **24-bit depth isn't supported.** The plugin then shows only real frames.
-- **FSR 3 hasn't been tested in a real game yet**, only in our own test programs.
+- **FSR 3 and HelixSR haven't been tested in a real game yet**, only in our own test programs.
 - **HDR:** HDR10 was used in Resident Evil Requiem, with XeFG. HDR in Vulkan hasn't been tested.
 - **Overlays and counters** such as RTSS haven't been checked in Vulkan. They may count only real frames.
 - **DLSSTweaks** (`xinput9_1_0.dll`) crashed Red Dead Redemption 2 together with OptiScaler. Remove it first.
@@ -227,7 +227,7 @@ Zip the logs and attach them as files instead of pasting the text. They include 
 
 | Setting | What it does |
 |---|---|
-| Generator | XeFG or FSR 3. You can change it while you play |
+| Generator | XeFG, FSR 3 or HelixSR. You can change it while you play |
 | Network resolution | Runs part of XeFG at a lower resolution, so the second GPU can go further. Start with Full, and lower it if you see "Can't keep up" |
 | Cleaner UI strength | Keeps a still interface from flickering in generated frames |
 | Sharper edge | Less blur near the edges of the screen |
@@ -239,19 +239,34 @@ Network resolution, Cleaner UI, Sharper edge and UI interpolation are only for X
 
 Press **Save Settings** in OptiScaler to keep your changes.
 
-### XeFG or FSR 3?
+### Which generator?
 
-| | XeFG | FSR 3 |
-|---|---|---|
-| Multipliers | 2x to 6x | 2x only |
-| Time to generate at 2x, on the RX 6600 | 7.3 ms | **4.9 ms** |
-| Real fps at 2x before losing frames, outside games | about 145 | **about 175** |
-| Interface, if the game gives an image without it | Clean | Clean |
-| Interface, if it doesn't | **A bit soft** | Looks doubled when the camera moves |
+| | XeFG | FSR 3 | HelixSR |
+|---|---|---|---|
+| Multipliers | 2x to 6x | 2x only | 2x to 6x |
+| Time to generate at 2x, on the RX 6600 | 7.3 ms | 4.9 ms | **2.3 ms** |
+| Time to generate at 4x | 15.6 ms | | **4.5 ms** |
+| Real fps at 2x before losing frames, outside games | about 145 | about 175 | **about 180** |
+| Moving things | **Sharpest** | Sharp | Softer: it generates at half resolution |
+| Interface, if the game gives an image without it | Clean | Clean | Clean |
+| Interface, if it doesn't | **A bit soft** | Looks doubled when the camera moves | Looks doubled when the camera moves |
+| Included | Yes | Yes, with OptiScaler | No, you install it |
 
-**Start with XeFG.** Try FSR 3 if you play at 2x and see "Can't keep up", or if your second GPU is weaker. When you pick FSR 3, the menu tells you whether the game gives that image. AMD recommends at least 60 real fps for it.
+**Start with XeFG.** Try the others if you see "Can't keep up", or if your second GPU is weaker: FSR 3 for 2x, HelixSR for more. When you pick one of them, the menu tells you whether the game gives an image without the interface. AMD recommends at least 60 real fps for FSR 3.
 
-FSR 3 uses the file that comes with OptiScaler, so there's nothing to download. The first time, the plugin makes a copy of it in `OptiScaler\custom\mgpu-xefg\fsr3`, and the game may hitch once. If it can't start, the plugin goes back to XeFG and says why.
+If one can't start, the plugin goes back to XeFG and the menu says why.
+
+**FSR 3** uses the file that comes with OptiScaler, so there's nothing to download. The first time, the plugin makes a copy of it in `OptiScaler\custom\mgpu-xefg\fsr3`, and the game may hitch once.
+
+**HelixSR** is a separate, closed-source project by lonewolf0622. Its license doesn't let us include it, so you install your own copy:
+
+1. Download the full package from [its releases page](https://github.com/lonewolf0622/HelixSR/releases). This was tested with 3.4.1.
+2. Inside it, open `helixsr-scaler\OptiScaler\custom` and copy the `HelixSR-FG` folder to `OptiScaler\custom` in your game. You don't need the rest, or its setup.
+3. You should end up with `OptiScaler\custom\HelixSR-FG\dlssg\nvngx_dlssg.dll`.
+4. In the `helixsr.ini` next to it, set `LatencyPacing = off`. This plugin already does the pacing.
+5. In the menu, set **Generator** to HelixSR.
+
+Known limits: if the game changes its render resolution on its own (dynamic resolution), HelixSR stops generating for a moment each time, and if it happens a lot the plugin goes back to XeFG. If fast camera turns interrupt it, its author suggests `SceneChange = off` in the same file. Please don't report problems with this plugin to HelixSR's author.
 
 ## Why does it go through FFX?
 
@@ -320,10 +335,11 @@ The code is split into `domain`, `application`, `ports`, `adapters` and `plugin`
 - [OptiScaler](https://github.com/optiscaler/OptiScaler): what makes this possible in real games.
 - [dlssg-to-fsr3](https://github.com/Nukem9/dlssg-to-fsr3), by Nukem9: the inspiration for dlssg-to-xefg.
 - [Claude](https://claude.com/claude-code), by Anthropic: co-author of the code, the tests and the documentation.
+- [HelixSR](https://github.com/lonewolf0622/HelixSR), by lonewolf0622: the optional third generator. Closed source, free to use, and not included here.
 - XeSS and XeFG are by Intel. FSR 3 and the FidelityFX headers are by AMD.
 
 Licensed under [GPL-3.0](LICENSE), like dlssg-to-xefg and OptiScaler. The FidelityFX and Vulkan headers keep their own licenses.
 
-Intel's `libxess_fg.dll` and AMD's `amd_fidelityfx_framegeneration_dx12.dll` are not in this repository; they come with OptiScaler. Tested with XeFG 1.3.1 and FSR 3.1.6. As in dlssg-to-xefg, quality and performance don't represent original XeFG.
+Intel's `libxess_fg.dll` and AMD's `amd_fidelityfx_framegeneration_dx12.dll` are not in this repository; they come with OptiScaler. Nothing from HelixSR is in this repository or in the releases either. Tested with XeFG 1.3.1, FSR 3.1.6 and HelixSR 3.4.1. As in dlssg-to-xefg, quality and performance don't represent original XeFG.
 
-This project isn't affiliated with Intel, AMD, NVIDIA or the projects above. It comes with no warranty.
+This project isn't affiliated with Intel, AMD, NVIDIA, HelixSR's author or the projects above. It comes with no warranty.

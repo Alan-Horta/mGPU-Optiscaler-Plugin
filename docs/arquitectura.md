@@ -40,12 +40,12 @@ Más ligeros que XeFG. No son parte de la fase 4, pero el puerto debe permitirlo
 |---|---|
 | FSR 3 | **Agregado** (tarea 031). Solo 2x. Análisis en `docs/analisis/fsr3.md` |
 | ANR FG, de Apex | Ya tiene SDK (0.2.0) y se parece mucho a `Interpolator`, pero sigue sin licencia: no se puede usar todavía. Análisis en `docs/analisis/anr.md` |
-| HelixSR FG | DLL cerrada y gratis, de 2x a 6x. No se puede incluir suelta: cada quien pondría su copia. Análisis en `docs/analisis/helixsr.md` |
+| HelixSR FG | **Agregado** (tarea 029), con la copia que instala cada quien: es cerrado y no se puede incluir. De 2x a 6x. Análisis en `docs/analisis/helixsr.md` |
 
 Lo modular tiene límite: un puerto y una elección en `assembly`. La lista está en `plugin/generators.h`. Sin sistema de plugins propio.
 
 ## ¿Sirvió? (revisión del 2026-12-30)
-**Sí para cambiar de juego y de API, y también de generador** (FSR 3, el 2026-12-31): el cruce, el ritmo, la salida y los fences quedaron igual. Lo que hubo que agregar es poder cambiar uno por otro en marcha.
+**Sí para cambiar de juego y de API, y también de generador** (FSR 3 y HelixSR, el 2026-12-31): el cruce, el ritmo, la salida y los fences quedaron igual. Lo que hubo que agregar es poder cambiar uno por otro en marcha.
 
 - **DirectX 11:** ninguna línea del plugin; OptiScaler lo pasa a DirectX 12.
 - **Vulkan:** `domain`, `application`, `ports`, el cruce entre GPUs y `xefg` no se tocaron. Antes hubo que separar lo común de la salida (`e44b592`): `GameSwapChain` mezclaba DXGI con lo que sirve a cualquier juego.
@@ -53,8 +53,8 @@ Lo modular tiene límite: un puerto y una elección en `assembly`. La lista est�
 - `application`, `ports` y `domain` no mencionan D3D12 ni DXGI en su código.
 
 **Dónde se sale del plan**
-- El menú sabe cuál es XeFG para mostrar sus ajustes, y `hudless.h`, que ya es de los dos generadores, sigue en `adapters/xefg`.
-- `data_formats.h` acepta los formatos que lee XeFG. A FSR 3 le sirven los mismos.
+- El menú sabe cuál es XeFG para mostrar sus ajustes, y `hudless.h`, que ya es de los tres generadores, sigue en `adapters/xefg`.
+- `data_formats.h` acepta los formatos que lee XeFG. A FSR 3 y a HelixSR les sirven los mismos.
 - `Interpolator` vive en `adapters/d3d12` y no en `ports`, a propósito: usa listas de comandos de D3D12.
 - `FramePipeline` es la pieza más cargada (320 líneas y dos hilos).
 

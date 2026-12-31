@@ -1,6 +1,6 @@
 # Tarea 029: HelixSR FG. Diseño
 
-**Estado:** propuesta, en reserva. Lo de HelixSR se leyó en su licencia, sus notas y el código de su OptiScaler, que es GPL-3.0.
+**Estado:** hecha; los cambios contra esta propuesta están en `tareas.md`. Lo de HelixSR se leyó en su licencia, sus notas y el código de su OptiScaler, que es GPL-3.0.
 
 ## Cómo encaja
 Igual que ANR, pero hablándole como si fuera el DLSS de NVIDIA:

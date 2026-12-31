@@ -1,4 +1,4 @@
-// Los parámetros con que se le habla a dlssg-to-xefg, que imita la interfaz NGX de NVIDIA.
+// Los parámetros con que se le habla a dlssg-to-xefg y a HelixSR, que imitan la interfaz NGX de NVIDIA.
 #pragma once
 
 #include "NGX.h"
@@ -19,7 +19,7 @@ public:
     void Set(const char* n, int v) override { set(n, static_cast<double>(v)); }
     void Set(const char*, ID3D11Resource*) override {}
     void Set(const char* n, ID3D12Resource* v) override { set(n, v); }
-    void Set(const char*, void*) override {}
+    void Set(const char* n, void* v) override { set(n, v); }
 
     NGXResult Get(const char* n, unsigned long long* v) const override { return number(n, v); }
     NGXResult Get(const char* n, float* v) const override { return number(n, v); }
@@ -28,11 +28,17 @@ public:
     NGXResult Get(const char* n, int* v) const override { return number(n, v); }
     NGXResult Get(const char*, ID3D11Resource**) const override { return NGX_FAIL_INVALID_PARAMETER; }
     NGXResult Get(const char* n, ID3D12Resource** v) const override { return find(n, v); }
-    NGXResult Get(const char*, void**) const override { return NGX_FAIL_INVALID_PARAMETER; }
+    // Una imagen también se puede pedir así.
+    NGXResult Get(const char* n, void** v) const override {
+        ID3D12Resource* image = nullptr;
+        if (find(n, &image) != NGX_SUCCESS) return find(n, v);
+        *v = image;
+        return NGX_SUCCESS;
+    }
     void Reset() override { values_.clear(); }
 
 private:
-    using Value = std::variant<double, ID3D12Resource*>;
+    using Value = std::variant<double, ID3D12Resource*, void*>;
 
     void set(const char* n, Value v) {
         if (const auto it = values_.find(n); it != values_.end()) it->second = v;

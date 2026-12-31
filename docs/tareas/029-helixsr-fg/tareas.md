@@ -1,6 +1,6 @@
 # Tarea 029: HelixSR FG. Tareas
 
-**Estado:** T1 hecha el 2026-12-31, a petición del usuario. Lo demás, sin aprobar.
+**Estado:** T1 a T5 hechas el 2026-12-31, pedidas por el usuario. **Falta T6: un juego real.**
 
 | | Tarea | Depende de | Quién |
 |---|---|---|---|
@@ -28,15 +28,35 @@
 
 **Se sigue** si cumple R2 a R5 de la 028.
 
-## T2 a T4
-Iguales a las de la 028, con el adaptador en `adapters/ngx/`.
+## T2 a T4. Adaptador: hecho
+- `adapters/ngx/helix_library`: carga `<OptiScaler>/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll`, donde la deja el paquete de su autor. Si falta el archivo o una función, el menú y el registro dicen cuál y dónde va. Avisa si `LatencyPacing` está encendido; nunca escribe el ini.
+- `adapters/ngx/helix_interpolator`: cumple `Interpolator`. Todas las imágenes entran en estado de lectura: dárselas como a dlssg-to-xefg daba errores de la capa de depuración.
+- `NgxParameters` pasó a `adapters/ngx`, porque lo usan los dos.
+- En el menú, `HelixSR (fastest, up to 6x)`. Si falla vuelve a XeFG, con el nombre del que falló.
 
-- [ ] Si falta una clave o una función, el registro dice cuál y se usa XeFG.
-- [ ] Avisar si `LatencyPacing` está encendido.
+**Dueños:** no cambiaron colas, fences ni cruce. El generador se crea, se usa y se suelta como los otros (tarea 031). Lo propio de HelixSR:
+- Arranca una vez y conserva el dispositivo de la segunda GPU hasta cerrar el juego: cerrarlo podría cerrar el NGX del DLSS del juego (supuesto). Se suelta si esa GPU se reinició.
+- Un candado para que dos salidas no le llamen a la vez.
 
-## T5. Medir
-- [ ] R3 a R10 de la 028 y H1 a H5, junto a XeFG.
+**Si el juego cambia el tamaño de sus datos,** se crea otro en el hilo aparte. A la novena vez en 30 s vuelve a XeFG y pide apagar la resolución dinámica.
+
+**Revisión aparte:** sin nada grave en el uso normal. De ahí salieron el límite de recreaciones, soltar el dispositivo, el candado, comparar también las opciones de los datos y la prueba de límite cuando `MaxGeneratedFrames` es menor. Queda sin cubrir: que OptiScaler cargue la misma DLL después del plugin, si el usuario la elige también en FG Nvngx.
+
+## T5. Medir: hecho
+| Prueba | Resultado |
+|---|---|
+| `prueba_generador --helix`: 8 y 10 bits, 2x a 6x, HDR10 y scRGB | Todo bien. 2.14 ms en 2x, 6.5 en 6x; de 47 a 51 dB |
+| Cambiar entre los tres sin cortar | Bien |
+| Cambiar el tamaño de los datos | El que presenta se detiene ~12 ms |
+| Resolución dinámica | Vuelve a XeFG |
+| Sin el archivo | Vuelve a XeFG y dice dónde ponerlo |
+| Capa de depuración | 0 errores en lo nuestro. 20 cada vez que se crea, de texturas internas de HelixSR |
+| OptiScaler real, DirectX 12 y Vulkan con DLSS | Genera |
+| DLSS en DirectX 12 en la 3080, antes y después de arrancar HelixSR en la 6600 | Sigue bien, también al crearlo otra vez |
+| `prueba_generador`, con XeFG y con `--fsr3` | Todo bien, sin cambios |
+
+No probado: un juego real, `SceneChange=off`, un monitor HDR, otra GPU, y que la segunda GPU se reinicie.
 
 ## T6. Probar en juegos y decidir
 - [ ] El usuario lo compara con XeFG en dos juegos: giros rápidos, halos, interfaz y el menú de OptiScaler.
-- [ ] README en los dos idiomas: cómo bajarlo completo, dónde ponerlo, qué ajustes usar y que es de lonewolf0622.
+- [x] README en los dos idiomas: cómo bajarlo completo, dónde ponerlo, qué ajustes usar y que es de lonewolf0622.

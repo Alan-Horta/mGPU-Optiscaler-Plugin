@@ -1,9 +1,10 @@
 // Nuestra pestaña en el menú de OptiScaler. En inglés, como el resto de ese menú.
 // Lo de todos los días va arriba; lo de buscar problemas, detrás de "Show advanced".
+#include "adapters/ngx/helix_interpolator.h"
 #include "common/clock.h"
 #include "common/log.h"
 #include "plugin/assembly.h"
-#include "plugin/fsr3_menu.h"
+#include "plugin/generators_menu.h"
 #include "plugin/menu_ui.h"
 #include "plugin/version.h"
 #include "plugin/xefg_menu.h"
@@ -89,10 +90,12 @@ void drawGenerator() {
     }
     ui::tooltip("What makes the generated frames. Changing it shows only real frames for a moment.\n\n"
                 "XeFG: up to 6x. It handles the UI better in games that don't provide an image without it.\n"
-                "FSR 3: only 2x, but lighter: more real fps before the second GPU falls short, and a bit less latency.");
-    if (const std::string why = generatorProblem(); !why.empty()) {
-        ui::red("FSR 3 failed, using XeFG");
-        ui::tooltip(why + "\nPick it again to retry.");
+                "FSR 3: only 2x, but lighter: more real fps before the second GPU falls short, and a bit less latency.\n"
+                "HelixSR: the lightest, up to 6x. It generates at half resolution, so moving things look softer.\n"
+                "It isn't included: you install it yourself, see the plugin's README.");
+    if (const GeneratorProblem problem = generatorProblem(); !problem.why.empty()) {
+        ui::red(std::format("{} failed, using XeFG", infoOf(problem.kind).name));
+        ui::tooltip(problem.why + "\nPick it again to retry.");
     }
 }
 
@@ -129,7 +132,7 @@ void drawSettings() {
     menu->Section("Settings");
     drawGenerator();
     drawMultiplier();
-    if (!usesXefg()) return drawFsr3Settings();
+    if (!usesXefg()) return drawUiHandling(generator().name);
     if (offerLowLatency) drawLowLatency();
     drawXefgSettings();
 }
@@ -137,7 +140,7 @@ void drawSettings() {
 void drawLimitTest(unsigned refreshHz) {
     menu->Section("FG limit");
     const LimitTest::Status s = limitTest().read();
-    if (menu->Button(s.testing ? "Stop" : "Test FG limit")) limitTest().toggle(generator().maxGenerated);
+    if (menu->Button(s.testing ? "Stop" : "Test FG limit")) limitTest().toggle(generatorKind() == GeneratorKind::Helix ? helixMaxGenerated() : generator().maxGenerated);
     ui::tooltip("How many fps the second GPU can take at this resolution. Takes about 15 seconds:\n"
                 "start it while playing, with frame generation on. The multiplier changes meanwhile.");
     if (s.testing) ui::yellow(std::format("Testing {}x...", s.testing + 1));
@@ -176,8 +179,11 @@ void drawAdvanced(const OutputStatus& status, bool fresh) {
     }
     menu->Separator();
     ui::gray(std::format("mgpu-xefg {}", kVersion));
-    if (usesXefg()) drawXefgCredits();
-    else drawFsr3Credits();
+    switch (generatorKind()) {
+        case GeneratorKind::Fsr3: return drawFsr3Credits();
+        case GeneratorKind::Helix: return drawHelixCredits();
+        default: return drawXefgCredits();
+    }
 }
 
 void drawTab(void*) {

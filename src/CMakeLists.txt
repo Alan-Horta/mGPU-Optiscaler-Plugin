@@ -46,6 +46,7 @@ set(NUCLEO
     common/errors.cpp
     common/handle.cpp
     common/log.cpp
+    common/paths.cpp
     application/frame_pipeline.cpp
     application/pipeline_stats.cpp)
 set(CRUCE
@@ -63,6 +64,8 @@ set(GENERACION
     adapters/d3d12/generation_stage.cpp
     adapters/fsr3/fsr3_interpolator.cpp
     adapters/fsr3/fsr3_library.cpp
+    adapters/ngx/helix_interpolator.cpp
+    adapters/ngx/helix_library.cpp
     adapters/xefg/xefg_interpolator.cpp)
 add_library(plugin SHARED
     ${NUCLEO}
@@ -82,8 +85,8 @@ add_library(plugin SHARED
     adapters/vulkan/vulkan_swapchain.cpp
     plugin/assembly.cpp
     plugin/exports.cpp
-    plugin/fsr3_menu.cpp
     plugin/generation_inputs.cpp
+    plugin/generators_menu.cpp
     plugin/menu.cpp
     plugin/swapchain_request.cpp
     plugin/vulkan_request.cpp

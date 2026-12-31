@@ -2,8 +2,8 @@
 
 #include "common/errors.h"
 #include "common/log.h"
+#include "common/paths.h"
 
-#include <filesystem>
 #include <format>
 #include <mutex>
 
@@ -16,23 +16,6 @@ constexpr wchar_t kOriginal[] = L"amd_fidelityfx_framegeneration_dx12.dll";
 // al plugin (FfxApi_Proxy.h, InitFfxDx12_FG). A esta no, porque busca el nombre completo. El principio se queda igual: por él decide a
 // quién no ocultarle que la GPU es de AMD (Dxgi_Spoofing.cpp).
 constexpr wchar_t kOurs[] = L"amd_fidelityfx_framegeneration_dx12_mgpu.dll";
-
-std::string shown(const fs::path& path) {
-    const std::u8string text = path.u8string();
-    return {text.begin(), text.end()};
-}
-
-fs::path moduleFolder(HMODULE module) {
-    std::wstring path(32768, L'\0');
-    path.resize(GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size())));
-    return fs::path(path).parent_path();
-}
-
-fs::path pluginFolder() {
-    HMODULE self = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&loadFsr3), &self);
-    return moduleFolder(self);
-}
 
 bool isSameFile(const fs::path& a, const fs::path& b) {
     std::error_code e1, e2, e3, e4;
@@ -47,7 +30,7 @@ fs::path copyOfOurs() {
     fs::path original = folder.parent_path().parent_path() / kOriginal;
     const std::string expected = shown(original);
     std::error_code error;
-    if (!fs::exists(original, error)) original = moduleFolder(nullptr) / kOriginal;  // junto al juego
+    if (!fs::exists(original, error)) original = folderOf(nullptr) / kOriginal;  // junto al juego
     const fs::path copy = folder / L"fsr3" / kOurs;
     const bool have = fs::exists(copy, error);
     if (!fs::exists(original, error)) {

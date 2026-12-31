@@ -5,7 +5,7 @@
 
 #include <array>
 
-enum class GeneratorKind : int { Xefg, Fsr3 };
+enum class GeneratorKind : int { Xefg, Fsr3, Helix };
 
 struct GeneratorInfo {
     const char* name;      // en frases del menú y del registro
@@ -15,6 +15,7 @@ struct GeneratorInfo {
 
 // En el orden de GeneratorKind. Los números se guardan en el .ini: los nuevos van al final.
 constexpr std::array kGenerators{GeneratorInfo{"XeFG", "XeFG (up to 6x)", kMaxGenerated},
-                                 GeneratorInfo{"FSR 3", "FSR 3 (faster, 2x only)", kFsr3MaxGenerated}};
+                                 GeneratorInfo{"FSR 3", "FSR 3 (faster, 2x only)", kFsr3MaxGenerated},
+                                 GeneratorInfo{"HelixSR", "HelixSR (fastest, up to 6x)", kMaxGenerated}};
 
 constexpr const GeneratorInfo& infoOf(GeneratorKind kind) { return kGenerators[static_cast<std::size_t>(kind)]; }

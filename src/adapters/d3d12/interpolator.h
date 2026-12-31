@@ -1,4 +1,4 @@
-// Un algoritmo que inventa los frames que van entre dos reales, o después del último: XeFG o FSR 3.
+// Un algoritmo que inventa los frames que van entre dos reales, o después del último: XeFG, FSR 3 o HelixSR.
 // Solo graba comandos. No envía, no presenta y no decide tiempos.
 #pragma once
 

@@ -1,8 +1,7 @@
 #include "adapters/xefg/xefg_interpolator.h"
 
+#include "adapters/ngx/ngx_parameters.h"
 #include "adapters/xefg/hudless.h"
-
-#include "adapters/xefg/ngx_parameters.h"
 #include "adapters/xefg/reporte.h"
 #include "common/log.h"
 

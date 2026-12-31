@@ -1,5 +1,5 @@
 // Hace de juego: dibuja en la NVIDIA y presenta en la swapchain que le den.
-//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--overlay] [--streamline <carpeta>] [--datos] [--menu] [--multi <2 a 6>] [--generador <0 XeFG, 1 FSR 3>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--shader] [--cpu <ms>] [--fps <n>] [--seconds <s>]
+//   juego.exe [--plugin <dll>] [--dll <dll>] [--debug] [--vsync] [--waitable] [--ciclos] [--pantalla] [--hilo] [--grande] [--10bits] [--sonda] [--overlay] [--streamline <carpeta>] [--datos] [--menu] [--multi <2 a 6>] [--generador <0 XeFG, 1 FSR 3, 2 HelixSR>] [--limite] [--prueba-velocidad] [--por-optiscaler] [--fg-del-juego] [--salida <fps>] [--antes] [--varia] [--latencia <csv>] [--reflex] [--boost] [--carga <ms>] [--shader] [--cpu <ms>] [--fps <n>] [--seconds <s>]
 // Con --dll carga antes otra DLL, en el orden dado, como el overlay de Steam u OptiScaler.
 // Con --plugin llama a la interfaz ffx sin OptiScaler. Con --ciclos cambia el tamaño cada segundo
 // y recrea la swapchain cada tres. Con --pantalla entra y sale de pantalla completa cada segundo y

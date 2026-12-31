@@ -1,8 +1,9 @@
-// Genera con XeFG o FSR 3 por el mismo camino que el plugin y compara con el frame que de verdad toca a medio
+// Genera con XeFG, FSR 3 o HelixSR por el mismo camino que el plugin y compara con el frame que de verdad toca a medio
 // camino, en una escena de movimiento conocido. No abre ventana.
 #include "adapters/d3d12/data_formats.h"
 #include "adapters/d3d12/generation_stage.h"
 #include "adapters/fsr3/fsr3_interpolator.h"
+#include "adapters/ngx/helix_interpolator.h"
 #include "adapters/xefg/hudless.h"
 #include "adapters/xefg/xefg_interpolator.h"
 #include "common/clock.h"
@@ -58,7 +59,7 @@ float2 centre() { return float2(700, 500) + kMove * speed * t; }
 
 constexpr ImageSize kOut{3440, 1440};
 
-constexpr int kXefg = 0, kFsr3 = 1;
+constexpr int kXefg = 0, kFsr3 = 1, kHelix = 2;
 std::atomic<int> chosen = kXefg;
 
 struct Image {
@@ -88,8 +89,8 @@ public:
         createScene();
         frames_ = std::make_shared<OutputFrames>(device_.Get(), format, kOut, 3);
         stage_ = std::make_unique<GenerationStage>(frames_, 3, InterpolatorChoice{[] { return chosen.load(); },
-                                                                                  [](int which, ID3D12Device* d) { return which == kFsr3 ? createFsr3(d) : createXefg(d); },
-                                                                                  [](int which, const std::string&) { if (which == kFsr3) chosen = kXefg; return which == kFsr3; }});
+                                                                                  [](int which, ID3D12Device* d) { return which == kFsr3 ? createFsr3(d) : which == kHelix ? createHelix(d) : createXefg(d); },
+                                                                                  [](int which, const std::string&) { if (which != kXefg) chosen = kXefg; return which != kXefg; }});
     }
     ~Bench() { stage_->drain(); }
 
@@ -569,9 +570,56 @@ bool testFsr3(UINT vendor) {
     return ok;
 }
 
+// Genera a la mitad por lado: se le admite más desenfoque que a XeFG. Se cambia por los otros y de vuelta sin cortar.
+bool testHelix(UINT vendor) {
+    bool ok = true;
+    for (const auto format : {DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM}) {
+        chosen = kHelix;
+        Bench b(format, vendor);
+        std::printf("HelixSR, %s\n", format == DXGI_FORMAT_R8G8B8A8_UNORM ? "8 bits" : "10 bits");
+        b.warmUp({1720, 720});
+        if (chosen != kHelix) return std::printf("MAL   HelixSR no arrancó: ver mgpu-xefg.log\n"), false;
+        ok = compare(b, "datos de 1720x720", {1720, 720}, 1) && ok;
+        // Con otro tamaño de datos se crea otro. Soltar el de antes detiene ~12 ms; rehacerse él solo, ~54.
+        for (const ImageSize in : {ImageSize{1146, 480}, ImageSize{3440, 1440}, ImageSize{1720, 720}}) {
+            double ms = 0;
+            const bool kept = b.step(0, 1, in, true, {1}, &ms);
+            if (kept || ms > 25) std::printf("MAL   al cambiar el tamaño de los datos: %s, %.1f ms\n", kept ? "sigue el de antes" : "se detuvo", ms);
+            b.warmUp(in);
+            ok = !kept && ms <= 25 && compare(b, ("cambia a datos de " + std::to_string(in.width) + "x" + std::to_string(in.height)).c_str(), in, 1) && ok;
+        }
+        ok = compare(b, "movimiento rápido", {1720, 720}, 2.5f) && ok;
+        for (unsigned wanted = 2; wanted <= kMaxGenerated; ++wanted) ok = compare(b, (std::to_string(wanted + 1) + "x").c_str(), {1720, 720}, 1, {}, wanted) && ok;
+        ok = compareInterface(b) && ok;
+        for (const int next : {kXefg, kHelix, kFsr3, kHelix}) {
+            chosen = next;
+            const bool old = b.step(0, 1, {1720, 720}, true);
+            if (old) std::printf("MAL   sigue el generador de antes\n");
+            b.warmUp({1720, 720});
+            static const char* const kNames[] = {"cambiado a XeFG", "cambiado a FSR 3", "cambiado a HelixSR"};
+            ok = !old && chosen == next && compare(b, kNames[next], {1720, 720}, 1) && ok;
+        }
+        measure(b);
+        // Resolución dinámica: no se queda rehaciéndose sin fin.
+        for (int i = 0; i < 12 && chosen == kHelix; ++i) b.warmUp(i % 2 ? ImageSize{1720, 720} : ImageSize{1146, 480});
+        std::printf("%s  con resolución dinámica vuelve a XeFG\n", chosen == kXefg ? "bien" : "MAL ");
+        ok = chosen == kXefg && ok;
+        chosen = kHelix;
+    }
+    for (const bool wide : {false, true}) {
+        Bench b(wide ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R10G10B10A2_UNORM, vendor);
+        b.color = wide ? ColorEncoding::ScRgb : ColorEncoding::Pq;
+        b.warmUp({1720, 720});
+        ok = chosen == kHelix && compare(b, wide ? "HelixSR, HDR de 16 bits (scRGB)" : "HelixSR, HDR10", {1720, 720}, 1) && ok;
+        ok = compare(b, "movimiento rápido", {1720, 720}, 2.5f) && ok;
+    }
+    chosen = kXefg;
+    return ok;
+}
+
 }  // namespace
 
-// Con --fsr3 prueba ese y los cambios entre los dos.
+// Con --fsr3 o --helix prueba ese y los cambios entre ellos. HelixSR no viene aquí: hay que ponerlo donde diga el registro.
 // Con --tamanos solo mide con los datos de cada calidad de DLSS.
 // Con --nvidia genera en ella, como si fuera la segunda GPU.
 int main(int argc, char** argv) {
@@ -583,8 +631,8 @@ int main(int argc, char** argv) {
             measureDataSizes(b);
             return 0;
         }
-        if (argc > 1 && !std::strcmp(argv[1], "--fsr3")) {
-            const bool ok = testFsr3(vendor);
+        if (argc > 1 && (!std::strcmp(argv[1], "--fsr3") || !std::strcmp(argv[1], "--helix"))) {
+            const bool ok = argv[1][2] == 'f' ? testFsr3(vendor) : testHelix(vendor);
             std::printf(ok ? "todo bien\n" : "FALLÓ\n");
             return ok ? 0 : 1;
         }

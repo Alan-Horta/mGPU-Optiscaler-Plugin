@@ -21,7 +21,11 @@ LimitTest& limitTest();
 // Con qué se genera. Igual, del menú al hilo que genera, que cambia uno por otro en marcha.
 std::atomic<GeneratorKind>& generatorKind();
 // Por qué dejó de funcionar el que se había elegido y se volvió a XeFG; vacío si va bien. chooseGenerator() lo borra.
-std::string generatorProblem();
+struct GeneratorProblem {
+    GeneratorKind kind = GeneratorKind::Xefg;
+    std::string why;
+};
+GeneratorProblem generatorProblem();
 void chooseGenerator(GeneratorKind kind);
 // Si el juego debe mandar también su imagen sin interfaz.
 bool sendsHudless();

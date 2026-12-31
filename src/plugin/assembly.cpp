@@ -3,6 +3,7 @@
 #include "adapters/d3d12/generation_stage.h"
 #include "adapters/d3d12_cross_adapter/frame_transport.h"
 #include "adapters/dxgi/frame_presenter.h"
+#include "adapters/ngx/helix_interpolator.h"
 #include "adapters/vulkan/vulkan_input_copier.h"
 #include "adapters/xefg/hudless.h"
 #include "adapters/xefg/xefg_interpolator.h"
@@ -12,7 +13,7 @@
 namespace {
 
 std::mutex problemMutex;  // también de cambiar generatorKind()
-std::string problem;
+GeneratorProblem problem;
 
 // XeFG es el que siempre está: si falla otro, se vuelve a él. No se guarda: al abrir el juego se intenta de nuevo.
 bool generatorFailed(int which, const std::string& why) {
@@ -21,17 +22,23 @@ bool generatorFailed(int which, const std::string& why) {
     std::lock_guard lock(problemMutex);
     auto expected = kind;
     if (generatorKind().compare_exchange_strong(expected, GeneratorKind::Xefg)) {
-        problem = why;
+        problem = {kind, why};
         limitTest().clear();  // lo medido era del que falló
         logLine("generator: back to XeFG");
     }
     return true;  // si no era el elegido, el usuario ya había puesto otro: vale lo suyo
 }
 
+std::unique_ptr<Interpolator> createGenerator(int which, ID3D12Device* device) {
+    switch (static_cast<GeneratorKind>(which)) {
+        case GeneratorKind::Fsr3: return createFsr3(device);
+        case GeneratorKind::Helix: return createHelix(device);
+        default: return createXefg(device);
+    }
+}
+
 InterpolatorChoice interpolators() {
-    return {[] { return static_cast<int>(generatorKind().load()); },
-            [](int which, ID3D12Device* device) { return static_cast<GeneratorKind>(which) == GeneratorKind::Fsr3 ? createFsr3(device) : createXefg(device); },
-            generatorFailed};
+    return {[] { return static_cast<int>(generatorKind().load()); }, createGenerator, generatorFailed};
 }
 
 std::unique_ptr<FramePipeline> assemblePipeline(GameQueue& game, const std::vector<ID3D12Resource*>& buffers, const GameInputs& inputs, SecondGpuOutput& output,
@@ -105,20 +112,21 @@ std::atomic<GeneratorKind>& generatorKind() {
     return kind;
 }
 
-std::string generatorProblem() {
+GeneratorProblem generatorProblem() {
     std::lock_guard lock(problemMutex);
     return problem;
 }
 
 void chooseGenerator(GeneratorKind kind) {
     std::lock_guard lock(problemMutex);
-    problem.clear();
+    problem = {};
     generatorKind() = kind;
     limitTest().clear();  // lo medido era del otro
     logLine("generator: %s", infoOf(kind).name);
 }
 
-bool sendsHudless() { return generatorKind() == GeneratorKind::Fsr3 ? isHudlessOffered() : wantsHudless(); }
+// Solo XeFG tiene el ajuste para no usarla.
+bool sendsHudless() { return generatorKind() == GeneratorKind::Xefg ? wantsHudless() : isHudlessOffered(); }
 
 std::atomic<bool>& lowLatency() {
     static std::atomic<bool> on = false;
