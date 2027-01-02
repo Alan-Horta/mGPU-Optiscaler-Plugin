@@ -75,7 +75,7 @@ Generation GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs
                 }
                 open = nullptr;  // submit() la cierra
                 c.submit(queue_.Get());
-                if (i + 1 < wanted.count) HR(queue_->Signal(frames_->ready(), signalOf(value, i + 1)));
+                if (i + 1 < wanted.count) HR(queue_->Signal(frames_->ready(), OutputFrames::signalOf(value, i + 1)));
             }
             hasPrevious_ = true;
             if (interpolator_->succeeded()) made = wanted;
@@ -86,7 +86,7 @@ Generation GenerationStage::prepare(std::size_t frame, const FrameInputs* inputs
     } else {
         hasPrevious_ = false;
     }
-    HR(queue_->Signal(frames_->ready(), lastSignalOf(value)));
+    HR(queue_->Signal(frames_->ready(), OutputFrames::lastSignalOf(value)));
     return made;
 }
 

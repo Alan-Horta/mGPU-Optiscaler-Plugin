@@ -133,7 +133,12 @@ void FramePipeline::stampReady() {
         Generating& g = generating_[i];
         for (; g.next <= g.last && parts_.generator->isReady(g.value, g.next); ++g.next) {
             readyAt_[i][g.next] = nowMs();
-            if (g.last && g.next == g.last && parts_.onGenerated && parts_.generator->finished() >= g.value) parts_.onGenerated(g.last, parts_.generator->workMs(i));
+            if (g.last && g.next == g.last && parts_.onGenerated && parts_.generator->finished() >= g.value) {
+                // Genera y copia a la vez, pero lo que recibe y lo que regresa se reparten el mismo motor de copias: así
+                // cuadra con los fps que aguanta una RX 6600 (tarea 033). En otras GPUs es una estimación.
+                const double copies = parts_.transport->receiveMs(i) + parts_.generator->returnMs(i);
+                parts_.onGenerated(g.last, parts_.generator->workMs(i), copies);
+            }
         }
     }
 }

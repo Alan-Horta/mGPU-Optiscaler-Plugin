@@ -27,7 +27,9 @@ Las tres filas son escenas parecidas, no idénticas. "Antes del Present" sale de
 - En 6x el `GpuRender` sube de 26.4 a 39.4 ms y el upscaler de 4.49 a 6.71: los dos 1.5 veces. **Supuesto:** la 3080 baja su reloj porque le sobra tiempo. **Fuera del juego sí pasa**, y "On + Boost" no lo evitó; el FPS Limiter de OptiScaler sí (`docs/mediciones.md`). En Requiem, y con "máximo rendimiento" en el panel de NVIDIA, sin probar.
 
 ## Latencia de cada uno, con y sin framegen
-Medida de punta a punta fuera del juego, en `docs/mediciones.md`. En corto: todos los de OptiScaler quedan a ~3 ms unos de otros, menos LatencyFleX 1, que con framegen es el peor. El framegen agrega ~17 ms en 2x a 60 reales y ~30 en 4x a 34.5.
+Medida de punta a punta fuera del juego, en `docs/mediciones.md`. En corto: todos los de OptiScaler quedan a ~3 ms unos de otros, menos LatencyFleX 1, que con framegen es el peor. Eso es **llegando al límite**; si el juego no llega, XeLL, FPS Limiter y LatencyFleX 1 casi no bajan la latencia y solo sirven Reflex y LatencyFleX 2 (`docs/tareas/033-regreso/prueba.md`). El framegen agrega ~17 ms en 2x a 60 reales y ~30 en 4x a 34.5.
+
+**Con el monitor en la GPU del juego** (experimental) está en `docs/tareas/033-regreso/prueba.md`: con margen casi todos empatan en 40 ms; con esa GPU casi al tope gana Reflex.
 
 ## Fuera del juego
 Tabla completa en `docs/tareas/016-vsync-y-limitadores.md`: 0 frames perdidos en los 8 casos, contra 38 a 246 en 10 s antes en los 4 que se midieron.

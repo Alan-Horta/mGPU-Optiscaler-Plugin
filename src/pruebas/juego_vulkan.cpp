@@ -11,6 +11,7 @@
 // --carga son los milisegundos de trabajo por frame en su GPU. Con --latencia pinta el número de cada frame y anota cuándo empezó.
 // Con --vulkan11 usa esa versión, como RDR2: lo más nuevo solo está como extensión. Sin límite de fps si --fps es 0.
 
+#include "pruebas/menu_falso.h"
 #include "pruebas/codigo_de_frame.h"
 #include "pruebas/comun.h"
 #include "pruebas/vulkan_comun.h"
@@ -46,7 +47,7 @@ constexpr LONG kBarStep = 24;  // pixeles de salida por frame
 
 struct Options {
     std::wstring plugin, latencyFile, format = L"bgra8", mode = L"mailbox";
-    bool data = false, hudless = false, dlss = false, large = false, cycles = false, window = false, debug = false, old = false, amd = false, stencil = true;
+    bool data = false, hudless = false, dlss = false, large = false, cycles = false, window = false, debug = false, old = false, amd = false, stencil = true, experimental = false;
     int multi = 0;
     uint32_t images = 3;
     double fps = 60, seconds = 10, gpuMs = 0;
@@ -77,7 +78,7 @@ F function(HMODULE dll, const char* name) {
 // Lo que hace OptiScaler con el plugin (FSRFG_Vk.cpp), en lo que importa.
 class PluginSide {
 public:
-    PluginSide(const std::wstring& path, TestVulkan& v, int multi) : v_(v) {
+    PluginSide(const std::wstring& path, TestVulkan& v, int multi, bool experimental) : v_(v) {
         dll_ = LoadLibraryW(path.c_str());
         if (!dll_) throw std::runtime_error("no se pudo cargar el plugin");
         create_ = function<PfnFfxCreateContext>(dll_, "ffxCreateContext");
@@ -85,6 +86,7 @@ public:
         configure_ = function<PfnFfxConfigure>(dll_, "ffxConfigure");
         dispatch_ = function<PfnFfxDispatch>(dll_, "ffxDispatch");
         query_ = function<PfnFfxQuery>(dll_, "ffxQuery");
+        if (experimental) menu_.load(dll_, FakeMenu::Mode::Still, 2, false, 0, 0, true);
         if (multi) function<void (*)(uint32_t)>(dll_, "OptiFgSetGeneratedFrames")(static_cast<uint32_t>(multi) - 1);
     }
     VkSwapchainKHR createSwapchain(HWND window, const VkSwapchainCreateInfoKHR& info) {
@@ -161,6 +163,7 @@ private:
         if (ffxApiIsStencilFormat(i.format)) r.description.usage |= FFX_API_RESOURCE_USAGE_STENCILTARGET;
         return r;
     }
+    FakeMenu menu_;
     TestVulkan& v_;
     HMODULE dll_ = nullptr;
     PfnFfxCreateContext create_ = nullptr;
@@ -242,7 +245,7 @@ public:
     int run() {
         std::printf("juego en: %s\n", v_.name.c_str());
         createWindow();
-        if (!o_.plugin.empty()) plugin_ = std::make_unique<PluginSide>(o_.plugin, v_, o_.multi);
+        if (!o_.plugin.empty()) plugin_ = std::make_unique<PluginSide>(o_.plugin, v_, o_.multi, o_.experimental);
         for (Turn& t : turns_) t.list = v_.list(), t.done = v_.fence(true), t.acquired = v_.semaphore();
         createImages();
         createSwapchain();
@@ -577,6 +580,7 @@ int wmain(int argc, wchar_t** argv) try {
         else if (a == L"--vulkan11") o.old = true;
         else if (a == L"--sin-stencil") o.stencil = false;
         else if (a == L"--amd") o.amd = true;
+        else if (a == L"--experimental") o.experimental = true;  // el monitor en la GPU del juego
         else if (a == L"--fps") o.fps = std::stod(value());
         else if (a == L"--seconds") o.seconds = std::stod(value());
         else throw std::runtime_error("opción desconocida");

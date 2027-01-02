@@ -28,7 +28,7 @@ Medido a 3440x1440, una corrida de cada una. **Tus números dependen de tu equip
 > **Estado: experimental.** Funciona en ocho juegos, todos probados en una sola PC con un solo par de tarjetas (RTX 3080 + RX 6600). Otras pueden funcionar, pero nadie lo ha comprobado.
 
 - **Necesitas** Windows, dos GPUs y un juego con DLSS.
-- **El monitor va conectado a la segunda GPU** y el juego renderiza en la principal.
+- **Conecta el monitor a la segunda GPU**; el juego renderiza en la principal. Si no puedes, hay una [opción experimental](#si-el-monitor-no-puede-ir-en-la-segunda-gpu), con inconvenientes.
 - **No lo uses con anticheat** ni en juegos en línea.
 - **Solo ventana o ventana sin bordes.** La pantalla completa exclusiva se rechaza.
 - **Agrega latencia**, como toda generación de frames: unos 17 ms en 2x desde 60 fps, y unos 34 ms en 3x en Gears ([detalles](docs/guia/rendimiento.md#latencia)).
@@ -59,6 +59,18 @@ Lo demás está en [Límites](docs/guia/problemas.md#límites).
 4. Activa VSync y limita los fps un poco abajo de los Hz de tu monitor. Para 144 Hz, lo que mejor salió fue 138. El límite cuenta los frames generados.
 
 La pestaña **mgpu-xefg** dice si está generando y, si no, por qué. Si algo falla, ve a [Problemas](docs/guia/problemas.md).
+
+### Si el monitor no puede ir en la segunda GPU
+
+En muchas laptops el HDMI va directo a la GPU principal. La versión 0.12.0 agrega una opción **experimental** para eso, apagada de fábrica: los frames generados regresan a la GPU del juego, que los muestra. **Conecta el monitor a la segunda GPU si puedes**, porque de esta forma:
+
+- **El juego pierde fps:** 8 % en 2x, 15 % en 4x y 31 % en 6x, contra no usar el plugin.
+- **Agrega más latencia:** unos 4.5 ms sobre el modo normal, en 2x desde 60 fps. De 3x en adelante puede ser mucha más, y todavía no está confirmado.
+- **El ritmo es menos parejo.**
+- **Usa más memoria**, en la GPU del juego y en el sistema.
+- **Está poco probada:** un juego, Resident Evil Requiem, en una sola PC. Nunca en una laptop.
+
+[Cómo encenderla, y los números](docs/guia/ajustes.md#monitor-en-la-gpu-del-juego).
 
 ### Más sobre la instalación
 

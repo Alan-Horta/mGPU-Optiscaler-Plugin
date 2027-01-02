@@ -25,22 +25,18 @@ public:
     std::uint64_t ready() const override { return (completed(frames_->ready()) + kMaxGenerated - 1) / kMaxGenerated; }
     std::uint64_t finished() const override { return completed(frames_->ready()) / kMaxGenerated; }
     bool isReady(std::uint64_t value, unsigned image) const override {
-        return image == kRealImage ? received() >= value : completed(frames_->ready()) >= signalOf(value, image);
+        return image == kRealImage ? received() >= value : completed(frames_->ready()) >= OutputFrames::signalOf(value, image);
     }
     void notifyWhenReady(std::uint64_t value, unsigned image, HANDLE event) override {
         if (image == kRealImage) HR(frames_->received()->SetEventOnCompletion(value, event));
-        else HR(frames_->ready()->SetEventOnCompletion(signalOf(value, image), event));
+        else HR(frames_->ready()->SetEventOnCompletion(OutputFrames::signalOf(value, image), event));
     }
-    void notifyWhenFinished(std::uint64_t value, HANDLE event) override { HR(frames_->ready()->SetEventOnCompletion(lastSignalOf(value), event)); }
+    void notifyWhenFinished(std::uint64_t value, HANDLE event) override { HR(frames_->ready()->SetEventOnCompletion(OutputFrames::lastSignalOf(value), event)); }
     double workMs(std::size_t frame) const override;
     void drain() override;
 
 private:
     enum class State { Idle, Creating, Ready, Failed, Retiring };
-    // Cada frame tiene kMaxGenerated valores del fence ready, uno por imagen generada. Al terminar se señala siempre el
-    // último: si se generaron menos, cubre los que sobran.
-    static std::uint64_t signalOf(std::uint64_t value, unsigned generated) { return (value - 1) * kMaxGenerated + generated; }
-    static std::uint64_t lastSignalOf(std::uint64_t value) { return value * kMaxGenerated; }
     bool canRecord(const FrameInputs& inputs);
     void create(FrameInputs inputs);
     void fail(const char* what, const std::exception& e);

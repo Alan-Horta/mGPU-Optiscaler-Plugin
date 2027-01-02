@@ -1,5 +1,5 @@
-// La salida real: swapchain, cola y dispositivo de la GPU que tiene conectado el monitor.
-// Es dueña de los tres. Los backbuffers solo los toca el hilo que presenta; para cambiar de
+// La salida real: swapchain y cola propias, en la GPU que tiene conectado el monitor.
+// Es dueña de las dos. Los backbuffers solo los toca el hilo que presenta; para cambiar de
 // tamaño ese hilo debe estar parado y la cola vacía.
 #pragma once
 
@@ -16,9 +16,9 @@
 
 class SecondGpuOutput {
 public:
-    // Falla si el monitor de la ventana no está en una GPU distinta a la del juego.
+    // device: el de la GPU que presenta. Puede ser el del juego.
     // onPresented (opcional): tras cada imagen que sale, en el hilo que presenta; tiene que volver enseguida.
-    SecondGpuOutput(IDXGIFactory* factory, LUID gameGpu, HWND window, const DXGI_SWAP_CHAIN_DESC1& wanted,
+    SecondGpuOutput(IDXGIFactory* factory, ComPtr<ID3D12Device> device, HWND window, const DXGI_SWAP_CHAIN_DESC1& wanted,
                     const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen, std::function<void()> onPresented);
 
     // Ver Presenter.
@@ -38,7 +38,7 @@ private:
     UINT realFlags(UINT gameFlags) const;
 
     const std::function<void()> onPresented_;
-    ComPtr<ID3D12Device> device_;
+    const ComPtr<ID3D12Device> device_;
     ComPtr<ID3D12CommandQueue> queue_;
     std::optional<DiscreetQueue> discreet_;  // para los overlays; dura más que la swapchain, que al soltarse aún puede usar la cola
     ComPtr<IDXGISwapChain4> swapchain_;

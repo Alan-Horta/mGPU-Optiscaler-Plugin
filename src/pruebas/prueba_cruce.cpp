@@ -2,6 +2,7 @@
 // presenta, y mide cuánto cuestan los dos últimos. Usa las dos GPUs; no necesita OptiScaler.
 #include "adapters/d3d12/data_formats.h"
 #include "adapters/d3d12_cross_adapter/frame_transport.h"
+#include "adapters/d3d12_cross_adapter/return_stage.h"
 #include "common/handle.h"
 
 #include <d3d12sdklayers.h>
@@ -319,6 +320,122 @@ UINT64 errors(ID3D12Device* device) {
     return bad;
 }
 
+// Hace como que genera: las imágenes ya están puestas. Señala cada una en la cola de la GPU que genera.
+class ReadyMade final : public Generator {
+public:
+    ReadyMade(std::shared_ptr<OutputFrames> frames, ID3D12CommandQueue* queue) : frames_(std::move(frames)), queue_(queue) {}
+    Generation prepare(std::size_t, const FrameInputs* inputs, bool, Generation wanted, std::uint64_t value) override {
+        const Generation made = inputs ? wanted : Generation{};
+        for (unsigned i = 1; i < made.count; ++i) HR(queue_->Signal(frames_->ready(), OutputFrames::signalOf(value, i)));
+        HR(queue_->Signal(frames_->ready(), OutputFrames::lastSignalOf(value)));
+        return made;
+    }
+    std::uint64_t received() const override { return 0; }
+    std::uint64_t ready() const override { return 0; }
+    std::uint64_t finished() const override { return 0; }
+    bool isReady(std::uint64_t, unsigned) const override { return false; }
+    void notifyWhenReady(std::uint64_t, unsigned, HANDLE) override {}
+    void notifyWhenFinished(std::uint64_t, HANDLE) override {}
+    double workMs(std::size_t) const override { return 0; }
+    void drain() override { drainQueue(frames_->device(), queue_, "generador de prueba"); }
+
+private:
+    const std::shared_ptr<OutputFrames> frames_;
+    ID3D12CommandQueue* const queue_;
+};
+
+// Se pierde la GPU que genera con un regreso a medias: las consultas avisan, vaciar termina pronto y la del juego sigue sana.
+// Solo afecta a este proceso.
+bool survivesLoss(Bench& b) {
+    constexpr ImageSize kScreen{kWidth, kHeight};
+    const auto made = std::make_shared<OutputFrames>(b.output.Get(), DXGI_FORMAT_R10G10B10A2_UNORM, kScreen, 1);
+    const auto back = std::make_shared<OutputFrames>(b.game->device(), DXGI_FORMAT_R10G10B10A2_UNORM, kScreen, 1);
+    ReturnStage stage(std::make_unique<ReadyMade>(made, b.outputQueue.Get()), made, back, 1);
+    made->prepareGenerated(0, 2);
+    ComPtr<ID3D12Fence> never;  // lo que genera no termina nunca
+    HR(b.output->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&never)));
+    HR(b.outputQueue->Wait(never.Get(), 1));
+    const FrameInputs inputs;
+    stage.prepare(0, &inputs, true, {2}, 1);
+    bool ok = stage.finished() == 0;
+    ComPtr<ID3D12Device5> device;
+    HR(b.output.As(&device));
+    device->RemoveDevice();
+    const auto throws = [](auto&& f) {
+        try {
+            f();
+        } catch (const std::exception& e) {
+            std::printf("  avisa: %s\n", e.what());
+            return true;
+        }
+        return false;
+    };
+    const bool noticed = throws([&] { stage.finished(); });
+    const auto start = std::chrono::steady_clock::now();
+    const bool drained = throws([&] { stage.drain(); });
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const bool freed = back->ready()->GetCompletedValue() == OutputFrames::lastSignalOf(1), healthy = b.game->device()->GetDeviceRemovedReason() == S_OK;
+    std::printf("se nota: %d, vaciar avisa: %d en %.0f ms, la cola del juego terminó: %d, su GPU sigue sana: %d\n", noticed, drained, ms, freed, healthy);
+    return ok && noticed && drained && ms < 1000 && freed && healthy;
+}
+
+// Con el monitor en la GPU del juego: los generados vuelven iguales, cambiando de multiplicador y sin generar, y el real
+// llega igual a las dos GPUs.
+bool sameReturned(Bench& b) {
+    constexpr std::size_t kFrames = 3;
+    constexpr ImageSize kScreen{kWidth, kHeight};
+    const auto made = std::make_shared<OutputFrames>(b.output.Get(), DXGI_FORMAT_R10G10B10A2_UNORM, kScreen, kFrames);
+    const auto back = std::make_shared<OutputFrames>(b.game->device(), DXGI_FORMAT_R10G10B10A2_UNORM, kScreen, kFrames);
+    ReturnStage stage(std::make_unique<ReadyMade>(made, b.outputQueue.Get()), made, back, kFrames);
+    const Handle done = makeEvent(false);
+    const auto wait = [&](const char* what) {
+        if (WaitForSingleObject(done.get(), 5000) != WAIT_OBJECT_0) throw std::runtime_error(what);
+    };
+    bool ok = true;
+    UINT seed = 5000;
+    std::uint64_t value = 0;
+    for (const unsigned count : {1u, 1u, 0u, 5u, 5u, 2u, 0u, 0u, 3u, 1u, 4u}) {
+        const std::size_t frame = ++value % kFrames;
+        made->prepareGenerated(frame, count);
+        std::vector<Pixels> images;
+        for (unsigned i = 0; i < count; ++i) {
+            images.push_back(noise(kScreen, ++seed));
+            b.onOutput->write((*made)[frame].generated[i].Get(), images.back(), kScreen, D3D12_RESOURCE_STATE_COMMON);
+        }
+        const FrameInputs inputs;
+        const Generation got = stage.prepare(frame, count ? &inputs : nullptr, true, {std::max(count, 1u)}, value);
+        stage.notifyWhenFinished(value, done.get());
+        wait("no regresó");
+        bool same = got.count == count && stage.ready() == value && stage.finished() == value;
+        for (unsigned i = 0; i < count; ++i) {
+            same = same && stage.isReady(value, i + 1) && b.onGame->read((*back)[frame].generated[i].Get(), kScreen, D3D12_RESOURCE_STATE_COMMON) == images[i];
+        }
+        std::printf("regreso de %u: %s\n", count, same ? "iguales" : "DISTINTOS");
+        ok = ok && same;
+    }
+    stage.drain();
+
+    for (std::uint64_t i = 1; i <= 5; ++i) {
+        // Su espera al dibujo usa el número del juego: cada transporte sigue donde va la cuenta.
+        const std::uint64_t seq = ++b.seq;
+        const Pixels color = noise(kScreen, ++seed);
+        b.onGame->write(b.color.Get(), color, kScreen, D3D12_RESOURCE_STATE_COMMON);
+        b.game->markDrawn(seq);
+        FrameTransport both(*b.game, made, {b.color.Get()}, *b.inputs, kSlots, back);
+        both.send(seq % kSlots, {0, std::nullopt}, seq);
+        both.notifyWhenArrived(seq, done.get());
+        wait("no llegó");
+        const std::uint64_t at = b.frames->received()->GetCompletedValue() + seq;  // siempre crece
+        both.receive(seq % kSlots, seq, i % kFrames, at);
+        both.drain();
+        const bool same = both.released() == at && b.onGame->read((*back)[i % kFrames].real.Get(), kScreen, D3D12_RESOURCE_STATE_COMMON) == color &&
+                          b.onOutput->read((*made)[i % kFrames].real.Get(), kScreen, D3D12_RESOURCE_STATE_COMMON) == color;
+        std::printf("real en las dos GPUs: %s\n", same ? "igual" : "DISTINTO");
+        ok = ok && same;
+    }
+    return ok;
+}
+
 }  // namespace
 
 // Con --debug solo comprueba, con la capa de depuración. Con --tamanos solo mide con los datos de cada calidad de DLSS.
@@ -334,8 +451,15 @@ int main(int argc, char** argv) {
             }
             return 0;
         }
+        if (argc > 1 && !std::strcmp(argv[1], "--perdida")) {
+            const bool good = survivesLoss(b);
+            std::printf(good ? "todo bien\n" : "FALLÓ\n");
+            std::fflush(stdout);
+            std::_Exit(good ? 0 : 1);  // la otra GPU ya no sirve en este proceso: no hay cierre normal
+        }
         bool ok = sameImages(b);
         ok = sameHudless(b) && ok;
+        ok = sameReturned(b) && ok;
         if (debug) {
             ok = !errors(b.game->device()) && !errors(b.output.Get()) && ok;
         } else {

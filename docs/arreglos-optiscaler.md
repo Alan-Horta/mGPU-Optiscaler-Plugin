@@ -28,6 +28,8 @@ El nivel dice qué tan fácil es que lo acepten. La otra columna, cuánto lo nec
 | | `0009` | Decirle la ventana al proveedor de Vulkan | **Indispensable** en Vulkan |
 | | `0011` | Contar los frames que el plugin presenta en Vulkan | Comodidad |
 | | `0012` | Seguir el máximo del generador elegido, que cambia en marcha | El límite de fps frenaba de más con FSR 3 y OptiScaler en 6x |
+| | `0013` | Mostrar el generador en uso en el contador de fps | Decía `mgpu-xefg` con cualquiera |
+| | `0014` | No arrancar Reflex en la GPU que presenta | Importante con RTSS: sin él, cambiar "Low latency output" deja el juego sin Reflex ni límite |
 
 Lo indispensable para nosotros es lo menos probable que acepten. Por eso el plugin va a necesitar nuestra versión de OptiScaler aunque entren los niveles 1 y 2.
 
@@ -94,7 +96,7 @@ En [Alan-Horta/OptiScaler](https://github.com/Alan-Horta/OptiScaler), desde el 2
 | `vk-custom-fg-multiplier` | `0010` | `custom-fg-hide-async` y `custom-fg-name`: lleva a Vulkan lo de las cuatro |
 | `vk-custom-fg-window` | `0009` | nada |
 | `vk-custom-fg-fps` | `0011` | `vk-custom-fg-window`: los dos son para quien presenta sin Vulkan |
-| `mgpu-xefg` | los 12 | `17fca3b`. Es el código exacto de la `OptiScaler.dll` del paquete |
+| `mgpu-xefg` | los 14 | `17fca3b`. Es el código exacto de la `OptiScaler.dll` del paquete |
 
 - **Al juntarlas,** `vk-custom-fg-fps` choca con `vk-custom-fg-multiplier` en líneas vecinas. Quien quiera todo usa `mgpu-xefg`.
 - **Release del fork:** [mgpu-xefg-20261230](https://github.com/Alan-Horta/OptiScaler/releases/tag/mgpu-xefg-20261230), preliminar. Solo lleva OptiScaler, compilado desde `mgpu-xefg` (`3c78cff`); el plugin no va, y las notas enlazan a su release.
@@ -355,6 +357,20 @@ Would you take that as a PR? If you'd rather have it in the plugin API or shaped
 **Cambio:** el plugin exporta `OptiFgCurrentMaxGeneratedFrames` y se le pregunta en cada frame. Lo elegido por el usuario se conserva. Depende del `0005` y del `0010`; aún sin rama propia.
 
 **Probado** con el juego de prueba en DirectX 12: con 120 de límite, de 39 a 119 en pantalla. En Vulkan solo se compiló.
+
+### 0013. El nombre del generador
+**Problema:** el contador de fps y la barra del menú dicen `mgpu-xefg` aunque se cambie de generador. Lo notó el usuario.
+
+**Cambio:** el plugin exporta `OptiFgCurrentName` y se le pregunta en cada cuadro: "XeFG mgpu", "FSR 3 mgpu" o "HelixSR mgpu". Sin la función, el nombre de la carpeta, como antes. Depende del `0004` y del `0012`; aún sin rama propia.
+
+**Probado** con el juego de prueba en DirectX 12, los tres nombres a la vista. En Vulkan solo se compiló.
+
+### 0014. Reflex en la tarjeta equivocada
+**Problema:** RTSS llama a Reflex con el dispositivo de la salida, que está en la otra GPU. Si llama primero después de cambiar "Low latency output", OptiScaler arranca Reflex ahí y el driver rechaza todo.
+
+**Cambio:** las llamadas con ese dispositivo ya no arrancan ni cambian la opción; lo hacen las del juego. Depende del `0001`; aún sin rama propia.
+
+**Probado** con el juego de prueba en DirectX 12 y RTSS abierto: los números están en `tareas/033-regreso/prueba.md`. Con una sola GPU la condición nunca se cumple (leído); sin frame gen y con el FSR FG de OptiScaler, Reflex arranca y limita igual (una corrida cada uno).
 
 ## Fallos vistos, sin parche
 - **ReShade sin overlay:** OptiScaler a veces se cierra al arrancar `juego.exe` (0xC0000374, memoria dañada). No lo causan estos parches: 7 de 232 con el original, 2 de 52 con `0001` y `0002`, 4 de 54 con los tres primeros. En esos registros, dos hilos usan DXGI a la vez al arrancar. Causa sin confirmar. En Requiem hubo un cierre con el mismo código al arrancar (2026-12-29); puede ser este. Otro el 2026-12-31, a los 3 s de abrir y sin nuestro plugin cargado: el volcado lo ubica al liberar memoria en `IdentifyGpu::checkGpuInfo` → `hkCreateDXGIFactory1`. Es donde se notó el daño, no necesariamente quien lo hizo.

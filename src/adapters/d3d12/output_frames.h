@@ -2,7 +2,7 @@
 // decide el segundo LatestFrameRing de FramePipeline, con estos fences:
 //   received   lo señala la cola de copia al terminar de traerlo. Desde ahí nadie escribe el real: lo pueden leer a la
 //              vez la cola de cómputo, para generar, y la que presenta. Por eso se crea para acceso simultáneo.
-//   ready      lo señala la cola de cómputo al terminar cada imagen generada (los valores, en GenerationStage).
+//   ready      lo señala la cola de cómputo al terminar cada imagen generada (los valores, en signalOf).
 //              Con cada señal, esa imagen es de la cola que presenta. Con la última, la de cómputo ya no usa el frame.
 //   shown      lo señala la cola que presenta cuando ya no lo lee, y nunca antes de que termine la de cómputo. Desde
 //              ahí está libre.
@@ -23,6 +23,11 @@ struct FrameImages {
 
 class OutputFrames {
 public:
+    // Cada frame tiene kMaxGenerated valores del fence ready, uno por imagen generada. Al terminar se señala siempre el
+    // último: si se generaron menos, cubre los que sobran.
+    static std::uint64_t signalOf(std::uint64_t value, unsigned generated) { return (value - 1) * kMaxGenerated + generated; }
+    static std::uint64_t lastSignalOf(std::uint64_t value) { return value * kMaxGenerated; }
+
     OutputFrames(ID3D12Device* device, DXGI_FORMAT format, ImageSize size, std::size_t count);
 
     // Crea lo que falte para recibir esa profundidad y esos vectores. Solo el hilo que genera, con el
@@ -38,6 +43,7 @@ public:
     unsigned prepareGenerated(std::size_t frame, unsigned count);
 
     const FrameImages& operator[](std::size_t i) const { return frames_[i]; }
+    std::size_t count() const { return frames_.size(); }
     ID3D12Device* device() const { return device_.Get(); }
     DXGI_FORMAT format() const { return format_; }
     ImageSize size() const { return size_; }

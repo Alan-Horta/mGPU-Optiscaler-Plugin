@@ -17,7 +17,8 @@ struct OptiPlugin {};
 class FakeMenu {
 public:
     enum class Mode { Settings, SpeedTest, LimitTest, Still };
-    void load(HMODULE dll, Mode mode, int multiplier, bool lowLatency, int network, int generator) {
+    void load(HMODULE dll, Mode mode, int multiplier, bool lowLatency, int network, int generator, bool experimental) {
+        saved_["MonitorOnGameGpu"] = experimental;
         saved_["Multiplier"] = multiplier;
         saved_["LowLatency"] = lowLatency;
         saved_["NetworkDetail"] = network;
@@ -52,6 +53,12 @@ public:
         if (!pending_) ignored_ = 0;
     }
 
+    // Las pestañas tal como están, sin pulsar nada.
+    void show() {
+        text_.clear();
+        for (const Tab& tab : tabs_) tab.draw(tab.userData);
+        print();
+    }
     void print() const {
         for (const std::string& line : text_) std::printf("  | %s\n", line.c_str());
         for (const auto& [key, value] : saved_) std::printf("  guardado: %s = %d\n", key.c_str(), value);
@@ -72,7 +79,7 @@ private:
                 {"Network resolution", 1}, {"Network resolution", 2}, {"Network resolution", 3}, {"Low latency", 1}, {"Network resolution", 0}, {"Low latency", 0},
                 {"UI interpolation", 0}, {"UI interpolation", 1},
                 {"Show advanced", 1}, {"Variant", 0}, {"Variant", 2}, {"Variant", 1}, {"Cleaner UI strength", 0}, {"Cleaner UI strength", 100},
-                {"Show what Cleaner UI finds", 1}, {"Show what Cleaner UI finds", 0}, {"Debug lines", 1}, {"Debug lines", 0}, {"UI interpolation", 0}};
+                {"Show what Cleaner UI finds", 1}, {"Show what Cleaner UI finds", 0}, {"Debug lines", 1}, {"Debug lines", 0}, {"UI interpolation", 0}, {"Show experimental", 1}, {"Monitor on the game's GPU", 0}, {"Monitor on the game's GPU", 1}};
     }
     static bool wants(const char* label) { return pending_ && !disabled_ && !std::strcmp(pending_->label, label); }
     static int take() {

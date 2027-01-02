@@ -28,7 +28,7 @@ Measured at 3440x1440, one run each. **Your numbers will depend on your hardware
 > **Status: experimental.** It works in eight games, all tested on one PC with one pair of cards (RTX 3080 + RX 6600). Other GPUs may work, but nobody has checked.
 
 - **You need** Windows, two GPUs and a game with DLSS.
-- **The monitor must be connected to the second GPU**, while the game renders on the main one.
+- **Connect the monitor to the second GPU**, while the game renders on the main one. If you can't, there's an [experimental option](#if-the-monitor-cant-go-on-the-second-gpu), with downsides.
 - **Don't use it with anti-cheat**, or in online games.
 - **Borderless or windowed only.** Exclusive fullscreen is rejected.
 - **It adds latency**, like all frame generation: about 17 ms at 2x from 60 fps, and about 34 ms at 3x in Gears ([details](docs/guide/performance.md#latency)).
@@ -59,6 +59,18 @@ The rest is in [Limits](docs/guide/troubleshooting.md#limits).
 4. Turn on VSync and limit the fps a little below your monitor's refresh rate. For 144 Hz, 138 worked best. The limit counts generated frames.
 
 The **mgpu-xefg** tab says whether it's generating and, if not, why. If something fails, see [Troubleshooting](docs/guide/troubleshooting.md).
+
+### If the monitor can't go on the second GPU
+
+On many laptops the HDMI port is wired to the main GPU. Version 0.12.0 adds an **experimental** option for that, off by default: the generated frames travel back to the game's GPU, which shows them. **Connect the monitor to the second GPU if you can**, because this way:
+
+- **The game loses fps:** 8 % at 2x, 15 % at 4x and 31 % at 6x, compared with not using the plugin.
+- **It adds more latency:** about 4.5 ms on top of the normal mode, at 2x from 60 fps. From 3x up it may be much more, and it isn't confirmed yet.
+- **Frame pacing is less even.**
+- **It uses more memory**, on the game's GPU and in the system.
+- **It's barely tested:** one game, Resident Evil Requiem, on one PC. Never on a laptop.
+
+[How to turn it on, and the numbers](docs/guide/settings.md#monitor-on-the-games-gpu).
 
 ### More about installing
 

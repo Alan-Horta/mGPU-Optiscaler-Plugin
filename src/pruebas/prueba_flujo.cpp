@@ -69,6 +69,8 @@ public:
         if (instant_) arrive(seq);
         return packet.inputs.has_value();
     }
+    double receiveMs(std::size_t) const override { return received; }
+    std::atomic<double> received = 0;
     std::uint64_t sent() const override { return arrived_; }
     std::uint64_t released() const override { return released_; }
     void holdGameUntilSent(std::uint64_t seq) override { r_.heldUntil = seq; }
@@ -151,9 +153,10 @@ public:
         else waiting_.push_back({Record::lastSignalOf(value), event});
     }
     double workMs(std::size_t) const override { return ms; }
+    double returnMs(std::size_t) const override { return returned; }
     void drain() override { ++r_.drains; }
 
-    std::atomic<double> ms = 0;
+    std::atomic<double> ms = 0, returned = 0;
 
 private:
     static std::uint64_t signalOf(std::uint64_t value, unsigned image) { return Record::signalOf(value, image); }
@@ -225,7 +228,7 @@ struct Bench {
         transport = t.get();
         auto g = std::make_unique<FakeGenerator>(record);
         generator = g.get();
-        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get()), [this] { return Generation{test.wanted(record.wanted), record.ahead}; }, [this](unsigned n, double ms) { test.observe(n, ms * n); }, {}};
+        PipelineParts parts{std::move(t), std::move(g), std::make_unique<FakePresenter>(record, turns.get()), [this] { return Generation{test.wanted(record.wanted), record.ahead}; }, [this](unsigned n, double work, double copies) { test.observe(n, work * n, copies * n); }, {}};
         pipeline = std::make_unique<FramePipeline>(std::move(parts), [this](unsigned n) { record.consumed += n; });
     }
     void giveTurns(LONG n) { ReleaseSemaphore(turns.get(), n, nullptr); }
@@ -541,6 +544,12 @@ int main() {
         b.test.toggle();
         b.test.toggle();
         expect(!b.test.read().testing, "se puede detener");
+        b.transport->received = 4;
+        b.generator->returned = 5;
+        b.test.toggle(1);
+        b.play(421, 520, 12);
+        soon([&] { return !b.test.read().testing; });
+        expect(std::abs(b.test.read().ms[0] - 9) < 0.1, "y si copiar tarda más que generar, cuenta eso");
     }
     {
         Bench b(true);

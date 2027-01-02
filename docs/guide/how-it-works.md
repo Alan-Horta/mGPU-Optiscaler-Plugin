@@ -10,7 +10,7 @@ Main GPU:    game renders -> upscaler -> copy color, depth and motion vectors
 Second GPU:  receive -> generator (XeFG by default) -> pacing -> monitor
 ```
 
-The data crosses once and never comes back, which is why the monitor has to be connected to the second GPU. If the second GPU falls behind, frames are dropped instead of queued, so latency doesn't build up.
+The data crosses once and never comes back, which is why the monitor should be connected to the second GPU. If that isn't possible, there's an [experimental mode](settings.md#monitor-on-the-games-gpu) that brings the generated frames back. If the second GPU falls behind, frames are dropped instead of queued, so latency doesn't build up.
 
 ## What it does
 

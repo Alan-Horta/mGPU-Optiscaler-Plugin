@@ -55,7 +55,10 @@ set(CRUCE
     adapters/d3d12/gpu_work.cpp
     adapters/d3d12/input_copier.cpp
     adapters/d3d12/output_frames.cpp
+    adapters/d3d12/reflex_queue.cpp
     adapters/d3d12_cross_adapter/frame_transport.cpp
+    adapters/d3d12_cross_adapter/copy_timer.cpp
+    adapters/d3d12_cross_adapter/return_stage.cpp
     adapters/d3d12_cross_adapter/shared_buffers.cpp
     adapters/d3d12_cross_adapter/shared_heap.cpp
     adapters/d3d12_cross_adapter/shared_textures.cpp
@@ -73,6 +76,7 @@ add_library(plugin SHARED
     ${GENERACION}
     adapters/dxgi/frame_presenter.cpp
     adapters/dxgi/second_gpu_output.cpp
+    adapters/dxgi/gpu_choice.cpp
     adapters/dxgi/discreet_queue.cpp
     adapters/dxgi/game_buffers.cpp
     adapters/dxgi/game_output.cpp
@@ -87,6 +91,7 @@ add_library(plugin SHARED
     plugin/exports.cpp
     plugin/generation_inputs.cpp
     plugin/generators_menu.cpp
+    plugin/experimental_menu.cpp
     plugin/menu.cpp
     plugin/swapchain_request.cpp
     plugin/vulkan_request.cpp
@@ -111,7 +116,7 @@ target_include_directories(juego_dx11 SYSTEM PRIVATE "${OPTI}/external/nvngx_dls
 target_link_libraries(juego_dx11 PRIVATE d3d11 dxgi dxguid user32)
 # Un juego de Vulkan, solo o a través de OptiScaler. Carga vulkan-1.dll por su cuenta.
 add_executable(juego_vulkan pruebas/juego_vulkan.cpp common/errors.cpp adapters/vulkan/vulkan_device.cpp)
-target_include_directories(juego_vulkan SYSTEM PRIVATE "${OPTI}/external/nvngx_dlss_sdk" "${FFX}" "${FAKE}/third_party/Vulkan-Headers/include")
+target_include_directories(juego_vulkan SYSTEM PRIVATE "${FAKE}/src" "${OPTI}/external/nvngx_dlss_sdk" "${FFX}" "${FAKE}/third_party/Vulkan-Headers/include")
 target_link_libraries(juego_vulkan PRIVATE d3d12 dxgi dxguid user32)
 # Para buscar por qué se cierra un juego.
 add_library(diagnostico_cierre MODULE pruebas/diagnostico_cierre.cpp)

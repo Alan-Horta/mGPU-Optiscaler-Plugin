@@ -46,6 +46,12 @@ Active getActive() {
     return active;
 }
 
+// OptiScaler sigue con la pantalla normal del juego; el menú dice por qué.
+void outputFailed(const std::exception& e) {
+    logLine("COULDN'T CREATE THE OUTPUT: %s", e.what());
+    statusBoard().failed(e.what());
+}
+
 // create llena output y le da la swapchain al juego.
 ffxReturnCode_t createSwapChain(ffxContext* out, const std::function<void(Context&)>& create) {
     try {
@@ -58,7 +64,7 @@ ffxReturnCode_t createSwapChain(ffxContext* out, const std::function<void(Contex
         *out = context.release();
         return FFX_API_RETURN_OK;
     } catch (const std::exception& e) {
-        logLine("COULDN'T CREATE THE OUTPUT: %s", e.what());
+        outputFailed(e);
         return FFX_API_RETURN_ERROR_RUNTIME_ERROR;
     }
 }
@@ -115,7 +121,7 @@ __declspec(dllexport) ffxReturnCode_t ffxCreateContext(ffxContext* context, ffxC
             return createForVulkan(context, *request);
         }
     } catch (const std::exception& e) {
-        logLine("COULDN'T CREATE THE OUTPUT: %s", e.what());
+        outputFailed(e);
         return FFX_API_RETURN_ERROR_PARAMETER;
     }
     return FFX_API_RETURN_ERROR_UNKNOWN_DESCTYPE;

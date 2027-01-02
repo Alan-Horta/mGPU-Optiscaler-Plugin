@@ -4,6 +4,7 @@
 #include "common/clock.h"
 #include "common/log.h"
 #include "plugin/assembly.h"
+#include "plugin/experimental_menu.h"
 #include "plugin/generators_menu.h"
 #include "plugin/menu_ui.h"
 #include "plugin/version.h"
@@ -61,7 +62,7 @@ void drawOverload(const PipelineSummary& s) {
 void drawNumbers(const PipelineSummary& s) {
     ui::text(std::format("{:.0f} real fps -> {:.0f} on screen", s.gameFps, s.screenFps));
     ui::text(std::format("Latency: {:.0f} ms", s.latencyMs));
-    ui::tooltip("From the game's present to that frame's present on the second GPU.\n"
+    ui::tooltip("From the game's present until that frame is sent to the monitor.\n"
                 "Leaves out the time the game took before that and the monitor's own.");
     if (const unsigned lost = s.dropped + s.skipped + s.failed) ui::yellow(std::format("Lost frames: {} in the last second", lost));
 }
@@ -72,12 +73,21 @@ void drawStatus(const OutputStatus& status, bool fresh) {
         drawState(status.summary);
         drawOverload(status.summary);
         drawNumbers(status.summary);
+    } else if (!status.problem.empty()) {
+        ui::red("Not running: " + status.problem);
+        ui::tooltip("The game goes on without the plugin. There's more in mgpu-xefg.log.");
     } else {
         ui::gray("No frames right now");
     }
     if (!status.outputGpu.empty()) {
         ui::gray(std::format("{} -> {}", status.gameGpu, status.outputGpu));
-        ui::tooltip("The first one runs the game. The second one generates the frames and sends everything to the monitor.");
+        const bool returns = gameGpuMonitor().monitor == MonitorPlace::GameGpu;
+        ui::tooltip(returns ? "The first one runs the game and shows the image. The second one generates the frames and sends them back."
+                            : "The first one runs the game. The second one generates the frames and sends everything to the monitor.");
+        if (returns) {
+            ui::yellow("Experimental: the monitor is on the game's GPU");
+            ui::tooltip("More latency and fewer fps than with the monitor on the second GPU. See Experimental, below.");
+        }
     }
 }
 
@@ -155,7 +165,9 @@ void drawLimitTest(unsigned refreshHz) {
     for (unsigned n = 1; n <= kMaxGenerated; ++n) {
         const double real = s.realFps(n);
         if (real <= 0) continue;
-        ui::text(std::format("{}x: up to {:.0f} real fps -> {:.0f} on screen", n + 1, real, real * (n + 1)));
+        ui::text(std::format("{}x: up to {:.0f} real fps ({}) -> {:.0f} on screen", n + 1, real, s.byCopies[n - 1] ? "copies" : "generator", real * (n + 1)));
+        ui::tooltip(s.byCopies[n - 1] ? "Limited by the copies between the two GPUs. A faster generator or a lower network resolution won't give more fps here."
+                                      : "Limited by the generator. A faster one or a lower network resolution can give more fps here.");
         const double byMonitor = refreshHz ? static_cast<double>(refreshHz) / (n + 1) : real;
         menu->SameLine();
         ui::gray(byMonitor < real ? std::format("cap at {:.0f} ({} Hz)", std::floor(byMonitor), refreshHz) : std::format("cap at {:.0f} (GPU)", std::floor(real)));
@@ -200,6 +212,7 @@ void drawTab(void*) {
     drawStatus(status, fresh);
     drawSettings();
     drawLimitTest(status.refreshHz);
+    drawExperimental();
     drawAdvanced(status, fresh);
 }
 
@@ -217,6 +230,9 @@ extern "C" __declspec(dllexport) void OptiFgSetGeneratedFrames(uint32_t count) {
     generatedPerFrame() = std::clamp(count, 1u, kMaxGenerated);
     logLine("OptiScaler asks for %ux", generatedPerFrame() + 1);
 }
+
+// Opcional, parche 0013: el nombre para el contador de fps. Con cada cuadro del menú.
+extern "C" __declspec(dllexport) const char* OptiFgCurrentName() { return generator().inCounter; }
 
 // Opcional, parche 0006: OptiScaler no recrea el contexto cuando el juego la cambia. Aquí no se usa: a
 // dlssg-to-xefg no se le pasa, y la red normal de XeFG da lo mismo con cualquier cámara (GetProjectionMatrix).
@@ -238,6 +254,7 @@ extern "C" __declspec(dllexport) bool OptiPluginInit(const OptiPluginApi* api, O
     if (lowLatency()) logLine("low latency: yes");
     const bool xefg = loadXefgSettings(api, plugin);
     const bool own = api->RegisterTab(plugin, "mgpu-xefg", "Frame generation on the second GPU", drawTab, nullptr);
+    loadExperimental();
     logLine("OptiScaler menu: tab %s, dlssg-to-xefg settings %s", own ? "yes" : "no", xefg ? "yes" : "no");
     return own;
 }

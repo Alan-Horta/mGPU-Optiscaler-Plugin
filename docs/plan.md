@@ -58,6 +58,7 @@ Pasa si el p99 y p99.9 de `MsBetweenDisplayChange` igualan o mejoran a XeFG en l
 Tareas propuestas, sin aprobar, cada una con especificación, diseño y tareas:
 - `docs/tareas/027-datos-antes-del-present/`: 0.85 ms menos en el modo normal.
 - `docs/tareas/030-low-latency/`: que Low latency se vea bien. Quita 15 ms en 2x y 28 en 4x, medido; lo que falla es la imagen. Hay un prototipo que la mejora en escenas de prueba; falta con frames de un juego.
+- `docs/tareas/033-regreso/`: que funcione con el monitor en la GPU del juego, como en muchas laptops. Medido en la rama: el regreso propio sale casi tan parejo como se pide y suma unos 4.5 ms de latencia. Con pestaña Experimental y revisión aparte. Probado en Requiem. El modo normal no cambió. Con la GPU del juego al tope, el regreso cuesta 11 % de fps en 2x contra el modo normal. No hay laptop.
 
 ## Después. Otro generador
 `docs/tareas/031-fsr3.md`: FSR 3, solo 2x y un tercio más ligero. Agregado el 2026-12-31 a petición del usuario; usado en Requiem.

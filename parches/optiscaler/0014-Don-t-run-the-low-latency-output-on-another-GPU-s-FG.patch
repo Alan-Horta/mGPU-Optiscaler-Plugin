@@ -1,0 +1,75 @@
+From f720978327f6eed2e9f039cb97b340ac5ed51455 Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 22:34:52 -0600
+Subject: [PATCH] Don't run the low latency output on another GPU's FG output
+ device
+
+RTSS calls Reflex with the device of the swapchain it draws on. When FG
+presents from another GPU and the output was changed in the menu, that
+call could start Reflex on the wrong GPU. The driver then refused every
+call, so there was no low latency and no FPS limit until a restart.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/hooks/FG_Hooks.cpp                 | 5 +++++
+ OptiScaler/hooks/FG_Hooks.h                   | 3 +++
+ OptiScaler/low_latency/input/input_common.cpp | 6 ++++++
+ 3 files changed, 14 insertions(+)
+
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+index d5afcad3..8e4484d2 100644
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -78,6 +78,11 @@ static bool IsSameDevice(ID3D12CommandQueue* queue, ID3D12CommandQueue* otherQue
+ // Device the FG swapchain presents from when it isn't the game's, only compared and never used
+ static std::atomic<ID3D12Device*> otherGpuOutputDevice = nullptr;
+ 
++bool FGHooks::IsOtherGpuFGDevice(IUnknown* device)
++{
++    return device != nullptr && device == otherGpuOutputDevice.load();
++}
++
+ // Doesn't need a current FG swapchain, the library can still present while its context is destroyed
+ bool FGHooks::IsOtherGpuFGOutput(IUnknown* presentQueue)
+ {
+diff --git a/OptiScaler/hooks/FG_Hooks.h b/OptiScaler/hooks/FG_Hooks.h
+index 6b479457..258a16a8 100644
+--- a/OptiScaler/hooks/FG_Hooks.h
++++ b/OptiScaler/hooks/FG_Hooks.h
+@@ -31,6 +31,9 @@ class FGHooks
+     // True for a queue of the GPU the FG swapchain presents from, when that isn't the game's GPU
+     static bool IsOtherGpuFGOutput(IUnknown* presentQueue);
+ 
++    // Is it the device FG presents from, on another GPU than the game's
++    static bool IsOtherGpuFGDevice(IUnknown* device);
++
+     // Releases a kept FG swapchain the game dropped, when a swapchain is created for another window or queue
+     static void ReleaseUnusableFGSwapchain(HWND hwnd, IUnknown* pDevice);
+ 
+diff --git a/OptiScaler/low_latency/input/input_common.cpp b/OptiScaler/low_latency/input/input_common.cpp
+index d3172cf3..8851ccad 100644
+--- a/OptiScaler/low_latency/input/input_common.cpp
++++ b/OptiScaler/low_latency/input/input_common.cpp
+@@ -12,6 +12,7 @@
+ #include <low_latency/low_latency_tech/ll_reflex_vk.h>
+ #include <low_latency/low_latency_tech/ll_antilag_vk.h>
+ #include <low_latency/low_latency_tech/ll_fps_limiter.h>
++#include <hooks/FG_Hooks.h>
+ #include <hooks/Vulkan_Hooks.h>
+ #include <misc/FrameLimit.h>
+ #include <inputs/FG/XeFG_Inputs_Dx12.h>
+@@ -438,6 +439,11 @@ bool InputCommon::update_low_latency_tech(IUnknown* pDevice, API api, std::optio
+             return false;
+     }
+ 
++    // Overlays on the frame generation's swapchain (RTSS) call Reflex with its device. On another GPU the output can't
++    // run on it, the game's calls start and switch the output.
++    if (!mode.has_value() && FGHooks::IsOtherGpuFGDevice(pDevice))
++        return true;
++
+     if (mode.has_value())
+         desiredMode = mode.value();
+ 
+-- 
+2.39.2.windows.1
+

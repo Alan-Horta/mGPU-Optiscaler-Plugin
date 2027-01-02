@@ -29,6 +29,8 @@ public:
     virtual void notifyWhenFinished(std::uint64_t value, HANDLE event) = 0;
     // Cuánto trabajó la GPU en ese frame, ya terminado y sin reutilizar. 0 si no se sabe.
     virtual double workMs(std::size_t frame) const = 0;
+    // Cuánto copió esa GPU para llevarse los generados a la que presenta. 0 si presenta ella o no se sabe.
+    virtual double returnMs(std::size_t) const { return 0; }
     // Espera a que termine lo enviado.
     virtual void drain() = 0;
 };

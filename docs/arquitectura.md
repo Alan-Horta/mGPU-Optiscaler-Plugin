@@ -11,7 +11,7 @@ application/  FramePipeline: el recorrido de un frame. PipelineStats: el resumen
 ports/        Transport (cruzar a la otra GPU), Generator (inventar un frame), Presenter (la pantalla)
 adapters/
   d3d12/                 GameQueue (cola del juego), InputCopier y GameInputs (copias de sus datos), OutputFrames, GenerationStage, Interpolator
-  d3d12_cross_adapter/   FrameTransport: el color por SharedTextures, profundidad y vectores por SharedBuffers, los dos sobre SharedHeap
+  d3d12_cross_adapter/   FrameTransport: el color por SharedTextures, profundidad y vectores por SharedBuffers, los dos sobre SharedHeap. ReturnStage: el regreso de los generados, si presenta la GPU del juego. CopyTimer: lo que tardan las copias en la GPU que genera
   xefg/                  XeFG, sobre dlssg-to-xefg
   dxgi/                  GameOutput (la salida, sin saber la API del juego), GameSwapChain, GameBuffers, LatencyCredits, SecondGpuOutput, FramePresenter
   vulkan/                VulkanSwapchain, VulkanGameQueue, VulkanInputCopier, SharedImage, VulkanDevice

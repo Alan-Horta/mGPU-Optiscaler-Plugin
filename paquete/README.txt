@@ -3,6 +3,7 @@ An OptiScaler plugin - https://github.com/Alan-Horta/mGPU-Optiscaler-Plugin
 
 BEFORE YOU START
 - Connect the monitor to the SECOND graphics card. The game renders on the main one.
+  If you can't, as on many laptops, see Experimental in the mgpu-xefg tab of OptiScaler's menu.
 - Never use it in games with anti-cheat.
 - The game needs DLSS. Tested only with an RTX 3080 and an RX 6600.
 

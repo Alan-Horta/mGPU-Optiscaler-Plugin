@@ -37,6 +37,7 @@ void main(uint2 p : SV_DispatchThreadID) {
         at.ptr += device->GetDescriptorHandleIncrementSize(hd.Type);
         device->CreateUnorderedAccessView(to, nullptr, nullptr, at);
     }
+    UINT pieces = 1;  // hasta 180: cada pasada cubre solo esa parte de la imagen, para tener muchas cortas
     void record(ID3D12GraphicsCommandList* list, UINT passes) {
         ID3D12DescriptorHeap* heaps[] = {heap_.Get()};
         list->SetDescriptorHeaps(1, heaps);
@@ -46,7 +47,7 @@ void main(uint2 p : SV_DispatchThreadID) {
         D3D12_RESOURCE_BARRIER wait{};
         wait.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;  // una tras otra, como las pasadas de un juego
         for (UINT i = 0; i < passes; ++i) {
-            list->Dispatch(3440 / 8, 1440 / 8, 1);
+            list->Dispatch(3440 / 8, 1440 / 8 / pieces, 1);
             list->ResourceBarrier(1, &wait);
         }
     }

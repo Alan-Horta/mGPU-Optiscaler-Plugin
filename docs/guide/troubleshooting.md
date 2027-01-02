@@ -12,7 +12,7 @@
 
 The **mgpu-xefg** tab in OptiScaler's menu says why. Check these first:
 
-- **The monitor isn't connected to the second GPU.**
+- **The monitor isn't connected to the second GPU.** If it can't be, see the [experimental option](settings.md#monitor-on-the-games-gpu).
 - **The game is in exclusive fullscreen.** Use borderless or windowed.
 - **DLSS is off** in a DirectX 11 or Vulkan game, or `OptiScaler.ini` doesn't have [the lines those games need](../../README.md#turning-it-on).
 - **DLSS Frame Generation is off** in a DirectX 12 game.

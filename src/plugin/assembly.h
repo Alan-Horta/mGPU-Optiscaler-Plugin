@@ -8,11 +8,19 @@
 #include "plugin/swapchain_request.h"
 #include "plugin/vulkan_request.h"
 
-// Lanza si no hay una segunda GPU con el monitor de la ventana.
+// Lanza si no hay una segunda GPU, o si el monitor está en la del juego y el usuario no activó ese modo.
 ComPtr<GameSwapChain> assembleSwapChain(const SwapChainRequest& request);
 std::unique_ptr<VulkanSwapchain> assembleVulkanSwapchain(const VulkanRequest& request);
 // Lo que muestra el menú; de la última salida creada.
 StatusBoard& statusBoard();
+// Con el monitor en la GPU del juego los generados tienen que regresar. Solo si el usuario lo activa.
+enum class MonitorPlace { Unknown, SecondGpu, GameGpu };
+struct GameGpuMonitor {
+    std::atomic<bool> allowed = false;  // lo elegido en el menú
+    std::atomic<bool> applied = false;  // lo que valía al crear la última salida; antes de la primera, lo guardado
+    std::atomic<MonitorPlace> monitor = MonitorPlace::Unknown;  // de la última salida, también si no se pudo crear
+};
+GameGpuMonitor& gameGpuMonitor();
 // Cuántos frames generar por cada real: 1 es 2x. Lo cambia el menú y lo lee el hilo que genera.
 std::atomic<unsigned>& generatedPerFrame();
 // Extrapolar en vez de interpolar: ver Generation. Igual, del menú al hilo que genera.

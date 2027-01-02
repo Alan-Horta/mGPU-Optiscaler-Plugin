@@ -31,6 +31,9 @@ public:
     // llega a value. true si llegaron también los datos del generador.
     virtual bool receive(std::size_t slot, std::uint64_t seq, std::size_t frame, std::uint64_t value) = 0;
 
+    // Cuánto copió la otra GPU para recibir lo que hay en las imágenes `frame`, ya terminado y sin reutilizar. 0 si no se sabe.
+    virtual double receiveMs(std::size_t) const { return 0; }
+
     // Espera a que las dos GPUs terminen las copias enviadas.
     virtual void drain() = 0;
 };

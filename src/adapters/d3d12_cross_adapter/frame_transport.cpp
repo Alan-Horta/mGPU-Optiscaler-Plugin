@@ -19,9 +19,10 @@ SharedTextures shareLike(ID3D12Device* game, ID3D12Device* output, ID3D12Resourc
 }  // namespace
 
 FrameTransport::FrameTransport(GameQueue& gameQueue, std::shared_ptr<OutputFrames> frames, std::vector<ID3D12Resource*> buffers, const GameInputs& inputs,
-                               std::size_t slots)
+                               std::size_t slots, std::shared_ptr<OutputFrames> back)
     : game_(gameQueue),
       frames_(std::move(frames)),
+      back_(std::move(back)),
       buffers_(std::move(buffers)),
       inputs_(inputs),
       color_(shareLike(game_.device(), frames_->device(), buffers_.at(0), slots)),
@@ -36,9 +37,13 @@ FrameTransport::FrameTransport(GameQueue& gameQueue, std::shared_ptr<OutputFrame
     qd.Priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH;
     HR(game->CreateCommandQueue(&qd, IID_PPV_ARGS(&sendQueue_)));
     HR(output->CreateCommandQueue(&qd, IID_PPV_ARGS(&receiveQueue_)));
+    if (back_) HR(game->CreateCommandQueue(&qd, IID_PPV_ARGS(&backQueue_)));
+    receiveTimer_ = std::make_unique<CopyTimer>(output, receiveQueue_.Get(), frames_->count() * kParts);
+    receivedParts_.resize(frames_->count());
     for (Slot& s : slots_) {
         for (Commands& c : s.send) c.create(game, D3D12_COMMAND_LIST_TYPE_COPY);
         for (Commands& c : s.receive) c.create(output, D3D12_COMMAND_LIST_TYPE_COPY);
+        if (back_) s.back.create(game, D3D12_COMMAND_LIST_TYPE_COPY);
     }
 }
 
@@ -57,7 +62,7 @@ bool FrameTransport::prepareInputs(const FrameInputs& inputs) {
         most.depth = most.motion = inputs_.max();
         most.depthFormat = DataFormat::R32Float;
         data_ = std::make_unique<SharedBuffers>(game_.device(), frames_->device(), motionAt(most).end(), slots_.size());
-        logLine("depth and motion vectors cross to the presenting GPU");
+        logLine("depth and motion vectors cross to the second GPU");
         return true;
     } catch (const std::exception& e) {
         inputsFailed_ = true;
@@ -113,42 +118,62 @@ bool FrameTransport::receive(std::size_t slot, std::uint64_t seq, std::size_t fr
     Slot& s = slots_[slot];
     const bool withInputs = s.inputs && frames_->prepareGeneration(frame, *s.inputs);
     const FrameImages& to = (*frames_)[frame];
+    auto& parts = receivedParts_[frame] = {};
+    // Espera a que llegue la parte, la copia y la mide.
+    const auto submit = [&](Part part, auto&& copy) {
+        const std::size_t place = frame * kParts + part;
+        Commands& c = s.receive[part];
+        c.begin();
+        receiveTimer_->begin(c.list.Get(), place);
+        copy(c.list.Get());
+        receiveTimer_->end(c.list.Get(), place);
+        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, part)));
+        c.submit(receiveQueue_.Get());
+        parts[part] = true;
+    };
     if (withInputs) {
-        s.receive[kDepth].begin();
-        copyFromBuffer(s.receive[kDepth].list.Get(), to.depth.Get(), data_->onOutput(slot), depthAt(*s.inputs));
-        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kDepth)));
-        s.receive[kDepth].submit(receiveQueue_.Get());
-        s.receive[kMotion].begin();
-        copyFromBuffer(s.receive[kMotion].list.Get(), to.motion.Get(), data_->onOutput(slot), motionAt(*s.inputs));
-        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kMotion)));
-        s.receive[kMotion].submit(receiveQueue_.Get());
+        submit(kDepth, [&](auto* list) { copyFromBuffer(list, to.depth.Get(), data_->onOutput(slot), depthAt(*s.inputs)); });
+        submit(kMotion, [&](auto* list) { copyFromBuffer(list, to.motion.Get(), data_->onOutput(slot), motionAt(*s.inputs)); });
     }
     const bool withHudless = withInputs && s.inputs->separateUi && frames_->prepareHudless();
-    if (withHudless && s.inputs->hudless) {
-        s.receive[kHudless].begin();
-        s.receive[kHudless].list->CopyResource(to.hudless.Get(), hudless_->onOutput(slot));
-        HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kHudless)));
-        s.receive[kHudless].submit(receiveQueue_.Get());
-    }
-    s.receive[kColor].begin();
-    s.receive[kColor].list->CopyResource(to.real.Get(), color_.onOutput(slot));
-    // Si en este frame faltó, el mismo color: la interfaz se mueve con la escena. Quitarla y ponerla obligaría a XeFG a
-    // crearse otra vez.
-    if (withHudless && !s.inputs->hudless) s.receive[kColor].list->CopyResource(to.hudless.Get(), color_.onOutput(slot));
-    HR(receiveQueue_->Wait(readyOnOutput_.Get(), signalOf(seq, kColor)));
-    s.receive[kColor].submit(receiveQueue_.Get());
+    if (withHudless && s.inputs->hudless) submit(kHudless, [&](auto* list) { list->CopyResource(to.hudless.Get(), hudless_->onOutput(slot)); });
+    submit(kColor, [&](auto* list) {
+        list->CopyResource(to.real.Get(), color_.onOutput(slot));
+        // Si en este frame faltó, el mismo color: la interfaz se mueve con la escena. Quitarla y ponerla obligaría a XeFG a
+        // crearse otra vez.
+        if (withHudless && !s.inputs->hudless) list->CopyResource(to.hudless.Get(), color_.onOutput(slot));
+    });
     HR(receiveQueue_->Signal(frames_->received(), value));
+    if (back_) {
+        s.back.begin();
+        s.back.list->CopyResource((*back_)[frame].real.Get(), color_.onGame(slot));
+        HR(backQueue_->Wait(readyOnGame_.Get(), signalOf(seq, kColor)));
+        s.back.submit(backQueue_.Get());
+        HR(backQueue_->Signal(back_->received(), value));
+    }
     return withInputs;
+}
+
+double FrameTransport::receiveMs(std::size_t frame) const {
+    double ms = 0;
+    for (unsigned part = 0; part < kParts; ++part) {
+        if (receivedParts_[frame][part]) ms += receiveTimer_->ms(frame * kParts + part);
+    }
+    return ms;
 }
 
 void FrameTransport::drain() {
     // La que recibe usa texturas de aquí: se vacía aunque la del juego se haya perdido.
     std::exception_ptr lost;
-    try {
-        drainQueue(game_.device(), sendQueue_.Get(), "game GPU's copy");
-    } catch (...) {
-        lost = std::current_exception();
-    }
+    const auto attempt = [&](ID3D12CommandQueue* queue, const char* name) {
+        try {
+            drainQueue(game_.device(), queue, name);
+        } catch (...) {
+            if (!lost) lost = std::current_exception();
+        }
+    };
+    attempt(sendQueue_.Get(), "game GPU's copy");
+    if (back_) attempt(backQueue_.Get(), "the real frame's copy back");
     drainQueue(frames_->device(), receiveQueue_.Get(), "presenting GPU's copy");
     if (lost) std::rethrow_exception(lost);
 }

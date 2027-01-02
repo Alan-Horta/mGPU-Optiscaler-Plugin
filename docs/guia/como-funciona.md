@@ -10,7 +10,7 @@ GPU principal:  el juego renderiza -> upscaler -> copia color, profundidad y vec
 Segunda GPU:    recibe -> generador (XeFG de fábrica) -> ritmo -> monitor
 ```
 
-Los datos cruzan una vez y no regresan; por eso el monitor tiene que ir conectado a la segunda GPU. Si esa tarjeta se atrasa, se descartan frames en vez de formarlos en cola, para que la latencia no se acumule.
+Los datos cruzan una vez y no regresan; por eso conviene conectar el monitor a la segunda GPU. Si no se puede, hay un [modo experimental](ajustes.md#monitor-en-la-gpu-del-juego) que regresa los frames generados. Si esa tarjeta se atrasa, se descartan frames en vez de formarlos en cola, para que la latencia no se acumule.
 
 ## Lo que hace
 

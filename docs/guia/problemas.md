@@ -12,7 +12,7 @@
 
 La pestaña **mgpu-xefg** del menú de OptiScaler dice por qué. Revisa primero:
 
-- **El monitor no está conectado a la segunda GPU.**
+- **El monitor no está conectado a la segunda GPU.** Si no se puede, mira la [opción experimental](ajustes.md#monitor-en-la-gpu-del-juego).
 - **El juego está en pantalla completa exclusiva.** Usa ventana o ventana sin bordes.
 - **DLSS está apagado** en un juego de DirectX 11 o Vulkan, o a `OptiScaler.ini` le faltan [las líneas que piden esos juegos](../../README.es.md#encenderlo).
 - **DLSS Frame Generation está apagado** en un juego de DirectX 12.

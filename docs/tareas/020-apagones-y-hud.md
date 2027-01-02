@@ -12,7 +12,7 @@ El plugin solo declara la profundidad infinita. Los apagones que pide el juego (
 ## 2. La interfaz aparte
 **"UI interpolation"** ya se puede apagar, si el juego da la imagen sin interfaz. Apagada, XeFG deja quieta la interfaz en vez de moverla con la escena. Encendida, como siempre, y es lo que viene por defecto: nada cruza de más.
 
-- La imagen sin interfaz cruza a la 6600 como una parte más del frame, entre los vectores y el color.
+- La imagen sin interfaz cruza a la 6600 como una parte más del frame, entre los vectores y el color. Desde 2027-01-01 sale de la GPU del juego en el mismo envío que el color, por Reflex (`docs/tareas/033-regreso/prueba.md`).
 - Si falta en algún frame suelto, se usa el color. Quitarla y ponerla obligaría a XeFG a crearse otra vez.
 - La pestaña dice si el juego la da y si se está usando.
 - `terceros/parches/0003-hudless-aparte.patch` quita una línea a dlssg-to-xefg: solo dejaba apagar la opción si la imagen ya había cruzado.

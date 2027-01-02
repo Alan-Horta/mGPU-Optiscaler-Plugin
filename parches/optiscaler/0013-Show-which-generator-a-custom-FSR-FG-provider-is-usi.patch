@@ -1,0 +1,96 @@
+From 8ec20916347fd2a199d00c8661a69e702767da6b Mon Sep 17 00:00:00 2001
+From: Alan-Horta <107432582+Alan-Horta@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 13:11:11 -0600
+Subject: [PATCH] Show which generator a custom FSR FG provider is using
+
+A provider can have several generators and change them while it runs.
+The FPS overlay kept showing the folder's name.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ OptiScaler/framegen/ffx/FSRFG_Dx12.cpp |  4 ++--
+ OptiScaler/framegen/ffx/FSRFG_Vk.cpp   |  5 ++++-
+ OptiScaler/proxies/FfxApi_Proxy.h      | 12 ++++++++++++
+ plugin_sdk/optiscaler_plugin.h         |  5 +++++
+ 4 files changed, 23 insertions(+), 3 deletions(-)
+
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp b/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
+index a23a5f19..56ef571d 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Dx12.cpp
+@@ -287,8 +287,8 @@ HWND FSRFG_Dx12::Hwnd() { return _hwnd; }
+ 
+ const char* FSRFG_Dx12::Name()
+ {
+-    // A custom provider isn't always FSR. Its name is set once at startup, so the pointer stays valid
+-    return _custom != nullptr ? State::Instance().activeFsrFgProvider.c_str() : "FSR-FG";
++    // A custom provider isn't always FSR. The fallback is set once at startup, so the pointer stays valid
++    return _custom != nullptr ? _custom->CurrentName(State::Instance().activeFsrFgProvider.c_str()) : "FSR-FG";
+ }
+ 
+ static void fgLogCallback(uint32_t type, const wchar_t* message)
+diff --git a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+index 095e549a..8bf6ae16 100644
+--- a/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
++++ b/OptiScaler/framegen/ffx/FSRFG_Vk.cpp
+@@ -731,7 +731,10 @@ bool FSRFG_Vk::Shutdown()
+     return true;
+ }
+ 
+-const char* FSRFG_Vk::Name() { return _custom != nullptr ? State::Instance().activeFsrFgProvider.c_str() : "FSR-FG"; }
++const char* FSRFG_Vk::Name()
++{
++    return _custom != nullptr ? _custom->CurrentName(State::Instance().activeFsrFgProvider.c_str()) : "FSR-FG";
++}
+ 
+ void FSRFG_Vk::UpdateInterpolatedFrameCount()
+ {
+diff --git a/OptiScaler/proxies/FfxApi_Proxy.h b/OptiScaler/proxies/FfxApi_Proxy.h
+index 8b2ecbab..b5ebb69a 100644
+--- a/OptiScaler/proxies/FfxApi_Proxy.h
++++ b/OptiScaler/proxies/FfxApi_Proxy.h
+@@ -76,6 +76,16 @@ struct CustomFfxModule
+                    : maxGeneratedFrames;
+     }
+ 
++    // Only of an FG with several generators
++    PFN_OptiFgCurrentName currentName = nullptr;
++
++    // What to show as its name, fallback has to outlive the returned pointer
++    const char* CurrentName(const char* fallback) const
++    {
++        const char* current = currentName != nullptr ? currentName() : nullptr;
++        return current != nullptr && *current != 0 ? current : fallback;
++    }
++
+     // Creation flags of an FG that can change without a new context, none for the ones that don't say
+     uint32_t unusedCreateFlags = 0;
+ 
+@@ -2605,6 +2615,8 @@ class FfxApiProxy
+                     LOG_INFO("{} can generate up to {} frames", name, it->second.maxGeneratedFrames);
+                 }
+ 
++                it->second.currentName = (PFN_OptiFgCurrentName) exports(OPTI_FG_CURRENT_NAME_NAME);
++
+                 if (auto unused = (PFN_OptiFgUnusedCreateFlags) exports(OPTI_FG_UNUSED_CREATE_FLAGS_NAME))
+                 {
+                     it->second.unusedCreateFlags = unused();
+diff --git a/plugin_sdk/optiscaler_plugin.h b/plugin_sdk/optiscaler_plugin.h
+index e092262d..6734d0fa 100644
+--- a/plugin_sdk/optiscaler_plugin.h
++++ b/plugin_sdk/optiscaler_plugin.h
+@@ -208,6 +208,11 @@ extern "C"
+ #define OPTI_FG_CURRENT_MAX_GENERATED_FRAMES_NAME "OptiFgCurrentMaxGeneratedFrames"
+     typedef uint32_t (*PFN_OptiFgCurrentMaxGeneratedFrames)(void);
+ 
++    // Optional export of a custom ffx_fg(_vk) dll with several generators: the name of the one in use, shown in the FPS
++    // overlay instead of the folder's. Asked every time it's drawn, the text has to stay valid for the process' lifetime
++#define OPTI_FG_CURRENT_NAME_NAME "OptiFgCurrentName"
++    typedef const char* (*PFN_OptiFgCurrentName)(void);
++
+     // Optional export of a custom ffx_fg(_vk) dll: the FFX_FRAMEGENERATION_ENABLE_* creation flags it makes no use of, ORed.
+     // FFX only takes those flags with a new context, so when the game changes one OptiScaler recreates it and pauses
+     // for some frames. Not for the ones returned here: the context keeps the flags it was created with.
+-- 
+2.39.2.windows.1
+

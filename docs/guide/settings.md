@@ -12,6 +12,7 @@ These are in the **mgpu-xefg** tab of OptiScaler's menu. Press Insert to open it
 | Sharper edge | Less blur near the edges of the screen |
 | UI interpolation | Turn it off to keep the interface still. Only in games that also give an image without it |
 | Test FG limit | Measures each multiplier while you play and suggests an fps cap |
+| Monitor on the game's GPU | In the Experimental section. [Read this first](#monitor-on-the-games-gpu) |
 | Show advanced | Kernel variant, debug views, pacing, GPU times and a test of each speedup |
 
 Network resolution, Cleaner UI, Sharper edge and UI interpolation are only for XeFG.
@@ -52,3 +53,35 @@ HelixSR is a separate, closed-source project by lonewolf0622. Its license doesn'
 5. In the menu, set **Generator** to HelixSR.
 
 **Known limits:** if the game changes its render resolution on its own (dynamic resolution), HelixSR stops generating for a moment each time, and if it happens a lot the plugin goes back to XeFG. If fast camera turns interrupt it, its author suggests `SceneChange = off` in the same file. Please don't report problems with this plugin to HelixSR's author.
+
+## Monitor on the game's GPU
+
+Experimental, and off by default. **Connect the monitor to the second GPU if you can.** It's faster and smoother.
+
+On many laptops the HDMI port is wired to the main GPU, so frame generation stops when you plug in an external monitor. Before using this option:
+- **Try the other video ports**, including USB-C. Some are wired to the other GPU.
+- **Check if it has a MUX switch or a hybrid graphics mode**, in the BIOS or in the maker's app.
+
+If nothing works:
+1. Open the **mgpu-xefg** tab in OptiScaler's menu, go to **Experimental** and turn on **Show experimental**.
+2. Turn on **Monitor on the game's GPU**.
+3. Press **Save Settings** and restart the game.
+
+Once it's on, the plugin checks where the monitor is when the game creates its screen, and only uses this mode if it has to.
+
+### What it costs
+
+Measured outside games on the PC described in [Performance](performance.md), at 3440x1440 with XeFG:
+
+| | |
+|---|---|
+| Game's fps, compared with not using the plugin | 8 % less at 2x, 15 % at 4x, 31 % at 6x |
+| Latency | About 4.5 ms more than with the monitor on the second GPU, at 2x from 60 fps |
+| Frame pacing | Less even: a deviation of 0.4 to 0.7 ms, instead of 0.2 to 0.3 |
+| Extra memory on the game's GPU | About 120 MB at 2x and 360 MB at 6x (calculated) |
+| Extra system memory | About 60 MB at 2x and 300 MB at 6x (calculated) |
+
+- **From 3x up, latency isn't confirmed.** In a simulated test with the game's GPU under a heavy load it was clearly higher than in the normal mode, but part of that may come from the test itself. If the mouse feels heavy, go back to 2x.
+- **If the game doesn't reach its fps limit**, use Reflex or LatencyFleX 2 in **Low latency output**. In our tests the other options barely lowered latency there.
+
+**It has only been tried in one game, Resident Evil Requiem, and never on a laptop.** If you try it, tell us how it went, with [the plugin's log](troubleshooting.md#reporting-a-problem).
