@@ -96,15 +96,14 @@ bool FrameTransport::send(std::size_t slot, const FramePacket& packet, std::uint
         s.send[kMotion].submit(sendQueue_.Get());
         HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kMotion)));
     }
-    if (s.inputs && s.inputs->hudless) {
-        s.send[kHudless].begin();
-        s.send[kHudless].list->CopyResource(hudless_->onGame(slot), inputs_.hudless(*s.inputs));
-        s.send[kHudless].submit(sendQueue_.Get());
-    }
-    HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kHudless)));  // también sin datos: cada frame gasta todos sus valores
+    // La imagen sin interfaz sale con el color, en un solo envío: con un envío grande esperando detrás de otro, Reflex deja de
+    // frenar al juego si no llega a su límite. De 63 a 110 ms a 3440x1440 y 45 fps. La señal del color vale entonces por las dos.
+    const bool withHudless = s.inputs && s.inputs->hudless;
+    if (!withHudless) HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kHudless)));  // el frame ya se puede empezar a recibir
     // Entero: por regiones, la GPU que lee tarda 1.3 ms más.
     s.send[kColor].begin();
     s.send[kColor].list->CopyResource(color_.onGame(slot), buffers_[packet.buffer]);
+    if (withHudless) s.send[kColor].list->CopyResource(hudless_->onGame(slot), inputs_.hudless(*s.inputs));
     s.send[kColor].submit(sendQueue_.Get());
     HR(sendQueue_->Signal(readyOnGame_.Get(), signalOf(seq, kColor)));
     return s.inputs.has_value();

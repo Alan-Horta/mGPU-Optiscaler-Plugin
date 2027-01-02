@@ -3,9 +3,11 @@
 //
 // Cada slot tiene su textura, su buffer y una lista de comandos por lado. Su dueño lo decide LatestFrameRing
 // con dos fences:
-//   ready      lo señala la cola de copia de la GPU del juego: kParts valores por frame, uno por parte.
+//   ready      lo señala la cola de copia de la GPU del juego: kParts valores por frame, uno por parte. Con imagen sin
+//              interfaz se salta el suyo: el del color, que es mayor, llega cuando ya salieron las dos.
 //   received   de OutputFrames; lo señala la cola de copia de la otra GPU, al terminar de leer el slot.
-// Un frame cruza en cuatro partes: profundidad, vectores, imagen sin interfaz y color. Cada una sale mientras la segunda GPU lee la anterior.
+// Un frame cruza en cuatro partes: profundidad, vectores, imagen sin interfaz y color. Cada una sale mientras la segunda GPU lee la anterior,
+// menos las dos últimas, que salen juntas (ver send).
 // Se puede recibir desde la primera: la cola que lee espera en la GPU a cada parte antes de tocarla. Pero el
 // slot no se reescribe hasta que salió la última: sent() solo cuenta frames completos.
 // Las listas y lo anotado en el slot son de su dueño: no se tocan mientras una GPU las usa.
