@@ -1165,3 +1165,17 @@ Probado por el usuario, DirectX 12 con HDR, datos de 2024x848, unos 5 minutos en
 - HelixSR en 6x: 56 reales, 337 en pantalla (el monitor es de 144 Hz), 0 descartados, desviación de 0.18 ms.
 - Con el parche 0012 y el límite en 138, cambiar de generador en marcha cambia solo entre 2x y 6x. El usuario confirmó que ya funciona.
 - Antes de esa sesión el juego se cerró al arrancar, sin el plugin cargado: ver `arreglos-optiscaler.md`.
+
+## Reflex con HelixSR: 0.11.0 contra 0.11.1 (2027-01-02)
+`juego.exe --tuberia --hudless --nativo`, 22 ms de carga, 2x, 3440x1440, límite de 138 sin alcanzarlo, el `OptiScaler.dll` del zip de la 0.11.0. Punta a punta:
+
+| | 0.11.0 | 0.11.1 | fps reales |
+|---|---|---|---|
+| Reflex, HelixSR, dos corridas | 119.8 y 116.9 ms | **63.6 y 63.2 ms** | 45.4 y 45.3 contra 42.4 y 42.1 |
+| LatencyFleX 2, HelixSR | 63.4 ms | 63.8 ms | 44.7 contra 44.9 |
+| Reflex, XeFG sin imagen sin interfaz | 62.9 ms | 62.9 ms | 43.2 en las dos |
+
+- **Causa:** la imagen sin interfaz y el color salían en dos envíos seguidos por la cola de copia de la 3080, y Reflex dejaba de frenar al juego. Ahora salen en uno. Por qué el driver hace eso es un supuesto.
+- **En la 0.11.0 la latencia bajaba sola, despacio** (de 133 a 101 ms en 7 s), así que su mediana depende de cuánto dure la corrida.
+- **En Requiem**, con el mismo cambio en la rama experimental: de 66 a 29 o 30 ms, desde que empieza la simulación hasta que la 3080 termina. La 0.11.1 tal cual no se ha jugado.
+- **Sin medir:** FSR 3 antes del arreglo. Usa la misma imagen.
